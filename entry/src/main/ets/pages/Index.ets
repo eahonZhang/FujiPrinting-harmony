@@ -18,6 +18,8 @@ import { ThemePage } from './ThemePage';
 import { AboutPage } from './AboutPage';
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { ImmersiveHelper } from '../utils/ImmersiveHelper';
+import { PrinterDiscovery } from '../utils/PrinterDiscovery';
+import { DebugLog } from '../utils/DebugLog';
 
 /** 应用主入口：底部光感悬浮 Tab（首页 / 我的）+ 全局状态初始化。
  *  子页面统一走全屏层，避免悬浮 Tab 遮挡页面底部按钮（如机型选择「确定」）。 */
@@ -29,6 +31,8 @@ struct Index {
   @State pageStage: string = 'model';
   @StorageLink('selectedModel') selectedModel: string = '小俏印（一代）';
   @StorageLink('isConnected') isConnected: boolean = false;
+  @StorageLink('printerAddress') printerAddress: string = '192.168.5.1';
+  @StorageLink('printerPort') printerPort: number = 54321;
   @StorageLink('fujiAutoFix') fujiAutoFix: boolean = false;
   @StorageLink('printMode') printMode: string = '一般打印';
   @StorageLink('composeMode') composeMode: string = 'puzzle';
@@ -49,6 +53,13 @@ struct Index {
 
   @State activeTab: number = 0;
   @State tabPulse: number = 0;
+
+  /** 连接状态守护：独立 socket 定期探测当前打印机可达性，断开 WiFi/网络后把 isConnected 置回 false */
+  private connGuard: PrinterDiscovery = new PrinterDiscovery();
+  private connTimer: number = -1;
+  private connFailCount: number = 0;
+  /** 连续失败次数阈值：避免打印瞬间的网络抖动误判为掉线（8s 一轮 × 2 = 16s） */
+  private static readonly CONN_FAIL_LIMIT: number = 2;
 
   aboutToAppear(): void {
     this.pageStage = this.currentPage;
@@ -84,6 +95,46 @@ struct Index {
     // themeMode / appDarkMode 由 EntryAbility 用 PersistentStorage 恢复并统一判定，
     // 此处不再覆盖，否则会丢失用户选择并造成黑底白页。
     AppStorage.setOrCreate('immersiveLightLevel', 'adaptive');
+    // 连接状态守护：每 8 秒探测一次，反映真实连接状态（修复断开 WiFi 仍显示已连接）
+    this.connTimer = setInterval(() => {
+      this.checkConnection();
+    }, 8000);
+  }
+
+  aboutToDisappear(): void {
+    if (this.connTimer >= 0) {
+      clearInterval(this.connTimer);
+      this.connTimer = -1;
+    }
+    this.connGuard.close();
+  }
+
+  /** 探测当前打印机是否仍可达；连续失败达阈值才判定掉线，避免瞬时抖动误判 */
+  private async checkConnection(): Promise<void> {
+    if (!this.isConnected) {
+      this.connFailCount = 0;
+      return;
+    }
+    // 正在打印/转换时跳过探测：打印期间 socket 会话忙，独立探测可能因端口占用误判
+    const page: string = AppStorage.get<string>('currentPage') ?? '';
+    if (page === 'print' || page === 'compose' || page === 'printerAlbum') {
+      return;
+    }
+    const ok: boolean = await this.connGuard.probeReachable(this.printerAddress, this.printerPort);
+    if (ok) {
+      if (this.connFailCount > 0) {
+        DebugLog.log('Index', `connGuard recovered after ${this.connFailCount} fails`);
+      }
+      this.connFailCount = 0;
+      return;
+    }
+    this.connFailCount++;
+    DebugLog.log('Index', `connGuard fail ${this.connFailCount}/${Index.CONN_FAIL_LIMIT} ${this.printerAddress}:${this.printerPort}`);
+    if (this.connFailCount >= Index.CONN_FAIL_LIMIT) {
+      this.isConnected = false;
+      this.connFailCount = 0;
+      DebugLog.log('Index', `connGuard -> isConnected=false (printer unreachable)`);
+    }
   }
 
   /** 返回 tab 根页面时同步高亮对应 Tab */

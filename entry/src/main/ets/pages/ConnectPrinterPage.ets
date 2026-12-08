@@ -4,6 +4,7 @@ import { FujiLogo } from '../components/BrandLogo';
 import { NearbyPermissionDialog } from '../dialogs/NearbyPermissionDialog';
 import { FoundPrinter, PrinterDiscovery } from '../utils/PrinterDiscovery';
 import { PermissionHelper } from '../utils/PermissionHelper';
+import { DebugLog } from '../utils/DebugLog';
 import { NavBar } from '../components/NavBar';
 
 /**
@@ -175,10 +176,12 @@ export struct ConnectPrinterPage {
                       this.isConnected = true;
                       this.printerAddress = printer.address;
                       this.printerPort = printer.port;
+                      DebugLog.log('ConnectPrinter', `connected ${printer.name} ${printer.address}:${printer.port} -> isConnected=true`);
                       this.afterConnected();
                     } else {
                       this.isConnected = false;
                       this.hint = `无法连接 ${printer.name}，请确认打印机已开机且在同一网络`;
+                      DebugLog.log('ConnectPrinter', `connect FAILED ${printer.name} ${printer.address}:${printer.port} -> isConnected=false`);
                     }
                   })
               }

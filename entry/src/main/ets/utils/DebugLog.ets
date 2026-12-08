@@ -1,0 +1,199 @@
+import { common } from '@kit.AbilityKit';
+import { fileIo } from '@kit.CoreFileKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { util } from '@kit.ArkTS';
+
+/**
+ * 调试日志：默认关闭；用户在「通用设置」打开「调试日志」后，
+ * 把关键链路（连接/协议收发/状态解析/打印流程）落盘到应用沙箱，
+ * 并可在设置页导出为文本文件，便于真机问题排查。
+ *
+ * 设计要点：
+ * - 开关来自 AppStorage('debugEnabled')，经 PersistentStorage 持久化；每次写前读取，改开关即时生效。
+ * - 单文件追加写，带时间戳；超过上限时保留后半段（轮转），避免无限增长。
+ * - 写日志全程 try/catch 静默降级：日志失败绝不影响业务主流程。
+ * - 同时保留 hilog 输出（系统日志），App 日志是给用户的可导出副本。
+ */
+const TAG: string = 'DebugLog';
+const LOG_DIR: string = 'debug';
+const LOG_FILE: string = 'app.log';
+const MAX_LOG_BYTES: number = 1024 * 1024; // 1MB 上限
+
+export class DebugLog {
+  private static context: common.UIAbilityContext | null = null;
+  private static writeChain: Promise<void> = Promise.resolve();
+
+  /** 在 EntryAbility.onCreate 注入上下文 */
+  static init(context: common.UIAbilityContext): void {
+    DebugLog.context = context;
+    try {
+      const dir: string = `${context.filesDir}/${LOG_DIR}`;
+      if (!fileIo.accessSync(dir)) {
+        fileIo.mkdirSync(dir, true);
+      }
+    } catch (_e) {
+      // 目录创建失败不影响业务
+    }
+    DebugLog.log(TAG, '==== app started ====');
+  }
+
+  static isEnabled(): boolean {
+    return AppStorage.get<boolean>('debugEnabled') ?? false;
+  }
+
+  /** 时间戳（本地时间，便于用户对照） */
+  private static stamp(): string {
+    const d: Date = new Date();
+    const p = (n: number): string => n < 10 ? `0${n}` : `${n}`;
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ` +
+      `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds())}`;
+  }
+
+  /** 写一行日志（开关关闭时只走 hilog，不落盘） */
+  static log(tag: string, msg: string): void {
+    const line: string = `[${DebugLog.stamp()}] [${tag}] ${msg}`;
+    // 系统日志始终输出，便于 DevEco 控制台排查
+    // （hilog 由各调用方按需另行输出，这里不重复，避免刷屏）
+    if (!DebugLog.isEnabled()) {
+      return;
+    }
+    const ctx: common.UIAbilityContext | null = DebugLog.context;
+    if (!ctx) {
+      return;
+    }
+    // 串行化写入，避免并发事务日志交错/丢行
+    DebugLog.writeChain = DebugLog.writeChain.then(() => {
+      DebugLog.appendLine(ctx, line + '\n');
+    }).catch(() => {
+      // 写失败静默
+    });
+  }
+
+  private static appendLine(ctx: common.UIAbilityContext, text: string): void {
+    let file: fileIo.File | undefined = undefined;
+    try {
+      const path: string = `${ctx.filesDir}/${LOG_DIR}/${LOG_FILE}`;
+      let needTrim: boolean = false;
+      try {
+        const st = fileIo.statSync(path);
+        needTrim = st.size > MAX_LOG_BYTES;
+      } catch (_e) {
+        // 文件不存在，首次创建
+      }
+      if (needTrim) {
+        const old: string = DebugLog.readRaw(path);
+        // 保留后半段，避免丢失最近的关键信息
+        DebugLog.writeRaw(path, old.slice(Math.floor(old.length / 2)), false);
+      }
+      file = fileIo.openSync(path, fileIo.OpenMode.APPEND | fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY);
+      fileIo.writeSync(file.fd, text);
+    } catch (err) {
+      const e = err as BusinessError;
+      // 日志失败静默降级，绝不影响业务
+      void e;
+    } finally {
+      if (file) {
+        try {
+          fileIo.closeSync(file.fd);
+        } catch (_e) {
+          // ignore
+        }
+      }
+    }
+  }
+
+  /** 读取文件全部文本（底层，用 openSync + readSync + TextDecoder） */
+  private static readRaw(path: string): string {
+    let file: fileIo.File | undefined = undefined;
+    try {
+      if (!fileIo.accessSync(path)) {
+        return '';
+      }
+      const st = fileIo.statSync(path);
+      if (st.size <= 0) {
+        return '';
+      }
+      file = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY);
+      const buf = new ArrayBuffer(st.size);
+      fileIo.readSync(file.fd, buf);
+      const decoder = new util.TextDecoder();
+      return decoder.decode(new Uint8Array(buf));
+    } catch (_e) {
+      return '';
+    } finally {
+      if (file) {
+        try {
+          fileIo.closeSync(file.fd);
+        } catch (_e) {
+          // ignore
+        }
+      }
+    }
+  }
+
+  /** 写入文件文本（append=false 时截断重写） */
+  private static writeRaw(path: string, text: string, append: boolean): void {
+    let file: fileIo.File | undefined = undefined;
+    try {
+      const flags: number = append
+        ? (fileIo.OpenMode.APPEND | fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY)
+        : (fileIo.OpenMode.TRUNC | fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY);
+      file = fileIo.openSync(path, flags);
+      fileIo.writeSync(file.fd, text);
+    } catch (_e) {
+      // ignore
+    } finally {
+      if (file) {
+        try {
+          fileIo.closeSync(file.fd);
+        } catch (_e) {
+          // ignore
+        }
+      }
+    }
+  }
+
+  /** 读取全部日志文本（导出用） */
+  static readAll(): string {
+    const ctx: common.UIAbilityContext | null = DebugLog.context;
+    if (!ctx) {
+      return '';
+    }
+    return DebugLog.readRaw(`${ctx.filesDir}/${LOG_DIR}/${LOG_FILE}`);
+  }
+
+  /** 清空日志 */
+  static clear(): void {
+    const ctx: common.UIAbilityContext | null = DebugLog.context;
+    if (!ctx) {
+      return;
+    }
+    try {
+      const path: string = `${ctx.filesDir}/${LOG_DIR}/${LOG_FILE}`;
+      if (fileIo.accessSync(path)) {
+        fileIo.unlinkSync(path);
+      }
+    } catch (_e) {
+      // ignore
+    }
+  }
+
+  /** 导出目标文件路径（供系统分享） */
+  static exportPath(): string {
+    const ctx: common.UIAbilityContext | null = DebugLog.context;
+    if (!ctx) {
+      return '';
+    }
+    return `${ctx.filesDir}/${LOG_DIR}/${LOG_FILE}`;
+  }
+
+  /** 是否在调试模式下显示诊断信息（UI 用） */
+  static diagVisible(): boolean {
+    return DebugLog.isEnabled();
+  }
+
+  /** 给日志加一条分隔标题（便于区分多次排查） */
+  static section(title: string): void {
+    DebugLog.log('----', `==== ${title} ====`);
+  }
+}

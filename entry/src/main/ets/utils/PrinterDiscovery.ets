@@ -2,6 +2,7 @@ import { mdns, socket } from '@kit.NetworkKit';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { DebugLog } from './DebugLog';
 
 const TAG: string = 'PrinterDiscovery';
 const DOMAIN: number = 0x0000;
@@ -204,6 +205,12 @@ export class PrinterDiscovery {
     return true;
   }
 
+  /** 对外暴露的可达性探测，供连接守护（Index）做掉线检测。
+   *  内部仍是独立 socket 的 probe，不影响业务会话。 */
+  async probeReachable(host: string, port: number): Promise<boolean> {
+    return await this.probe(host, port);
+  }
+
   /** 纯 TCP 可达性探测，用独立 socket，探测后即关闭，不占用业务会话 */
   private async probe(host: string, port: number): Promise<boolean> {
     let client: socket.TCPSocket | undefined = undefined;
@@ -214,9 +221,11 @@ export class PrinterDiscovery {
       const opts: socket.TCPConnectOptions = { address: netAddr, timeout: 1500 };
       await client.connect(opts);
       client.close();
+      DebugLog.log(TAG, `probe ok ${host}:${port}`);
       return true;
     } catch (err) {
       hilog.info(DOMAIN, TAG, 'probe failed: %{public}s', JSON.stringify(err));
+      DebugLog.log(TAG, `probe FAIL ${host}:${port} ${JSON.stringify(err)}`);
       try { client?.close(); } catch (_e) { /* ignore */ }
       return false;
     }
@@ -245,9 +254,11 @@ export class PrinterDiscovery {
       const netAddr: socket.NetAddress = { address: host, port: port, family: 1 };
       const opts: socket.TCPConnectOptions = { address: netAddr, timeout: SOCKET_TIMEOUT_MS };
       await this.tcpClient.connect(opts);
+      DebugLog.log(TAG, `connect OK ${host}:${port}`);
       return true;
     } catch (err) {
       hilog.error(DOMAIN, TAG, 'connect failed: %{public}s', JSON.stringify(err));
+      DebugLog.log(TAG, `connect FAIL ${host}:${port} ${JSON.stringify(err)}`);
       return false;
     }
   }
@@ -272,18 +283,23 @@ export class PrinterDiscovery {
   async openSession(printer: FoundPrinter): Promise<boolean> {
     const key = `${printer.address}:${printer.port}`;
     if (this.tcpClient !== undefined && this.sessionKey === key) {
+      DebugLog.log(TAG, `openSession reuse ${key}`);
       return true;
     }
     this.close();
+    DebugLog.log(TAG, `openSession start ${key}`);
     if (!(await this.connect(printer.address, printer.port))) {
+      DebugLog.log(TAG, `openSession connect failed ${key}`);
       return false;
     }
     if (!(await this.authenticate())) {
       hilog.error(DOMAIN, TAG, 'auth failed');
+      DebugLog.log(TAG, `openSession AUTH FAILED ${key}`);
       this.close();
       return false;
     }
     this.sessionKey = key;
+    DebugLog.log(TAG, `openSession OK ${key}`);
     return true;
   }
 
@@ -376,7 +392,9 @@ export class PrinterDiscovery {
       }
       const resp: number[] = this.responseBuffer.slice();
       this.responseBuffer = [];
-      return this.isSuccess(resp);
+      const ok: boolean = this.isSuccess(resp);
+      DebugLog.log(TAG, `AUTH resp len=${resp.length} ok=${ok} raw=${resp.map((b: number) => (b & 0xFF).toString(16).padStart(2, '0')).join(' ')}`);
+      return ok;
     });
   }
 
@@ -446,26 +464,32 @@ export class PrinterDiscovery {
    */
   async sendPrintJob(printer: FoundPrinter, imageData: Uint8Array, opt: PrintJobOptions): Promise<boolean> {
     hilog.info(DOMAIN, TAG, `sendPrintJob -> ${printer.address}:${printer.port}, ${imageData.length}B`);
+    DebugLog.log(TAG, `PRINT job start ${printer.address}:${printer.port} bytes=${imageData.length} copies=${opt.copies}`);
     this.lastPrintError = '';
     if (!(await this.openSession(printer))) {
       this.lastPrintError = '无法连接打印机';
+      DebugLog.log(TAG, `PRINT abort: openSession failed`);
       return false;
     }
     if (!(await this.createJob())) {
       this.lastPrintError = '创建打印作业失败';
       hilog.error(DOMAIN, TAG, 'createJob failed');
+      DebugLog.log(TAG, `PRINT abort: createJob failed`);
       return false;
     }
     if (!(await this.startJob(imageData.length, opt))) {
       this.lastPrintError = '启动打印作业失败（参数未被打印机接受）';
       hilog.error(DOMAIN, TAG, 'startJob failed');
+      DebugLog.log(TAG, `PRINT abort: startJob failed`);
       return false;
     }
     if (!(await this.sendData(imageData))) {
       this.lastPrintError = '图像数据发送失败（连接中断或未收到确认）';
       hilog.error(DOMAIN, TAG, 'sendData failed');
+      DebugLog.log(TAG, `PRINT abort: sendData failed`);
       return false;
     }
+    DebugLog.log(TAG, `PRINT job sent OK jobId=${this.jobId}`);
     this.jobId++;
     return true;
   }
@@ -495,8 +519,13 @@ export class PrinterDiscovery {
       return st;
     }
     st.ok = this.isSuccess(resp);
+    // 关键诊断：把状态响应的全部原始字节 + 成功判定结果落盘。
+    // resp[10] 作为状态码是从安卓源码推断的字节位置，反编译里未保留取值调用点；
+    // 若真机长期显示"初始化中"，此日志可直接证明原始字节里状态码究竟在哪一位。
+    DebugLog.log(TAG, `STATUS resp len=${resp.length} ok=${st.ok} raw=${st.rawHex}`);
     if (!st.ok) {
       st.errorText = '状态查询失败';
+      DebugLog.log(TAG, `STATUS not success (期望 resp[2]=40 resp[3]=00)`);
       return st;
     }
     if (resp.length >= 11) {
@@ -507,6 +536,7 @@ export class PrinterDiscovery {
       st.errorType = resp[15];
     }
     st.errorText = this.describeStatus(st);
+    DebugLog.log(TAG, `STATUS parsed code=${st.statusCode} busy=${st.busy} errorType=${st.errorType} text=${st.errorText}`);
     return st;
   }
 

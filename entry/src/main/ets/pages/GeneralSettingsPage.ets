@@ -1,11 +1,12 @@
 import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
-import { BusinessError } from '@kit.BasicServicesKit';
+import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 import { PickerHelper } from '../utils/PickerHelper';
 import { NotificationHelper } from '../utils/NotificationHelper';
+import { DebugLog } from '../utils/DebugLog';
 import { NavBar } from '../components/NavBar';
 
 const TAG: string = 'GeneralSettingsPage';
@@ -24,8 +25,10 @@ export struct GeneralSettingsPage {
   @State themeTick: number = 0;
   @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @StorageLink('cacheSize') cacheSize: string = '—';
+  @StorageLink('debugEnabled') @Watch('onDebugToggle') debugEnabled: boolean = false;
   @State clearing: boolean = false;
   @State notifPending: boolean = false;
+  @State logLines: number = 0;
 
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
 
@@ -49,8 +52,51 @@ export struct GeneralSettingsPage {
     }
   }
 
+  /** 调试开关：打开时写一条标记，方便在日志里区分开关时段 */
+  onDebugToggle(): void {
+    DebugLog.section(this.debugEnabled ? '调试日志已开启' : '调试日志已关闭');
+    this.logLines = DebugLog.readAll().split('\n').length - 1;
+    ImmersiveHelper.showToast(this.debugEnabled ? '调试日志已开启，关键操作将被记录' : '调试日志已关闭');
+  }
+
   aboutToAppear(): void {
     this.cacheSize = this.computeCacheSize();
+    this.logLines = DebugLog.readAll().split('\n').length - 1;
+  }
+
+  /** 导出日志：复制到剪贴板，用户可直接粘贴发给我排查；同时落一份到缓存目录供文件分享 */
+  exportLog(): void {
+    const text: string = DebugLog.readAll();
+    if (text.length === 0) {
+      ImmersiveHelper.showToast('暂无调试日志，请先打开调试开关并复现问题');
+      return;
+    }
+    try {
+      const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
+      pasteboard.getSystemPasteboard().setData(data);
+      // 同时写一份到缓存目录，便于需要时按文件分享（`exportPath()` 给出沙箱路径）
+      try {
+        const src: string = DebugLog.exportPath();
+        if (src.length > 0 && fileIo.accessSync(src)) {
+          fileIo.copyFileSync(src, `${this.context.cacheDir}/debug-log.txt`);
+        }
+      } catch (_e) {
+        // 副本写入失败不影响剪贴板导出
+      }
+      ImmersiveHelper.showToast(`已复制 ${text.length} 字符日志到剪贴板，可直接粘贴发送`);
+      hilog.info(DOMAIN, TAG, `debug log exported, ${text.length} chars`);
+    } catch (err) {
+      const e = err as BusinessError;
+      hilog.error(DOMAIN, TAG, `exportLog failed: ${JSON.stringify(e)}`);
+      ImmersiveHelper.showToast('日志导出失败，请重试');
+    }
+  }
+
+  /** 清空日志 */
+  clearLog(): void {
+    DebugLog.clear();
+    this.logLines = 0;
+    ImmersiveHelper.showToast('调试日志已清空');
   }
 
   private computeCacheSize(): string {
@@ -221,6 +267,24 @@ export struct GeneralSettingsPage {
           }
           .width('100%')
           .onClick(() => { this.clearCache(); })
+
+          // 调试日志（默认关闭；开启后记录连接/协议/打印关键链路，可导出排查）
+          this.SwitchItem('调试日志', '记录连接与打印关键过程，用于问题排查', this.debugEnabled,
+            (isOn: boolean) => { this.debugEnabled = isOn; })
+
+          if (this.debugEnabled) {
+            Row() {
+              this.RowItem('导出调试日志', '复制到剪贴板，可直接粘贴发送', true, `${this.logLines} 行`)
+            }
+            .width('100%')
+            .onClick(() => { this.exportLog(); })
+
+            Row() {
+              this.RowItem('清空调试日志', '删除已记录的日志内容', true)
+            }
+            .width('100%')
+            .onClick(() => { this.clearLog(); })
+          }
 
           // 使用帮助
           Row() {

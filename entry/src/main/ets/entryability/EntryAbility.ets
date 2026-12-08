@@ -5,6 +5,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { ThemeStore } from '../utils/ThemeStore';
 import { SystemBarHelper } from '../utils/SystemBarHelper';
 import { NotificationHelper } from '../utils/NotificationHelper';
+import { DebugLog } from '../utils/DebugLog';
 
 const TAG: string = 'FujiPrintDemo';
 const DOMAIN: number = 0x0000;
@@ -21,6 +22,9 @@ export default class EntryAbility extends UIAbility {
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(DOMAIN, TAG, 'EntryAbility onCreate');
+    // 调试日志开关持久化 + 注入上下文（日志落盘到应用沙箱，用户可在通用设置导出）
+    PersistentStorage.persistProp('debugEnabled', false);
+    DebugLog.init(this.context);
     // 注入上下文（供 resourceManager 读取系统真实色）+ 系统栏同步回调（状态栏/导航栏跟随主题）
     ThemeStore.setAppContext(this.context);
     ThemeStore.setSystemBarObserver((dark: boolean) => {

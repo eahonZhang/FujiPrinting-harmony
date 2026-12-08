@@ -8,6 +8,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { NavBar } from '../components/NavBar';
 import { LiveViewHelper } from '../utils/LiveViewHelper';
 import { NotificationHelper } from '../utils/NotificationHelper';
+import { DebugLog } from '../utils/DebugLog';
 
 const TAG: string = 'PrintPage';
 const DOMAIN: number = 0x0000;
@@ -66,6 +67,8 @@ export struct PrintPage {
   @State readingStatus: boolean = false;
   /** 最近一次读到的打印机状态码：0=初始化中 1=就绪 2=打印中 3=暂停（-1=未读到） */
   @State printerStatusCode: number = -1;
+  /** 调试用：状态响应原始字节（仅调试开关打开时展示，供真机定位状态解析问题） */
+  @State diagRawHex: string = '';
 
   private discovery: PrinterDiscovery = new PrinterDiscovery();
   private statusTimer: number = -1;
@@ -200,6 +203,10 @@ export struct PrintPage {
       const st: PrinterStatus = await this.discovery.getPrinterStatus();
       this.printerStatusCode = st.ok ? st.statusCode : -1;
       this.printerStatusText = st.ok ? `状态：${st.errorText}` : '状态读取失败';
+      if (DebugLog.diagVisible()) {
+        this.diagRawHex = st.rawHex;
+      }
+      DebugLog.log(TAG, `refreshStatus silent=${silent} code=${this.printerStatusCode} text=${this.printerStatusText}`);
       const info: PrinterInfo = await this.discovery.getPrinterInfo();
       if (info.ok) {
         const parts: string[] = [];
@@ -415,6 +422,13 @@ export struct PrintPage {
         if (this.printerInfoText.length > 0) {
           Text(this.printerInfoText)
             .fontSize(11)
+            .fontColor(ThemeHelper.textHint(this.dark))
+            .width('100%')
+        }
+        // 调试模式：直接显示状态响应原始字节，便于真机截图定位"初始化中"问题（默认不显示）
+        if (DebugLog.diagVisible()) {
+          Text(`[调试] 状态码=${this.printerStatusCode} ${this.diagRawHex}`)
+            .fontSize(9)
             .fontColor(ThemeHelper.textHint(this.dark))
             .width('100%')
         }
