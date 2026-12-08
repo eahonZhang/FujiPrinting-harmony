@@ -135,6 +135,12 @@ export class PrinterDiscovery {
   private responseBuffer: number[] = [];
   private jobId: number = 1;
   private sessionKey: string = '';
+  /**
+   * 事务串行锁。状态轮询（每 4s）与打印流程共用同一实例和 responseBuffer，
+   * 若两条异步链交错，会出现"清空—发送—读响应"互相串台。此锁保证任一时刻
+   * 只有一个收发事务在跑，responseBuffer 不会被并发清空/读取。
+   */
+  private txLock: Promise<void> = Promise.resolve();
   /** 最近一次打印失败的具体阶段（供 UI 精确提示，避免笼统的"发送失败"） */
   lastPrintError: string = '';
 
@@ -282,31 +288,53 @@ export class PrinterDiscovery {
   }
 
   /**
+   * 用 Promise 队列把事务串行化：每个调用先排到队尾，等前一个事务释放后再执行，
+   * 执行完在 finally 中释放自己。这样保证同一实例任一时刻只有一个事务占用
+   * responseBuffer / tcpClient，杜绝轮询与打印并发时的响应串台。
+   */
+  private async withLock<T>(fn: () => Promise<T>): Promise<T> {
+    const previous: Promise<void> = this.txLock;
+    let release: () => void = () => {};
+    this.txLock = new Promise<void>((resolve: () => void): void => {
+      release = resolve;
+    });
+    await previous;
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  }
+
+  /**
    * 通用事务：发送请求并收集响应。
    * 先等到最少 minBytes，再等数据静默（120ms 无新增）以确保分片收齐。
+   * 整体在事务锁内执行，避免与其他事务（状态轮询 / 打印）交错。
    */
   private async transact(req: number[], minBytes: number, waitMs: number): Promise<number[]> {
-    this.responseBuffer = [];
-    await this.send(req);
-    const deadline = Date.now() + waitMs;
-    while (this.responseBuffer.length < minBytes && Date.now() < deadline) {
-      await sleep(40);
-    }
-    let last: number = this.responseBuffer.length;
-    let stable: number = 0;
-    const quietDeadline = Date.now() + 600;
-    while (stable < 3 && Date.now() < quietDeadline) {
-      await sleep(40);
-      if (this.responseBuffer.length === last) {
-        stable++;
-      } else {
-        stable = 0;
-        last = this.responseBuffer.length;
+    return await this.withLock(async (): Promise<number[]> => {
+      this.responseBuffer = [];
+      await this.send(req);
+      const deadline = Date.now() + waitMs;
+      while (this.responseBuffer.length < minBytes && Date.now() < deadline) {
+        await sleep(40);
       }
-    }
-    const result: number[] = this.responseBuffer.slice();
-    this.responseBuffer = [];
-    return result;
+      let last: number = this.responseBuffer.length;
+      let stable: number = 0;
+      const quietDeadline = Date.now() + 600;
+      while (stable < 3 && Date.now() < quietDeadline) {
+        await sleep(40);
+        if (this.responseBuffer.length === last) {
+          stable++;
+        } else {
+          stable = 0;
+          last = this.responseBuffer.length;
+        }
+      }
+      const result: number[] = this.responseBuffer.slice();
+      this.responseBuffer = [];
+      return result;
+    });
   }
 
   private isSuccess(resp: number[]): boolean {
@@ -326,28 +354,30 @@ export class PrinterDiscovery {
 
   /** 认证: 00 09 80 00 06 01 07 01 10 04 "hiti" 07 01 11 04 "hiti" FF */
   private async authenticate(): Promise<boolean> {
-    const keyBytes: number[] = [];
-    for (let i = 0; i < AUTH_KEY.length; i++) {
-      keyBytes.push(AUTH_KEY.charCodeAt(i));
-    }
-    const req: number[] = [0x00, 0x09, 0x80, 0x00, 0x06, 0x01, 0x07, 0x01, 0x10, 0x04];
-    for (const b of keyBytes) {
-      req.push(b);
-    }
-    req.push(0x07, 0x01, 0x11, 0x04);
-    for (const b of keyBytes) {
-      req.push(b);
-    }
-    req.push(0xFF);
-    this.responseBuffer = [];
-    await this.send(req);
-    const start = Date.now();
-    while (this.responseBuffer.length < 4 && Date.now() - start < 3000) {
-      await sleep(50);
-    }
-    const resp: number[] = this.responseBuffer.slice();
-    this.responseBuffer = [];
-    return this.isSuccess(resp);
+    return await this.withLock(async (): Promise<boolean> => {
+      const keyBytes: number[] = [];
+      for (let i = 0; i < AUTH_KEY.length; i++) {
+        keyBytes.push(AUTH_KEY.charCodeAt(i));
+      }
+      const req: number[] = [0x00, 0x09, 0x80, 0x00, 0x06, 0x01, 0x07, 0x01, 0x10, 0x04];
+      for (const b of keyBytes) {
+        req.push(b);
+      }
+      req.push(0x07, 0x01, 0x11, 0x04);
+      for (const b of keyBytes) {
+        req.push(b);
+      }
+      req.push(0xFF);
+      this.responseBuffer = [];
+      await this.send(req);
+      const start = Date.now();
+      while (this.responseBuffer.length < 4 && Date.now() - start < 3000) {
+        await sleep(50);
+      }
+      const resp: number[] = this.responseBuffer.slice();
+      this.responseBuffer = [];
+      return this.isSuccess(resp);
+    });
   }
 
   /** 创建作业: 00 09 80 00 02 01 FF */
@@ -384,28 +414,30 @@ export class PrinterDiscovery {
 
   /** 发送数据头（28 字节）+ MaskHeader + 图像数据 */
   private async sendData(imageData: Uint8Array): Promise<boolean> {
-    const len = imageData.length;
-    const req: number[] = [
-      0x00, 0x09, 0x80, 0x00, 0x04, 0x03, 0x03, 0x02, 0x01, 0x04,
-      (this.jobId >>> 24) & 0xFF, (this.jobId >>> 16) & 0xFF,
-      (this.jobId >>> 8) & 0xFF, this.jobId & 0xFF,
-      0x01, 0x04, 0x01, 0x01, 0x00, 0x03, 0x04, 0x02, 0x04,
-      (len >>> 24) & 0xFF, (len >>> 16) & 0xFF, (len >>> 8) & 0xFF, len & 0xFF, 0xFF
-    ];
-    this.responseBuffer = [];
-    await this.send(req);
-    const segLen = len + 9;
-    const mask: number[] = [0x01, 0x00, 0x00, 0x00, 0x01,
-      (segLen >>> 24) & 0xFF, (segLen >>> 16) & 0xFF, (segLen >>> 8) & 0xFF, segLen & 0xFF];
-    await this.send(mask);
-    await this.send(Array.from(imageData));
-    const start = Date.now();
-    while (this.responseBuffer.length < 4 && Date.now() - start < 8000) {
-      await sleep(50);
-    }
-    const resp: number[] = this.responseBuffer.slice();
-    this.responseBuffer = [];
-    return this.isSuccess(resp);
+    return await this.withLock(async (): Promise<boolean> => {
+      const len = imageData.length;
+      const req: number[] = [
+        0x00, 0x09, 0x80, 0x00, 0x04, 0x03, 0x03, 0x02, 0x01, 0x04,
+        (this.jobId >>> 24) & 0xFF, (this.jobId >>> 16) & 0xFF,
+        (this.jobId >>> 8) & 0xFF, this.jobId & 0xFF,
+        0x01, 0x04, 0x01, 0x01, 0x00, 0x03, 0x04, 0x02, 0x04,
+        (len >>> 24) & 0xFF, (len >>> 16) & 0xFF, (len >>> 8) & 0xFF, len & 0xFF, 0xFF
+      ];
+      this.responseBuffer = [];
+      await this.send(req);
+      const segLen = len + 9;
+      const mask: number[] = [0x01, 0x00, 0x00, 0x00, 0x01,
+        (segLen >>> 24) & 0xFF, (segLen >>> 16) & 0xFF, (segLen >>> 8) & 0xFF, segLen & 0xFF];
+      await this.send(mask);
+      await this.send(Array.from(imageData));
+      const start = Date.now();
+      while (this.responseBuffer.length < 4 && Date.now() - start < 8000) {
+        await sleep(50);
+      }
+      const resp: number[] = this.responseBuffer.slice();
+      this.responseBuffer = [];
+      return this.isSuccess(resp);
+    });
   }
 
   /**

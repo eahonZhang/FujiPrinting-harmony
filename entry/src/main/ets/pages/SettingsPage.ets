@@ -2,6 +2,7 @@ import { ThemeHelper } from '../utils/ThemeHelper';
 import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 import { PickerHelper } from '../utils/PickerHelper';
 import { NavBar } from '../components/NavBar';
+import { FoundPrinter, PrinterDiscovery } from '../utils/PrinterDiscovery';
 
 const TAG: string = 'SettingsPage';
 
@@ -19,14 +20,21 @@ export struct SettingsPage {
   @StorageLink('firmwareVersion') firmwareVersion: string = '';
   /** 机型页返回来源：由 Index.onBackPress / ModelSelectPage 使用；本页机型选择为底部下拉，不跳转机型页 */
   @StorageLink('modelReturn') modelReturn: string = 'settings';
-  /** 自动关机偏好：真正持久化并回显，修复"能点但没用"的假设置 */
-  @StorageLink('autoOffMinutes') autoOffMinutes: string = '10 分钟';
+  /** 自动关机偏好：与维护页共用同一持久化数据源（秒；0xFFFF=关闭），选中后真正下发打印机 */
+  @StorageLink('autoOffSec') autoOffSec: number = 600;
+  @StorageLink('printerAddress') printerAddress: string = '192.168.5.1';
+  @StorageLink('printerPort') printerPort: number = 54321;
+  private discovery: PrinterDiscovery = new PrinterDiscovery();
   // 唯一深浅色驱动源，直接对齐 legado3-harmony：页面所有配色读 @StorageLink('appDarkMode')。
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
   // 主题切换强制重建开关（保留双保险：状态变量刷新 + 子树重建）
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void {
     this.themeTick += 1;
+  }
+
+  aboutToDisappear(): void {
+    this.discovery.close();
   }
 
   private pickModel(): void {
@@ -39,15 +47,53 @@ export struct SettingsPage {
       });
   }
 
+  private pickerPrinter(): FoundPrinter {
+    return {
+      name: this.selectedModel,
+      address: this.printerAddress,
+      port: this.printerPort,
+      model: this.selectedModel,
+      source: 'manual'
+    };
+  }
+
+  /** 秒数转文案（0xFFFF=关闭，其余按分钟显示），与维护页同一数据源 */
+  private autoOffLabel(): string {
+    return this.autoOffSec === 0xFFFF ? '从不' : `${Math.round(this.autoOffSec / 60)} 分钟`;
+  }
+
   private pickAutoOff(): void {
-    const opts: string[] = ['10 分钟', '30 分钟', '60 分钟', '从不'];
-    const cur: number = opts.indexOf(this.autoOffMinutes);
-    PickerHelper.showSingle('自动关机设置', opts, cur >= 0 ? cur : 0, this.dark, (idx: number) => {
-      if (idx >= 0 && idx < opts.length) {
-        this.autoOffMinutes = opts[idx];
-        ImmersiveHelper.showToast('自动关机设置已保存：' + opts[idx]);
+    const labels: string[] = ['10 分钟', '30 分钟', '60 分钟', '从不'];
+    const values: number[] = [600, 1800, 3600, 0xFFFF];
+    const cur: number = values.indexOf(this.autoOffSec);
+    PickerHelper.showSingle('自动关机设置', labels, cur >= 0 ? cur : 0, this.dark, (idx: number) => {
+      if (idx >= 0 && idx < values.length) {
+        this.applyAutoOff(values[idx], labels[idx]);
       }
     });
+  }
+
+  /** 真正下发并持久化自动关机设置（async 逻辑与同步回调解耦） */
+  private async applyAutoOff(seconds: number, label: string): Promise<void> {
+    // 未连接打印机时只持久化偏好，提示用户连接后生效（不再假装下发成功）
+    if (!this.isConnected) {
+      this.autoOffSec = seconds;
+      ImmersiveHelper.showToast('已保存，连接打印机后生效：' + label);
+      return;
+    }
+    // 已连接则真正下发到打印机，成功后才更新共享数据源并持久化
+    try {
+      const connected: boolean = await this.discovery.openSession(this.pickerPrinter());
+      const ok: boolean = connected && await this.discovery.setAutoPowerOff(seconds);
+      if (ok) {
+        this.autoOffSec = seconds;
+        ImmersiveHelper.showToast('自动关机已设置：' + label);
+      } else {
+        ImmersiveHelper.showToast('设置失败：打印机未确认，请到维护页重试');
+      }
+    } catch (_e) {
+      ImmersiveHelper.showToast('设置失败：连接异常，请到维护页重试');
+    }
   }
 
   private pickDateStamp(): void {
@@ -126,7 +172,7 @@ export struct SettingsPage {
             .width('100%')
             .onClick(() => { this.currentPage = 'wifi'; })
             Row() {
-              this.RowItem('自动关机设置', '', true, this.autoOffMinutes)
+              this.RowItem('自动关机设置', '', true, this.autoOffLabel())
             }
             .width('100%')
             .onClick(() => { this.pickAutoOff(); })

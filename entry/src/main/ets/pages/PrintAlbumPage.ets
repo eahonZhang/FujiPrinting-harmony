@@ -221,15 +221,11 @@ export struct PrintAlbumPage {
         return;
       }
       const target: TargetSize = ImageUtil.targetSizeForPaper(this.paperSize);
-      const pm = await ImageEditor.bytesToPixelMap(bytes);
-      if (!pm) {
-        this.printText = '原图解码失败';
-        return;
-      }
-      const jpeg = await ImageEditor.packJpeg(pm, 92);
-      pm.release();
+      // 按相纸尺寸 cover 裁剪并缩放后再发送，避免原图远超相纸尺寸导致协议不匹配；
+      // 完成提示的宽高与实际发送的字节一致，不再造假。
+      const jpeg = await ImageEditor.bytesToSizedJpeg(bytes, target.width, target.height, 92);
       if (!jpeg) {
-        this.printText = '转码失败';
+        this.printText = '原图转码失败';
         return;
       }
       this.printText = '正在发送到打印机…';

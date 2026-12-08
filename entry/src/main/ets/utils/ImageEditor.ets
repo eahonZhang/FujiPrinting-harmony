@@ -728,6 +728,53 @@ export class ImageEditor {
     }
   }
 
+  /**
+   * 字节 -> 指定尺寸 JPEG（cover 语义：按目标宽高比居中裁剪后缩放）。
+   * 供打印机内置相册原图按相纸尺寸转码，避免发送远大于相纸的原图。
+   */
+  static async bytesToSizedJpeg(bytes: Uint8Array, targetW: number, targetH: number,
+                                quality: number = 92): Promise<Uint8Array | undefined> {
+    let source: image.ImageSource | undefined = undefined;
+    try {
+      const buf = new ArrayBuffer(bytes.length);
+      new Uint8Array(buf).set(bytes);
+      source = image.createImageSource(buf);
+      const info: image.ImageInfo = await source.getImageInfo();
+      const srcW: number = info.size.width;
+      const srcH: number = info.size.height;
+      const ratio: number = targetW / targetH;
+      let cropW: number = srcW;
+      let cropH: number = srcH;
+      if (srcW / srcH > ratio) {
+        cropW = Math.max(1, Math.round(srcH * ratio));
+      } else {
+        cropH = Math.max(1, Math.round(srcW / ratio));
+      }
+      const region: image.Region = {
+        size: { width: cropW, height: cropH },
+        x: Math.floor((srcW - cropW) / 2),
+        y: Math.floor((srcH - cropH) / 2)
+      };
+      const opts: image.DecodingOptions = {
+        desiredRegion: region,
+        desiredSize: { width: targetW, height: targetH },
+        desiredPixelFormat: image.PixelMapFormat.RGBA_8888
+      };
+      const pm = await source.createPixelMap(opts);
+      try {
+        return await ImageEditor.packJpeg(pm, quality);
+      } finally {
+        pm.release();
+      }
+    } catch (err) {
+      const e = err as BusinessError;
+      hilog.error(DOMAIN, TAG, `bytesToSizedJpeg failed: ${JSON.stringify(e)}`);
+      return undefined;
+    } finally {
+      source?.release();
+    }
+  }
+
   /** 字节 -> PixelMap（打印机缩略图返回的 JPEG） */
   static async bytesToPixelMap(bytes: Uint8Array): Promise<image.PixelMap | undefined> {
     try {

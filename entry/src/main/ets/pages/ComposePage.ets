@@ -314,7 +314,7 @@ export struct ComposePage {
               Row()
                 .width(9)
                 .height(9)
-                .backgroundColor(this.currentLayout().id === lu.id ? ThemeHelper.accent(this.dark) : '#C8C8C8')
+                .backgroundColor(this.currentLayout().id === lu.id ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark))
             }, (c: number) => `c${r}-${c}`)
           }
         }, (r: number) => `r${r}`)
@@ -329,7 +329,7 @@ export struct ComposePage {
     .padding({ top: 8, bottom: 8 })
     .border({
       width: 1,
-      color: this.currentLayout().id === lu.id ? ThemeHelper.accent(this.dark) : '#E8E8E8'
+      color: this.currentLayout().id === lu.id ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark)
     })
     .borderRadius(8)
     .onClick(() => {

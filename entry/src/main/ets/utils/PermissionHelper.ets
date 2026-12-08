@@ -7,17 +7,17 @@ const DOMAIN: number = 0x0000;
 
 /**
  * 与安卓版「发现附近设备」权限弹窗对应的能力封装。
- * 安卓 12+ 用 NEARBY_DEVICES（BLUETOOTH_SCAN/CONNECT/ADVERTISE），
- * 鸿蒙侧这里用「大致位置 + 蓝牙发现」组合来触发系统授权弹窗。
+ * 本应用设备发现走 mDNS + TCP 直连，不使用蓝牙；鸿蒙侧仅需「大致位置」这一种
+ * user_grant 权限即可触发系统授权弹窗（蓝牙相关权限已从 manifest 移除）。
  */
 export class PermissionHelper {
   /**
-   * 需要动态申请的权限（user_grant）。
-   * DISCOVER_BLUETOOTH / GET_WIFI_INFO 等是 system_grant，安装即授予，无需弹窗。
+   * 需要动态申请的权限（user_grant）。仅保留实际声明且必须动态申请的大致位置。
+   * 蓝牙发现（DISCOVER_BLUETOOTH）、Wi-Fi 信息类权限均为 system_grant 且未被使用，
+   * 已从 manifest 移除，不再在此申请。
    */
   static readonly NEARBY_PERMISSIONS: Array<Permissions> = [
-    'ohos.permission.APPROXIMATELY_LOCATION' as Permissions,
-    'ohos.permission.DISCOVER_BLUETOOTH' as Permissions
+    'ohos.permission.APPROXIMATELY_LOCATION' as Permissions
   ];
 
   static checkPermission(context: common.UIAbilityContext, permission: Permissions): boolean {

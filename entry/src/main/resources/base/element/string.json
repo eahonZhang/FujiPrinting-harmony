@@ -25,14 +25,6 @@
       "value": "用于读取打印机 Wi-Fi 热点信息"
     },
     {
-      "name": "perm_setwifi_reason",
-      "value": "用于连接打印机 Wi-Fi 热点及路由器配网"
-    },
-    {
-      "name": "perm_bt_reason",
-      "value": "用于发现附近的打印机设备并完成配网引导"
-    },
-    {
       "name": "perm_location_reason",
       "value": "用于发现附近设备（与安卓版一致的设备搜索能力）"
     },

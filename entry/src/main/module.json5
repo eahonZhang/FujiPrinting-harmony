@@ -59,30 +59,6 @@
         }
       },
       {
-        "name": "ohos.permission.SET_WIFI_INFO",
-        "reason": "$string:perm_setwifi_reason",
-        "usedScene": {
-          "abilities": ["EntryAbility"],
-          "when": "inuse"
-        }
-      },
-      {
-        "name": "ohos.permission.DISCOVER_BLUETOOTH",
-        "reason": "$string:perm_bt_reason",
-        "usedScene": {
-          "abilities": ["EntryAbility"],
-          "when": "inuse"
-        }
-      },
-      {
-        "name": "ohos.permission.USE_BLUETOOTH",
-        "reason": "$string:perm_bt_reason",
-        "usedScene": {
-          "abilities": ["EntryAbility"],
-          "when": "inuse"
-        }
-      },
-      {
         "name": "ohos.permission.APPROXIMATELY_LOCATION",
         "reason": "$string:perm_location_reason",
         "usedScene": {

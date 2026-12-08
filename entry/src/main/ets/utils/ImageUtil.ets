@@ -22,6 +22,12 @@ interface DecodedImage {
   height: number;
 }
 
+/** openSource 的结果：ImageSource 与其背后需要调用方关闭的 fd */
+interface OpenedSource {
+  source: image.ImageSource;
+  fd: number;
+}
+
 export class ImageUtil {
   /**
    * 拉起系统相册选择照片，返回临时 uri 列表。
@@ -49,15 +55,44 @@ export class ImageUtil {
     return list.length > 0 ? list[0] : undefined;
   }
 
-  /** 打开相册 uri 对应的图片源；打开失败时返回 undefined */
-  private static openSource(uri: string): image.ImageSource | undefined {
+  /**
+   * 打开相册 uri 对应的图片源；打开失败时返回 undefined。
+   * 注意：image.createImageSource 不接管 fd 所有权，必须在用完后 closeSync，
+   * 否则批量打印/拼图会随照片数累积泄漏文件描述符。这里把 fd 一并返回，
+   * 由 decodeCover / decodeContain 在 finally 中统一关闭。
+   */
+  private static openSource(uri: string): OpenedSource | undefined {
+    let fd: number = -1;
     try {
       const file = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY);
-      return image.createImageSource(file.fd);
+      fd = file.fd;
+      return { source: image.createImageSource(fd), fd: fd };
     } catch (err) {
+      // 创建 ImageSource 失败时 fd 已打开，需立即关闭，避免异常路径泄漏
+      if (fd >= 0) {
+        try {
+          fileIo.closeSync(fd);
+        } catch (_e) {
+          /* ignore */
+        }
+      }
       const e = err as BusinessError;
       hilog.error(DOMAIN, TAG, 'openSource failed: %{public}s', JSON.stringify(e));
       return undefined;
+    }
+  }
+
+  /** 释放 ImageSource 并关闭其 fd，供解码方法在 finally 中调用 */
+  private static closeSource(opened: OpenedSource): void {
+    try {
+      opened.source.release();
+    } catch (_e) {
+      /* ignore */
+    }
+    try {
+      fileIo.closeSync(opened.fd);
+    } catch (_e) {
+      /* ignore */
     }
   }
 
@@ -79,10 +114,11 @@ export class ImageUtil {
 
   /** 解码并按目标宽高比居中裁剪（cover 语义） */
   private static async decodeCover(uri: string, size: TargetSize): Promise<DecodedImage | undefined> {
-    const source = ImageUtil.openSource(uri);
-    if (!source) {
+    const opened = ImageUtil.openSource(uri);
+    if (!opened) {
       return undefined;
     }
+    const source = opened.source;
     try {
       const imgInfo: image.ImageInfo = await source.getImageInfo();
       const srcW: number = imgInfo.size.width;
@@ -112,16 +148,17 @@ export class ImageUtil {
       hilog.error(DOMAIN, TAG, 'decodeCover failed: %{public}s', JSON.stringify(e));
       return undefined;
     } finally {
-      source.release();
+      ImageUtil.closeSource(opened);
     }
   }
 
   /** 解码整图，限制最长边（避免内存过大），保持原比例 */
   private static async decodeContain(uri: string, maxSide: number): Promise<DecodedImage | undefined> {
-    const source = ImageUtil.openSource(uri);
-    if (!source) {
+    const opened = ImageUtil.openSource(uri);
+    if (!opened) {
       return undefined;
     }
+    const source = opened.source;
     try {
       const imgInfo: image.ImageInfo = await source.getImageInfo();
       const srcW: number = imgInfo.size.width;
@@ -145,7 +182,7 @@ export class ImageUtil {
       hilog.error(DOMAIN, TAG, 'decodeContain failed: %{public}s', JSON.stringify(e));
       return undefined;
     } finally {
-      source.release();
+      ImageUtil.closeSource(opened);
     }
   }
 

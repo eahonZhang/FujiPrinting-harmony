@@ -23,7 +23,8 @@ export struct MaintenancePage {
   @State statusDetail: string = '';
   @State uncleanCount: number = -1;
   @State busy: boolean = false;
-  @State autoOffSec: number = -1;   // -1 = 未知，0xFFFF = 关闭
+  // 与打印设置页共用同一持久化数据源（秒；0xFFFF=关闭），避免两处各存一套互不同步
+  @StorageLink('autoOffSec') autoOffSec: number = 600;
   @State productId: string = '';
   @State capabilityText: string = '';
 

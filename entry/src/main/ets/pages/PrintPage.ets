@@ -51,6 +51,8 @@ export struct PrintPage {
   @StorageLink('dateStampMode') dateStampMode: string = 'off';
   @StorageLink('printQuality') printQuality: string = 'standard';
   @StorageLink('printSharpen') printSharpen: number = 2;
+  /** 富士自动修正全局开关（打印设置页）：打印转码时注入编辑引擎，不再只写不读 */
+  @StorageLink('fujiAutoFix') fujiAutoFix: boolean = false;
   /** 照片队列放在 AppStorage：切到相册/编辑页后返回时组件重建，@State 会丢失 */
   @StorageLink('printPhotos') photos: PrintPhoto[] = [];
 
@@ -226,6 +228,8 @@ export struct PrintPage {
     const opt = new EditOptions();
     opt.cropRatio = '2:3';
     opt.sharpen = this.printSharpen;
+    // 全局"富士自动修正"开关在此真正生效：注入编辑引擎的 autoEnhance 处理链
+    opt.autoEnhance = this.fujiAutoFix;
     if (this.dateStampMode !== 'off' && !item.stamped) {
       opt.dateStamp = this.dateStampMode;
       opt.stampColor = AppStorage.get<string>('stampColor') ?? 'white';
@@ -271,6 +275,8 @@ export struct PrintPage {
     this.phase = 'converting';
     this.progressPrinted = 0;
     this.progressTotal = this.photos.length * this.copies;
+    // 通知/实况窗节流：仅在整数百分比变化时推送，避免每次进度回调都触发系统查询
+    let lastNotifiedPct: number = -1;
 
     const size: TargetSize = ImageUtil.targetSizeForPaper(this.paperSize);
     const quality: number = this.printQuality === 'high' ? 96 : 88;
@@ -302,10 +308,13 @@ export struct PrintPage {
       this.progressPrinted = p.printed;
       this.progressTotal = p.total;
       this.statusText = `正在打印 ${p.printed}/${p.total}`;
-      // 实况窗：进度推进
-      LiveViewHelper.update(p.printed, p.total);
-      // 消息通知：进度反馈（同一 ID 更新，避免刷屏）
-      NotificationHelper.notifyProgress(p.printed, p.total);
+      // 实况窗 / 消息通知：仅在整数百分比变化时推送，减少高频系统查询与刷新
+      const pct: number = p.total > 0 ? Math.min(100, Math.max(0, Math.round(p.printed * 100 / p.total))) : 0;
+      if (pct !== lastNotifiedPct) {
+        lastNotifiedPct = pct;
+        LiveViewHelper.update(p.printed, p.total);
+        NotificationHelper.notifyProgress(p.printed, p.total);
+      }
     });
 
     if (result.done) {

@@ -73,7 +73,8 @@ export class LiveViewHelper {
       if (LiveViewHelper.active) {
         await LiveViewHelper.stop('', 0, 0);
       }
-      LiveViewHelper.sequence = 0;
+      // sequence 必须单调递增：重置为 0 会让新序号小于系统当前值而被拒绝
+      // （上一轮 stop 失败但系统实况窗仍在时会触发）。build() 已自增，这里不重置。
       await liveViewManager.startLiveView(
         LiveViewHelper.build('富士小俏印 · 打印中', `正在准备 ${total} 张照片`, 0, 1));
       LiveViewHelper.active = true;

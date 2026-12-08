@@ -38,8 +38,8 @@
 <h2>二、权限说明</h2>
 <ul>
   <li><b>照片和视频（READ_IMAGEVIDEO）</b>：用于自建相册网格浏览与选择要打印的照片。拒绝后仍可通过系统选择器单次选图。</li>
-  <li><b>附近设备 / 大致位置（APPROXIMATELY_LOCATION、DISCOVER_BLUETOOTH）</b>：用于发现局域网内打印机（与安卓版「发现附近设备」弹窗一致）。不采集精确位置。</li>
-  <li><b>WLAN 信息（GET_WIFI_INFO / SET_WIFI_INFO）</b>：用于读取当前热点、向打印机下发路由器 Wi-Fi 配置。</li>
+  <li><b>大致位置（APPROXIMATELY_LOCATION）</b>：用于在局域网内发现打印机（与安卓版「发现附近设备」弹窗一致的授权体验）。不采集精确位置；本应用不使用蓝牙。</li>
+  <li><b>WLAN 信息（GET_WIFI_INFO）</b>：仅用于读取当前网络信息辅助判断连接状态。路由器 Wi-Fi 配置通过打印协议（PPR 报文）下发给打印机，本应用不会修改手机的 Wi-Fi 设置。</li>
   <li><b>网络（INTERNET / GET_NETWORK_INFO）</b>：仅用于与局域网内的打印机建立 TCP 连接。</li>
 </ul>
 

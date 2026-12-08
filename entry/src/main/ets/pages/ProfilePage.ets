@@ -28,8 +28,24 @@ export struct ProfilePage {
   private flowController: HdsSceneController | null = null;
   aboutToAppear(): void {
     this.flowController = ImmersiveHelper.createFlowLightController(this.dark);
+    // 与 ModelSelectPage 保持一致：创建后必须 start()，否则菜单按压流光不显示
+    if (this.flowController) {
+      try {
+        this.flowController.start();
+      } catch (_e) {
+        this.flowController = null;
+      }
+    }
   }
   aboutToDisappear(): void {
+    // 正常停止控制器，避免残留流光场景
+    if (this.flowController) {
+      try {
+        this.flowController.stop();
+      } catch (_e) {
+        // 忽略
+      }
+    }
     this.flowController = null;
   }
 
