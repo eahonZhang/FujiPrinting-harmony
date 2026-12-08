@@ -1,0 +1,462 @@
+import { ThemeHelper } from '../utils/ThemeHelper';
+import { FujiLogo } from '../components/BrandLogo';
+import { EditOptions, ImageEditor } from '../utils/ImageEditor';
+import { ImageUtil, TargetSize } from '../utils/ImageUtil';
+import { FoundPrinter, PrintJobOptions, PrintProgress, PrinterDiscovery } from '../utils/PrinterDiscovery';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { NavBar } from '../components/NavBar';
+
+const TAG: string = 'ComposePage';
+const DOMAIN: number = 0x0000;
+
+/** 排版方案：cols/rows 决定网格；photos=需选几张原图；repeats>0 表示同一张重复 N 格（证件照） */
+interface LayoutOption {
+  id: string;
+  name: string;
+  cols: number;
+  rows: number;
+  photos: number;
+  repeats: number;
+  fit: 'cover' | 'contain';
+  gap: number;
+  /** 该模板固定叠加日期（如「日期模板」） */
+  stamp: boolean;
+}
+
+interface ComposePhoto {
+  uri: string;
+  origUri: string;
+  edited: boolean;
+}
+
+const PUZZLE_LAYOUTS: LayoutOption[] = [
+  { id: 'p2', name: '上下 2 格', cols: 1, rows: 2, photos: 2, repeats: 0, fit: 'cover', gap: 8, stamp: false },
+  { id: 'p3', name: '竖排 3 格', cols: 1, rows: 3, photos: 3, repeats: 0, fit: 'cover', gap: 8, stamp: false },
+  { id: 'p4', name: '四宫格', cols: 2, rows: 2, photos: 4, repeats: 0, fit: 'cover', gap: 8, stamp: false },
+  { id: 'p6', name: '六宫格', cols: 2, rows: 3, photos: 6, repeats: 0, fit: 'cover', gap: 6, stamp: false },
+  { id: 'p9', name: '九宫格', cols: 3, rows: 3, photos: 9, repeats: 0, fit: 'cover', gap: 5, stamp: false }
+];
+
+const ID_LAYOUTS: LayoutOption[] = [
+  { id: 'id1', name: '一寸 × 8', cols: 2, rows: 4, photos: 1, repeats: 8, fit: 'contain', gap: 12, stamp: false },
+  { id: 'id2', name: '二寸 × 4', cols: 2, rows: 2, photos: 1, repeats: 4, fit: 'contain', gap: 16, stamp: false },
+  { id: 'id3', name: '小一寸 × 6', cols: 2, rows: 3, photos: 1, repeats: 6, fit: 'contain', gap: 14, stamp: false },
+  { id: 'id4', name: '护照 × 4', cols: 2, rows: 2, photos: 1, repeats: 4, fit: 'contain', gap: 22, stamp: false }
+];
+
+const TEMPLATE_LAYOUTS: LayoutOption[] = [
+  { id: 't2', name: '双联', cols: 1, rows: 2, photos: 2, repeats: 0, fit: 'contain', gap: 18, stamp: false },
+  { id: 't3', name: '三联', cols: 1, rows: 3, photos: 3, repeats: 0, fit: 'contain', gap: 14, stamp: false },
+  { id: 't4', name: '四联', cols: 2, rows: 2, photos: 4, repeats: 0, fit: 'contain', gap: 14, stamp: false },
+  { id: 'td', name: '日期模板', cols: 1, rows: 1, photos: 1, repeats: 0, fit: 'contain', gap: 96, stamp: true }
+];
+
+/**
+ * 排版打印页：拼图 / 证件照 / 模板。
+ * 三种模式共用网格合成（ImageUtil.composeGridToJpeg），差异只在网格参数与留白。
+ */
+@Component
+export struct ComposePage {
+  // 主题唯一驱动源，对齐 legado3-harmony
+  @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @State themeTick: number = 0;
+  onAppDarkModeChanged(): void { this.themeTick += 1; }
+  @StorageLink('currentPage') currentPage: string = 'home';
+  @StorageLink('composeMode') composeMode: string = 'puzzle';   // puzzle | idphoto | template
+  @StorageLink('selectedModel') selectedModel: string = '小俏印 2Pro';
+  @StorageLink('paperSize') paperSize: string = '6英寸';
+  @StorageLink('printerAddress') printerAddress: string = '192.168.5.1';
+  @StorageLink('printerPort') printerPort: number = 54321;
+  @StorageLink('pickedUris') pickedUris: string[] = [];
+  @StorageLink('editedUri') editedUri: string = '';
+  @StorageLink('editIndex') editIndex: number = -1;
+  @StorageLink('dateStampMode') dateStampMode: string = 'off';
+  @StorageLink('printQuality') printQuality: string = 'standard';
+
+  @StorageLink('composeLayoutId') layoutId: string = '';
+  @StorageLink('composePhotos') photos: ComposePhoto[] = [];
+  @State phase: string = 'idle';       // idle | composing | printing | done | error
+  @State statusText: string = '请选择照片并选择排版';
+  @State progressPrinted: number = 0;
+  @State progressTotal: number = 0;
+  @State copies: number = 1;
+
+  private discovery: PrinterDiscovery = new PrinterDiscovery();
+
+  aboutToAppear(): void {
+    this.consumePicked();
+    this.consumeEdited();
+  }
+
+  aboutToDisappear(): void {
+    this.discovery.close();
+  }
+
+  private title(): string {
+    if (this.composeMode === 'idphoto') {
+      return '证件照打印';
+    }
+    if (this.composeMode === 'template') {
+      return '模板打印';
+    }
+    return '拼图打印';
+  }
+
+  private layouts(): LayoutOption[] {
+    if (this.composeMode === 'idphoto') {
+      return ID_LAYOUTS;
+    }
+    if (this.composeMode === 'template') {
+      return TEMPLATE_LAYOUTS;
+    }
+    return PUZZLE_LAYOUTS;
+  }
+
+  private currentLayout(): LayoutOption {
+    const list = this.layouts();
+    for (const l of list) {
+      if (l.id === this.layoutId) {
+        return l;
+      }
+    }
+    return list[0];
+  }
+
+  private consumePicked(): void {
+    if (this.pickedUris.length === 0) {
+      return;
+    }
+    const need: number = this.currentLayout().photos;
+    const next: ComposePhoto[] = [];
+    for (let i = 0; i < this.pickedUris.length && i < need; i++) {
+      const u = this.pickedUris[i];
+      next.push({ uri: u, origUri: u, edited: false });
+    }
+    this.photos = next;
+    this.pickedUris = [];
+    this.phase = 'idle';
+    this.statusText = `已选择 ${next.length}/${need} 张照片`;
+  }
+
+  private consumeEdited(): void {
+    if (this.editedUri.length === 0) {
+      return;
+    }
+    const idx: number = this.editIndex;
+    if (idx >= 0 && idx < this.photos.length) {
+      const next: ComposePhoto[] = this.photos.slice();
+      next[idx] = { uri: this.editedUri, origUri: this.photos[idx].origUri, edited: true };
+      this.photos = next;
+    }
+    this.editedUri = '';
+    this.editIndex = -1;
+  }
+
+  private openPicker(need: number): void {
+    AppStorage.setOrCreate('pickerMax', need);
+    AppStorage.setOrCreate('pickerReturnPage', 'compose');
+    AppStorage.setOrCreate('pickerTitle', `选择 ${need} 张照片`);
+    this.currentPage = 'album';
+  }
+
+  private openEditor(index: number): void {
+    if (this.phase === 'printing' || this.phase === 'composing') {
+      return;
+    }
+    AppStorage.setOrCreate('editSourceUri', this.photos[index].origUri);
+    AppStorage.setOrCreate('editReturnPage', 'compose');
+    AppStorage.setOrCreate('editIndex', index);
+    this.currentPage = 'edit';
+  }
+
+  private removePhoto(index: number): void {
+    if (this.phase === 'printing' || this.phase === 'composing') {
+      return;
+    }
+    const next: ComposePhoto[] = this.photos.slice();
+    next.splice(index, 1);
+    this.photos = next;
+    this.statusText = next.length > 0 ? `已选择 ${next.length} 张照片` : '请选择照片并选择排版';
+  }
+
+  private buildUris(lu: LayoutOption): string[] {
+    const uris: string[] = [];
+    const cells: number = lu.cols * lu.rows;
+    if (this.photos.length === 0) {
+      return uris;
+    }
+    if (lu.repeats > 0) {
+      for (let i = 0; i < lu.repeats; i++) {
+        uris.push(this.photos[0].uri);
+      }
+    } else {
+      for (let i = 0; i < cells; i++) {
+        uris.push(this.photos[i % this.photos.length].uri);
+      }
+    }
+    return uris;
+  }
+
+  async doComposeAndPrint(): Promise<void> {
+    const lu = this.currentLayout();
+    if (this.photos.length === 0) {
+      this.statusText = '请先选择照片';
+      return;
+    }
+    if (this.phase === 'printing' || this.phase === 'composing') {
+      return;
+    }
+    this.phase = 'composing';
+    this.statusText = '正在合成排版图…';
+    this.progressPrinted = 0;
+    this.progressTotal = this.copies;
+
+    const uris = this.buildUris(lu);
+    const target: TargetSize = ImageUtil.targetSizeForPaper(this.paperSize);
+    let stamp: string = 'off';
+    if (lu.stamp || this.dateStampMode !== 'off') {
+      stamp = lu.stamp ? (this.dateStampMode === 'off' ? 'date' : this.dateStampMode) : this.dateStampMode;
+    }
+    const stampColor: string = AppStorage.get<string>('stampColor') ?? 'white';
+    const jpeg = await ImageUtil.composeGridToJpeg(uris, lu.cols, lu.rows, target, 92, lu.fit, lu.gap, stamp, stampColor);
+    if (!jpeg) {
+      this.phase = 'error';
+      this.statusText = '排版合成失败，请更换照片重试';
+      return;
+    }
+
+    this.phase = 'printing';
+    this.statusText = `正在发送到打印机（${Math.round(jpeg.length / 1024)} KB）…`;
+
+    const opt = new PrintJobOptions();
+    opt.copies = this.copies;
+    opt.bMSize = this.paperSize === '6英寸' ? 4 : 3;
+    opt.bQlty = this.printQuality === 'high' ? 3 : 2;
+
+    const printer: FoundPrinter = {
+      name: this.selectedModel,
+      address: this.printerAddress,
+      port: this.printerPort,
+      model: this.selectedModel,
+      source: 'manual'
+    };
+
+    const result: PrintProgress = await this.discovery.printBatch(printer, [jpeg], opt, (p: PrintProgress) => {
+      this.progressPrinted = p.printed;
+      this.progressTotal = p.total;
+      this.statusText = `正在打印 ${p.printed}/${p.total}`;
+    });
+
+    if (result.done) {
+      this.phase = 'done';
+      this.statusText = '打印完成，请取走照片。';
+    } else {
+      this.phase = 'error';
+      this.statusText = result.error.length > 0 ? `打印中断：${result.error}` : '打印未完成';
+    }
+    hilog.info(DOMAIN, TAG, `compose print done=${result.done} err=${result.error}`);
+  }
+
+  /** 单张预览（编辑后可见效果） */
+  @Builder
+  photoCell(item: ComposePhoto, index: number) {
+    Stack({ alignContent: Alignment.TopEnd }) {
+      Image(item.uri)
+        .width(72)
+        .height(72)
+        .objectFit(ImageFit.Cover)
+        .borderRadius(6)
+        .onClick(() => { this.openEditor(index); })
+      if (item.edited) {
+        Text('已编辑')
+          .fontSize(8)
+          .fontColor(Color.White)
+          .backgroundColor('#CC000000')
+          .padding({ left: 3, right: 3, top: 1, bottom: 1 })
+          .borderRadius(3)
+          .position({ x: 3, y: 3 })
+      }
+      if (this.phase !== 'printing' && this.phase !== 'composing') {
+        Text('×')
+          .fontSize(13)
+          .fontColor(Color.White)
+          .width(18)
+          .height(18)
+          .textAlign(TextAlign.Center)
+          .backgroundColor('#99000000')
+          .borderRadius(9)
+          .onClick(() => { this.removePhoto(index); })
+      }
+    }
+    .width(72)
+    .height(72)
+    .margin({ right: 8, bottom: 8 })
+  }
+
+  @Builder
+  layoutThumb(lu: LayoutOption) {
+    Column({ space: 4 }) {
+      Column({ space: 2 }) {
+        ForEach(Array.from({ length: lu.rows }, (_v: number, r: number) => r), (r: number) => {
+          Row({ space: 2 }) {
+            ForEach(Array.from({ length: lu.cols }, (_x: number, c: number) => c), (c: number) => {
+              Row()
+                .width(9)
+                .height(9)
+                .backgroundColor(this.currentLayout().id === lu.id ? ThemeHelper.accent(this.dark) : '#C8C8C8')
+            }, (c: number) => `c${r}-${c}`)
+          }
+        }, (r: number) => `r${r}`)
+      }
+      .padding(4)
+
+      Text(lu.name)
+        .fontSize(10)
+        .fontColor(this.currentLayout().id === lu.id ? ThemeHelper.accent(this.dark) : ThemeHelper.textHint(this.dark))
+    }
+    .width(72)
+    .padding({ top: 8, bottom: 8 })
+    .border({
+      width: 1,
+      color: this.currentLayout().id === lu.id ? ThemeHelper.accent(this.dark) : '#E8E8E8'
+    })
+    .borderRadius(8)
+    .onClick(() => {
+      if (this.phase === 'printing' || this.phase === 'composing') {
+        return;
+      }
+      this.layoutId = lu.id;
+      this.photos = [];
+      this.phase = 'idle';
+      this.statusText = `已选择「${lu.name}」，请选择照片`;
+    })
+  }
+
+  build() {
+    Column({ space: 0 }) {
+      FujiLogo({ logoSize: 22 }).margin({ top: 10, bottom: 8 })
+
+      NavBar({ title: this.title(), dark: this.dark, fontSize: 18, onBack: () => {
+        this.currentPage = 'home';
+      } })
+      .width('88%')
+      .margin({ bottom: 8 })
+
+      // 排版选择
+      Scroll() {
+        Row({ space: 8 }) {
+          ForEach(this.layouts(), (lu: LayoutOption) => {
+            this.layoutThumb(lu)
+          }, (lu: LayoutOption) => lu.id)
+        }
+        .padding({ left: 2, right: 2 })
+      }
+      .width('88%')
+      .scrollable(ScrollDirection.Horizontal)
+      .scrollBar(BarState.Off)
+      .margin({ bottom: 10 })
+
+      // 照片区
+      if (this.photos.length === 0) {
+        Column({ space: 8 }) {
+          Text('🖼').fontSize(36).opacity(0.3)
+          Text(`需要 ${this.currentLayout().photos} 张照片`).fontSize(12).fontColor(ThemeHelper.textHint(this.dark))
+        }
+        .width('88%')
+        .height(140)
+        .justifyContent(FlexAlign.Center)
+        .backgroundColor(ThemeHelper.subtleBg(this.dark))
+        .borderRadius(10)
+        .onClick(() => {
+          if (this.phase !== 'printing' && this.phase !== 'composing') {
+            this.openPicker(this.currentLayout().photos);
+          }
+        })
+      } else {
+        Scroll() {
+          Flex({ wrap: FlexWrap.Wrap }) {
+            ForEach(this.photos, (item: ComposePhoto, index: number) => {
+              this.photoCell(item, index)
+            }, (item: ComposePhoto) => `${item.uri}_${item.edited}`)
+          }
+          .width('100%')
+        }
+        .width('88%')
+        .height(140)
+        .scrollBar(BarState.Off)
+      }
+
+      Row({ space: 10 }) {
+        Button(this.photos.length === 0 ? '选择照片' : '重新选择')
+          .fontSize(13)
+          .fontColor(ThemeHelper.accent(this.dark))
+          .backgroundColor(ThemeHelper.cardBg(this.dark))
+          .border({ width: 1, color: ThemeHelper.accent(this.dark) })
+          .height(36)
+          .borderRadius(18)
+          .layoutWeight(1)
+          .enabled(this.phase !== 'printing' && this.phase !== 'composing')
+          .onClick(() => { this.openPicker(this.currentLayout().photos); })
+        Row({ space: 10 }) {
+          Text('份数').fontSize(12).fontColor(ThemeHelper.textSecondary(this.dark))
+          Text('−').fontSize(18).fontColor(ThemeHelper.textSecondary(this.dark))
+            .onClick(() => { if (this.copies > 1 && this.phase !== 'printing') this.copies--; })
+          Text(`${this.copies}`).fontSize(15).fontColor(ThemeHelper.textPrimary(this.dark))
+          Text('+').fontSize(18).fontColor(ThemeHelper.textSecondary(this.dark))
+            .onClick(() => { if (this.copies < 20 && this.phase !== 'printing') this.copies++; })
+        }
+      }
+      .width('88%')
+      .margin({ top: 8 })
+
+      Row() {
+        Text(`相纸：${this.paperSize}`).fontSize(12).fontColor(ThemeHelper.textHint(this.dark))
+        Blank()
+        Text(`排版：${this.currentLayout().name}`).fontSize(12).fontColor(ThemeHelper.textHint(this.dark))
+        Blank()
+        Text(this.dateStampMode === 'off' ? '无日期' : '日期水印')
+          .fontSize(12)
+          .fontColor(this.dateStampMode === 'off' ? ThemeHelper.textHint(this.dark) : ThemeHelper.accent(this.dark))
+      }
+      .width('88%')
+      .margin({ top: 10, bottom: 8 })
+
+      // 状态与进度
+      Column({ space: 6 }) {
+        if (this.phase === 'printing' || this.phase === 'composing') {
+          if (this.progressTotal > 0) {
+            Progress({ value: this.progressPrinted, total: this.progressTotal, type: ProgressType.Linear })
+              .width('100%')
+              .height(6)
+              .color(ThemeHelper.accent(this.dark))
+          } else {
+            LoadingProgress().width(26).height(26).color(ThemeHelper.accent(this.dark))
+          }
+        }
+        Text(this.statusText)
+          .fontSize(12)
+          .fontColor(this.phase === 'done' ? ThemeHelper.success(this.dark) : (this.phase === 'error' ? ThemeHelper.danger(this.dark) : ThemeHelper.textHint(this.dark)))
+          .textAlign(TextAlign.Center)
+          .lineHeight(18)
+      }
+      .width('88%')
+      .layoutWeight(1)
+      .justifyContent(FlexAlign.Center)
+
+      Button(this.phase === 'composing' ? '合成中…' : (this.phase === 'printing' ? '打印中…' : '合成并打印'))
+        .fontSize(16)
+        .fontColor(Color.White)
+        .backgroundColor(ThemeHelper.accent(this.dark))
+        .width('88%')
+        .height(44)
+        .borderRadius(22)
+        .enabled(this.phase !== 'printing' && this.phase !== 'composing' && this.photos.length > 0)
+        .margin({ bottom: 20 })
+        .onClick(() => { this.doComposeAndPrint(); })
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(ThemeHelper.pageBg(this.dark))
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
+  }
+}

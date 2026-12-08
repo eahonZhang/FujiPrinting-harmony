@@ -1,0 +1,273 @@
+import { common } from '@kit.AbilityKit';
+import { fileIo } from '@kit.CoreFileKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { ThemeHelper } from '../utils/ThemeHelper';
+import { ImmersiveHelper } from '../utils/ImmersiveHelper';
+import { PickerHelper } from '../utils/PickerHelper';
+import { NotificationHelper } from '../utils/NotificationHelper';
+import { NavBar } from '../components/NavBar';
+
+const TAG: string = 'GeneralSettingsPage';
+const DOMAIN: number = 0x0000;
+
+/**
+ * 通用设置（与打印业务无关）：消息通知、光感强度、清理缓存、用户体验计划、使用帮助、开源许可。
+ * 打印业务相关设置已迁至「打印机设置」页。
+ */
+@Component
+export struct GeneralSettingsPage {
+  @StorageLink('userExperience') userExperience: boolean = false;
+  @StorageLink('notificationEnabled') @Watch('onNotificationToggle') notificationEnabled: boolean = true;
+  @StorageLink('currentPage') currentPage: string = 'profile';
+  @StorageLink('webReturn') webReturn: string = 'generalSettings';
+  @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @State themeTick: number = 0;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
+  @StorageLink('cacheSize') cacheSize: string = '—';
+  @State clearing: boolean = false;
+  @State notifPending: boolean = false;
+
+  private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+
+  onAppDarkModeChanged(): void {
+    this.themeTick += 1;
+  }
+
+  /** 开关打开时请求系统通知授权；失败则回滚开关并提示 */
+  async onNotificationToggle(): Promise<void> {
+    if (!this.notificationEnabled || this.notifPending) {
+      return;
+    }
+    this.notifPending = true;
+    const ok: boolean = await NotificationHelper.requestEnable(this.context);
+    this.notifPending = false;
+    if (!ok) {
+      this.notificationEnabled = false;
+      ImmersiveHelper.showToast('未获得通知权限，消息通知已关闭');
+    } else {
+      ImmersiveHelper.showToast('消息通知已开启');
+    }
+  }
+
+  aboutToAppear(): void {
+    this.cacheSize = this.computeCacheSize();
+  }
+
+  private computeCacheSize(): string {
+    let total: number = 0;
+    try {
+      const files: string[] = fileIo.listFileSync(this.context.cacheDir, { recursion: true, listNum: 5000 });
+      for (const name of files) {
+        try {
+          const st = fileIo.statSync(`${this.context.cacheDir}/${name}`);
+          if (st.isFile()) {
+            total += st.size;
+          }
+        } catch (_e) {
+          // 忽略单个文件错误
+        }
+      }
+    } catch (err) {
+      const e = err as BusinessError;
+      hilog.error(DOMAIN, TAG, `computeCacheSize failed: ${JSON.stringify(e)}`);
+    }
+    if (total >= 1024 * 1024) {
+      return `${(total / 1024 / 1024).toFixed(1)}MB`;
+    }
+    return `${Math.max(1, Math.round(total / 1024))}KB`;
+  }
+
+  private clearCache(): void {
+    if (this.clearing) {
+      return;
+    }
+    this.clearing = true;
+    let count: number = 0;
+    try {
+      const files: string[] = fileIo.listFileSync(this.context.cacheDir, { recursion: true, listNum: 5000 });
+      for (const name of files) {
+        const full = `${this.context.cacheDir}/${name}`;
+        try {
+          if (fileIo.statSync(full).isFile()) {
+            fileIo.unlinkSync(full);
+            count++;
+          }
+        } catch (_e) {
+          // 忽略单个文件错误
+        }
+      }
+    } catch (err) {
+      const e = err as BusinessError;
+      hilog.error(DOMAIN, TAG, `clearCache failed: ${JSON.stringify(e)}`);
+    }
+    this.clearing = false;
+    this.cacheSize = this.computeCacheSize();
+    ImmersiveHelper.showToast(`已清理 ${count} 个缓存文件`);
+    hilog.info(DOMAIN, TAG, `cache cleared, ${count} files`);
+  }
+
+  private openDoc(key: string): void {
+    AppStorage.setOrCreate('webDocKey', key);
+    this.webReturn = 'generalSettings';
+    this.currentPage = 'web';
+  }
+
+  private pickLightLevel(): void {
+    const opts: string[] = ['跟随系统', '均衡', '高', '关闭'];
+    const vals: string[] = ['adaptive', 'balanced', 'high', 'weak'];
+    PickerHelper.showSingle('光感强度', opts, Math.max(0, vals.indexOf(this.lightLevel)), this.dark, (idx: number) => {
+      AppStorage.setOrCreate('immersiveLightLevel', vals[idx]);
+      ImmersiveHelper.showToast('光感强度已切换：' + opts[idx]);
+    });
+  }
+
+  private lightLabel(): string {
+    if (this.lightLevel === 'adaptive') {
+      return '跟随系统';
+    }
+    if (this.lightLevel === 'balanced') {
+      return '均衡';
+    }
+    if (this.lightLevel === 'high') {
+      return '高';
+    }
+    return '关闭';
+  }
+
+  @Builder
+  RowItem(label: string, sub: string, hasArrow: boolean, value: string = '') {
+    Row() {
+      Column({ space: 3 }) {
+        Text(label)
+          .fontSize(16)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(ThemeHelper.textPrimary(this.dark))
+        if (sub.length > 0) {
+          Text(sub)
+            .fontSize(13)
+            .fontColor(ThemeHelper.accent(this.dark))
+        }
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+
+      if (value.length > 0) {
+        Text(value)
+          .fontSize(14)
+          .fontColor(ThemeHelper.textHint(this.dark))
+          .margin({ right: 8 })
+      }
+      if (hasArrow) {
+        Text('›')
+          .fontSize(26)
+          .fontColor(ThemeHelper.textHint(this.dark))
+      }
+    }
+    .width('100%')
+    .padding({ top: 14, bottom: 14 })
+    .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
+  }
+
+  @Builder
+  SwitchItem(label: string, sub: string, checked: boolean, onChange: (v: boolean) => void) {
+    Row() {
+      Column({ space: 3 }) {
+        Text(label)
+          .fontSize(16)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(ThemeHelper.textPrimary(this.dark))
+        if (sub.length > 0) {
+          Text(sub)
+            .fontSize(13)
+            .fontColor(ThemeHelper.textHint(this.dark))
+        }
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+      Toggle({ type: ToggleType.Switch, isOn: checked })
+        .selectedColor(ThemeHelper.accent(this.dark))
+        .onChange(onChange)
+    }
+    .width('100%')
+    .padding({ top: 12, bottom: 12 })
+    .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
+  }
+
+  build() {
+    Column({ space: 0 }) {
+      NavBar({ title: '通用设置', dark: this.dark, fontSize: 18, onBack: () => {
+        this.currentPage = 'profile';
+      } })
+      .width('100%')
+      .height(52)
+
+      Scroll() {
+        Column({ space: 0 }) {
+          // 消息通知
+          this.SwitchItem('消息通知', '打印任务的提交、进度与完成状态反馈', this.notificationEnabled,
+            (isOn: boolean) => { this.notificationEnabled = isOn; })
+
+          // 光感强度（合并为唯一一项，底部滚轮下拉）
+          Row() {
+            this.RowItem('光感强度', '设备支持时生效', true, this.lightLabel())
+          }
+          .width('100%')
+          .onClick(() => { this.pickLightLevel(); })
+
+          // 清理缓存
+          Row() {
+            this.RowItem('清理缓存', '删除编辑产生的临时图片', true,
+              this.clearing ? '清理中…' : this.cacheSize)
+          }
+          .width('100%')
+          .onClick(() => { this.clearCache(); })
+
+          // 用户体验计划
+          this.SwitchItem('用户体验计划', '', this.userExperience,
+            (isOn: boolean) => { this.userExperience = isOn; })
+
+          // 使用帮助
+          Row() {
+            this.RowItem('使用帮助', '连接/打印/常见问题', true)
+          }
+          .width('100%')
+          .onClick(() => { this.openDoc('help'); })
+
+          // 开源许可与声明
+          Row() {
+            this.RowItem('开源许可与声明', '', true)
+          }
+          .width('100%')
+          .onClick(() => { this.openDoc('license'); })
+
+          Column({ space: 6 }) {
+            Text('APP版本：1.0.21（鸿蒙版）')
+              .fontSize(12)
+              .fontColor(ThemeHelper.textHint(this.dark))
+            Text('参考安卓版实现，与富士胶片无隶属关系')
+              .fontSize(12)
+              .fontColor(ThemeHelper.textHint(this.dark))
+            Text('《隐私政策》 《用户协议》 《开源许可》')
+              .fontSize(11)
+              .fontColor('#7B9CE8')
+              .lineHeight(18)
+              .onClick(() => { this.openDoc('privacy'); })
+          }
+          .alignItems(HorizontalAlign.Start)
+          .margin({ top: 24, bottom: 40 })
+        }
+        .width('100%')
+        .padding({ left: 20, right: 20 })
+      }
+      .scrollable(ScrollDirection.Vertical)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+      .layoutWeight(1)
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(ThemeHelper.pageBg(this.dark))
+    .key(`general_settings_v${this.themeTick}`)
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
+  }
+}

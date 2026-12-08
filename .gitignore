@@ -1,0 +1,21 @@
+# 构建产物
+build/
+**/build/
+oh_modules/
+node_modules/
+.hvigor/
+.cxx/
+dist/
+
+# IDE / 本地配置
+.idea/
+*.iml
+local.properties
+.DS_Store
+
+# 签名材料（私钥/证书/密码，绝不入库）
+*.p12
+*.cer
+*.p7b
+*.keystore
+signing-configs.json

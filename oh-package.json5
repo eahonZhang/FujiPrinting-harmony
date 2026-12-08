@@ -1,0 +1,10 @@
+{
+  "modelVersion": "6.0.0",
+  "name": "fuji-print-harmony",
+  "version": "1.0.0",
+  "description": "鸿蒙版富士打印 App 原型（个人学习用途）",
+  "main": "",
+  "author": "",
+  "license": "Apache-2.0",
+  "dependencies": {}
+}

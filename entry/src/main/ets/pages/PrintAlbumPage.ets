@@ -1,0 +1,386 @@
+import { ThemeHelper } from '../utils/ThemeHelper';
+import { image } from '@kit.ImageKit';
+import { FujiLogo } from '../components/BrandLogo';
+import { AlbumImage, FoundPrinter, PrintJobOptions, PrintProgress, PrinterDiscovery } from '../utils/PrinterDiscovery';
+import { ImageEditor } from '../utils/ImageEditor';
+import { ImageUtil, TargetSize } from '../utils/ImageUtil';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { NavBar } from '../components/NavBar';
+
+const TAG: string = 'PrintAlbumPage';
+const DOMAIN: number = 0x0000;
+const MAX_ITEMS: number = 24;
+
+interface AlbumThumb {
+  item: AlbumImage;
+  pm: image.PixelMap | undefined;
+}
+
+/**
+ * 打印机内置存储（Albums）浏览页。
+ *
+ * 对应原 App 的 HitiPPR_GetStorageId / GetAlbumMeta / GetAlbumData /
+ * GetThumbMeta / GetThumbData / GetImageData 六个请求。
+ * 注：一代「小俏印」无屏幕、无内置存储，该功能主要面向带屏/带卡机型；
+ * 协议字节按 PPR 规范补全，未真机校验，打印机不支持时会给出明确提示。
+ */
+@Component
+export struct PrintAlbumPage {
+  // 主题唯一驱动源，对齐 legado3-harmony
+  @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @State themeTick: number = 0;
+  onAppDarkModeChanged(): void { this.themeTick += 1; }
+  @StorageLink('currentPage') currentPage: string = 'home';
+  @StorageLink('selectedModel') selectedModel: string = '小俏印 2Pro';
+  @StorageLink('printerAddress') printerAddress: string = '192.168.5.1';
+  @StorageLink('printerPort') printerPort: number = 54321;
+  @StorageLink('paperSize') paperSize: string = '6英寸';
+  @StorageLink('isConnected') isConnected: boolean = false;
+
+  @State phase: string = 'idle';     // idle | loading | ready | empty | unsupported | error
+  @State hint: string = '正在连接打印机…';
+  @State productId: string = '';
+  @State thumbs: AlbumThumb[] = [];
+  @State previewPm: image.PixelMap | undefined = undefined;
+  @State previewName: string = '';
+  @State printing: boolean = false;
+  @State printText: string = '';
+
+  private discovery: PrinterDiscovery = new PrinterDiscovery();
+  private storageId: number = -1;
+
+  aboutToAppear(): void {
+    this.load();
+  }
+
+  aboutToDisappear(): void {
+    this.releasePreview();
+    for (const t of this.thumbs) {
+      t.pm?.release();
+    }
+    this.discovery.close();
+  }
+
+  private printer(): FoundPrinter {
+    return {
+      name: this.selectedModel,
+      address: this.printerAddress,
+      port: this.printerPort,
+      model: this.selectedModel,
+      source: 'manual'
+    };
+  }
+
+  private releasePreview(): void {
+    const p = this.previewPm;
+    this.previewPm = undefined;
+    if (p) {
+      try {
+        p.release();
+      } catch (_e) {
+        // ignore
+      }
+    }
+  }
+
+  async load(): Promise<void> {
+    this.phase = 'loading';
+    this.hint = '正在连接打印机…';
+    try {
+      if (!(await this.discovery.openSession(this.printer()))) {
+        this.phase = 'error';
+        this.hint = '无法连接打印机，请先连接打印机热点';
+        return;
+      }
+      this.isConnected = true;
+      this.productId = await this.discovery.getProductId();
+      this.hint = '正在读取内置存储…';
+      this.storageId = await this.discovery.getStorageId();
+      if (this.storageId < 0) {
+        this.phase = 'unsupported';
+        this.hint = '该机型不支持内置相册浏览（一代小俏印无屏幕/内置存储）';
+        return;
+      }
+      const meta = await this.discovery.getAlbumMeta(this.storageId);
+      if (!meta.ok) {
+        this.phase = 'unsupported';
+        this.hint = `打印机未返回相册信息（存储 ID ${this.storageId}）`;
+        return;
+      }
+      const count: number = Math.min(meta.count, MAX_ITEMS);
+      const items = await this.discovery.getAlbumData(this.storageId, 0, count > 0 ? count : MAX_ITEMS);
+      if (items.length === 0) {
+        this.phase = 'empty';
+        this.hint = meta.count > 0 ? `相册中有 ${meta.count} 张照片，但条目解析失败` : '打印机内置存储中没有照片';
+        return;
+      }
+      const list: AlbumThumb[] = [];
+      for (const it of items) {
+        list.push({ item: it, pm: undefined });
+      }
+      this.thumbs = list;
+      this.phase = 'ready';
+      this.hint = `共 ${meta.count > 0 ? meta.count : items.length} 张，已载入 ${items.length} 张`;
+      this.loadThumbs(items.length);
+    } catch (err) {
+      const e = err as BusinessErrorLike;
+      hilog.error(DOMAIN, TAG, `load failed: ${JSON.stringify(e)}`);
+      this.phase = 'error';
+      this.hint = '读取内置相册失败';
+    }
+  }
+
+  /** 逐张拉取缩略图，避免一次占用过多内存 */
+  private async loadThumbs(count: number): Promise<void> {
+    let fails: number = 0;
+    for (let i = 0; i < count; i++) {
+      const entry = this.thumbs[i];
+      if (!entry) {
+        continue;
+      }
+      const size = await this.discovery.getThumbMeta(this.storageId, entry.item.index);
+      const bytes = await this.discovery.getThumbData(this.storageId, entry.item.index, size > 0 ? size : 8000);
+      if (!bytes) {
+        fails++;
+        // 连续失败说明该固件不支持缩略图命令，避免长时间空转
+        if (fails >= 3) {
+          this.hint = '打印机未返回缩略图数据（该固件可能不支持内置相册命令）';
+          return;
+        }
+        continue;
+      }
+      fails = 0;
+      const pm = await ImageEditor.bytesToPixelMap(bytes);
+      if (!pm) {
+        continue;
+      }
+      const next = this.thumbs.slice();
+      next[i] = { item: entry.item, pm: pm };
+      this.thumbs = next;
+    }
+  }
+
+  /** 打开原图预览 */
+  async openFull(item: AlbumImage): Promise<void> {
+    this.hint = `正在读取原图 ${item.name}…`;
+    const size = item.size > 0 ? item.size : await this.discovery.getThumbMeta(this.storageId, item.index);
+    const bytes = await this.discovery.getImageData(this.storageId, item.index, size);
+    if (!bytes) {
+      this.hint = '原图读取失败（打印机未返回 JPEG 数据）';
+      return;
+    }
+    const pm = await ImageEditor.bytesToPixelMap(bytes);
+    if (!pm) {
+      this.hint = '原图解码失败';
+      return;
+    }
+    this.releasePreview();
+    this.previewPm = pm;
+    this.previewName = item.name;
+    this.hint = '已载入原图';
+  }
+
+  /** 把内置存储中的照片直接送去打印 */
+  async printFull(): Promise<void> {
+    const item = this.previewItem;
+    if (!item || this.printing) {
+      return;
+    }
+    this.printing = true;
+    this.printText = '正在读取原图…';
+    try {
+      const size = item.size > 0 ? item.size : await this.discovery.getThumbMeta(this.storageId, item.index);
+      const bytes = await this.discovery.getImageData(this.storageId, item.index, size);
+      if (!bytes) {
+        this.printText = '原图读取失败';
+        return;
+      }
+      const target: TargetSize = ImageUtil.targetSizeForPaper(this.paperSize);
+      const pm = await ImageEditor.bytesToPixelMap(bytes);
+      if (!pm) {
+        this.printText = '原图解码失败';
+        return;
+      }
+      const jpeg = await ImageEditor.packJpeg(pm, 92);
+      pm.release();
+      if (!jpeg) {
+        this.printText = '转码失败';
+        return;
+      }
+      this.printText = '正在发送到打印机…';
+      const opt = new PrintJobOptions();
+      opt.copies = 1;
+      opt.bMSize = this.paperSize === '6英寸' ? 4 : 3;
+      const result: PrintProgress = await this.discovery.printBatch(this.printer(), [jpeg], opt, (p: PrintProgress) => {
+        this.printText = `正在打印 ${p.printed}/${p.total}`;
+      });
+      this.printText = result.done ? `打印完成（${target.width}×${target.height}）` : (result.error.length > 0 ? result.error : '打印未完成');
+    } finally {
+      this.printing = false;
+    }
+  }
+
+  private previewItem: AlbumImage | undefined = undefined;
+
+  @Builder
+  ThumbCell(entry: AlbumThumb, i: number) {
+    Column({ space: 4 }) {
+      Stack() {
+        if (entry.pm) {
+          Image(entry.pm)
+            .width('100%')
+            .height('100%')
+            .objectFit(ImageFit.Cover)
+            .borderRadius(6)
+        } else {
+          Column() {
+            LoadingProgress().width(20).height(20).color(ThemeHelper.divider(this.dark))
+          }
+          .width('100%')
+          .height('100%')
+          .justifyContent(FlexAlign.Center)
+          .backgroundColor(ThemeHelper.chipBg(this.dark))
+          .borderRadius(6)
+        }
+      }
+      .width('100%')
+      .aspectRatio(1)
+      .onClick(() => {
+        this.previewItem = entry.item;
+        this.openFull(entry.item);
+      })
+
+      Text(entry.item.name)
+        .fontSize(10)
+        .fontColor(ThemeHelper.textHint(this.dark))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%')
+    }
+    .width('31%')
+    .margin({ right: '3.5%', bottom: 10 })
+  }
+
+  build() {
+    Stack() {
+      Column({ space: 0 }) {
+        FujiLogo({ logoSize: 22 }).margin({ top: 12, bottom: 8 })
+
+        NavBar({ title: '打印机内置相册', dark: this.dark, fontSize: 18, onBack: () => {
+          this.releasePreview();
+          this.discovery.close();
+          this.currentPage = 'settings';
+        } })
+        .width('88%')
+        .margin({ bottom: 8 })
+
+        // 实验性提示
+        Text('该功能读取打印机内置存储（带屏/带卡机型），报文按 PPR 规范补全，未经真机校验；一代小俏印无内置存储，可能不可用。')
+          .fontSize(10)
+          .fontColor('#B08900')
+          .backgroundColor('#FFF8E1')
+          .borderRadius(6)
+          .padding(8)
+          .width('88%')
+          .margin({ bottom: 8 })
+
+        Row({ space: 8 }) {
+          Text(this.hint)
+            .fontSize(12)
+            .fontColor(ThemeHelper.textSecondary(this.dark))
+            .layoutWeight(1)
+          if (this.productId.length > 0) {
+            Text(`机型 ${this.productId}`).fontSize(11).fontColor(ThemeHelper.textHint(this.dark))
+          }
+          Text('重试')
+            .fontSize(12)
+            .fontColor(ThemeHelper.accent(this.dark))
+            .onClick(() => { this.load(); })
+        }
+        .width('88%')
+        .margin({ bottom: 10 })
+
+        if (this.phase === 'loading') {
+          Column() {
+            LoadingProgress().width(30).height(30).color(ThemeHelper.accent(this.dark))
+          }
+          .width('100%')
+          .layoutWeight(1)
+          .justifyContent(FlexAlign.Center)
+        } else if (this.phase === 'ready') {
+          Scroll() {
+            Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
+              ForEach(this.thumbs, (entry: AlbumThumb, i: number) => {
+                this.ThumbCell(entry, i)
+              }, (entry: AlbumThumb) => `${entry.item.index}_${entry.pm ? 'p' : 'n'}`)
+            }
+            .width('100%')
+          }
+          .width('88%')
+          .layoutWeight(1)
+          .scrollBar(BarState.Off)
+        } else {
+          Column({ space: 10 }) {
+            Text(this.phase === 'unsupported' ? '🚫' : '📁').fontSize(38).opacity(0.4)
+            Text(this.hint).fontSize(13).fontColor(ThemeHelper.textHint(this.dark)).textAlign(TextAlign.Center)
+          }
+          .width('88%')
+          .layoutWeight(1)
+          .justifyContent(FlexAlign.Center)
+        }
+      }
+      .width('100%')
+      .height('100%')
+      .backgroundColor(ThemeHelper.pageBg(this.dark))
+      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
+
+      // 原图预览层
+      if (this.previewPm) {
+        Column({ space: 12 }) {
+          Row() {
+            Text(this.previewName).fontSize(14).fontColor(Color.White).layoutWeight(1)
+            Text('关闭')
+              .fontSize(14)
+              .fontColor(Color.White)
+              .onClick(() => { this.releasePreview(); })
+          }
+          .width('100%')
+          .padding({ left: 16, right: 16 })
+
+          Image(this.previewPm)
+            .width('100%')
+            .layoutWeight(1)
+            .objectFit(ImageFit.Contain)
+
+          Text(this.printText)
+            .fontSize(12)
+            .fontColor(ThemeHelper.divider(this.dark))
+
+          Row({ space: 12 }) {
+            Button(this.printing ? '打印中…' : '打印这张')
+              .fontSize(15)
+              .fontColor(Color.White)
+              .backgroundColor(ThemeHelper.accent(this.dark))
+              .height(42)
+              .borderRadius(21)
+              .layoutWeight(1)
+              .enabled(!this.printing)
+              .onClick(() => { this.printFull(); })
+          }
+          .width('88%')
+          .margin({ bottom: 28 })
+        }
+        .width('100%')
+        .height('100%')
+        .backgroundColor('#F2000000')
+      }
+    }
+    .width('100%')
+    .height('100%')
+  }
+}
+
+interface BusinessErrorLike {
+  code?: number;
+  message?: string;
+}

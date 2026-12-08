@@ -1,0 +1,44 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "富士打印鸿蒙版原型"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "富士打印"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "富士打印"
+    },
+    {
+      "name": "perm_internet_reason",
+      "value": "用于与局域网内的照片打印机通信"
+    },
+    {
+      "name": "perm_netinfo_reason",
+      "value": "用于判断当前网络连接状态"
+    },
+    {
+      "name": "perm_wifi_reason",
+      "value": "用于读取打印机 Wi-Fi 热点信息"
+    },
+    {
+      "name": "perm_setwifi_reason",
+      "value": "用于连接打印机 Wi-Fi 热点及路由器配网"
+    },
+    {
+      "name": "perm_bt_reason",
+      "value": "用于发现附近的打印机设备并完成配网引导"
+    },
+    {
+      "name": "perm_location_reason",
+      "value": "用于发现附近设备（与安卓版一致的设备搜索能力）"
+    },
+    {
+      "name": "perm_image_reason",
+      "value": "用于读取相册照片进行打印"
+    }
+  ]
+}

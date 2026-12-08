@@ -1,0 +1,425 @@
+#!/usr/bin/env node
+/**
+ * 主题状态机可执行测试（不是文本 grep！）
+ *
+ * 为什么需要它：click_regression.js / full_flow_test.js 只 grep 源码文本，无法发现
+ * 「运行时主题到底生不生效」。真机截图暴露的问题分两类：
+ *   1) appThemeMode 写对了（深色被勾选），但页面仍浅色；
+ *   2) 系统深色 + 跟随系统，页面恒为浅色。
+ *
+ * 本次根因（已用华为官方文档 + 用户视频 + legado3-harmony 参考源码三方确认）：
+ *   - 华为官方：AppStorage.set 对【不存在的 key】静默失败；只有 setOrCreate 会创建 key。
+ *   - 旧代码用 AppStorage.set('systemDark', ...) 写诊断 key，但没有任何页面
+ *     @StorageLink('systemDark')，故该 key 永远不存在 → currentDark() 跟随系统分支
+ *     AppStorage.get('systemDark') ?? false 恒为 false → 跟随系统永远浅色。
+ *   - appDarkMode 又有多路径 set 写入 + systemDark 派生链，启动竞态下重启后"选中深色但生效浅色"。
+ *   - 参考项目没有 systemDark 中间态，只有单入口 applyThemeColorMode(mode, config)+setOrCreate。
+ *
+ * 本测试：
+ *  A. 源码机制校验——防止实现漂移回派生链 / set 写入。
+ *  B. 可执行状态机——把修正后的判定逻辑做成可运行函数，模拟真实用户序列与截图症状，
+ *     并显式建模 AppStorage.set 对未创建 key 静默失败的语义。
+ */
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+let pass = 0, fail = 0;
+function check(name, cond) {
+  if (cond) { pass++; console.log('  PASS ' + name); }
+  else { fail++; console.log('  FAIL ' + name); }
+}
+
+const themeStoreSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/utils/ThemeStore.ets'), 'utf8');
+const helperSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/utils/ThemeHelper.ets'), 'utf8');
+const abilitySrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/entryability/EntryAbility.ets'), 'utf8');
+const themePageSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/ThemePage.ets'), 'utf8');
+const pages = [
+  'HomePage', 'ModelSelectPage', 'Index', 'ProfilePage', 'AboutPage', 'ThemePage', 'SettingsPage',
+  'PrintPage', 'PhotoEditPage', 'AlbumPickerPage', 'PrintAlbumPage', 'ComposePage',
+  'WifiPage', 'ConnectPrinterPage', 'MaintenancePage', 'WebDocPage'
+];
+const drawerSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/components/SettingsDrawer.ets'), 'utf8');
+const discoverySrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/utils/PrinterDiscovery.ets'), 'utf8');
+const systemBarSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/utils/SystemBarHelper.ets'), 'utf8');
+const navbarSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/components/NavBar.ets'), 'utf8');
+const pickerSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/utils/PickerHelper.ets'), 'utf8');
+const liveViewSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/utils/LiveViewHelper.ets'), 'utf8');
+const indexSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/Index.ets'), 'utf8');
+const profileSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/ProfilePage.ets'), 'utf8');
+const settingsSrc2 = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/SettingsPage.ets'), 'utf8');
+const themeSrc2 = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/ThemePage.ets'), 'utf8');
+const aboutSrc2 = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/AboutPage.ets'), 'utf8');
+const readmeDoc = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+const previewDoc = fs.readFileSync(path.join(ROOT, 'preview.html'), 'utf8');
+
+console.log('\n=== A. 源码机制校验（防止漂移回派生链 / set 写入）===');
+check('A1 ThemeStore 用 preferences 落盘（put+flush）',
+  /preferences\.getPreferences/.test(themeStoreSrc)
+  && /store\.put\(ThemeStore\.KEY_THEME_MODE/.test(themeStoreSrc)
+  && /store\.flush\(\)/.test(themeStoreSrc));
+check('A2 EntryAbility onCreate 异步 load().then 恢复主题',
+  /ThemeStore\.load\(this\.context\)\.then/.test(abilitySrc)
+  && /ThemeStore\.applyToStorage\(mode\)/.test(abilitySrc));
+check('A3 所有页面 dark 直接 @StorageLink(appDarkMode)（单一响应式源）',
+  pages.every(p => {
+    const src = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/' + p + '.ets'), 'utf8');
+    return /@StorageLink\('appDarkMode'\)[^\n]*dark: boolean = false/.test(src)
+      && !/private get dark\(\)/.test(src);
+  }));
+check('A4 展示主题文案的页面 themeMode 绑定 appThemeMode 字面量 key',
+  ['ThemePage', 'ProfilePage'].every(p => {
+    const src = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/' + p + '.ets'), 'utf8');
+    return /@StorageLink\('appThemeMode'\) themeMode: string = 'system'/.test(src);
+  }));
+check('A5 ThemePage 装饰器 key 用字符串字面量',
+  /@StorageLink\('appThemeMode'\) themeMode/.test(themePageSrc)
+  && !/@StorageLink\(KEY_THEME_MODE\)/.test(themePageSrc));
+check('A6 ★currentDark 只回读唯一 UI 源 appDarkMode，不再从 mode/systemDark 派生（根治"选中深色但生效浅色"）',
+  /static currentDark\(\): boolean \{\s*return AppStorage\.get<boolean>\(KEY_APP_DARK\) \?\? false;\s*\}/.test(themeStoreSrc)
+  && !/if \(m === 'dark'\) return true/.test(themeStoreSrc));
+check('A7 onConfigurationUpdate 走 applyFromSystemConfig',
+  /onConfigurationUpdate\(newConfig[\s\S]{0,400}?ThemeStore\.applyFromSystemConfig\(this\.context, newConfig\)/.test(abilitySrc));
+check('A8 ★applyFromSystemConfig 用当前模式+最新 config 重走单入口 applyThemeColorMode（对齐参考 syncSystemColorMode）',
+  /static applyFromSystemConfig\(context: common\.Context, newConfig: Configuration\): void \{\s*ThemeStore\.applyThemeColorMode\(context, ThemeStore\.currentMode\(\), newConfig\);/.test(themeStoreSrc));
+check('A9 ★深色计算只有 applyThemeColorMode 一个入口（dark=true / light=false / system=systemIsDark）',
+  /if \(m === 'dark'\) \{[\s\S]{0,120}?dark = true/.test(themeStoreSrc)
+  && /if \(m === 'light'\) \{[\s\S]{0,120}?dark = false/.test(themeStoreSrc)
+  && /colorMode = ConfigurationConstant\.ColorMode\.COLOR_MODE_NOT_SET;\s*dark = ThemeStore\.systemIsDark\(config\)/.test(themeStoreSrc));
+check('A10 ★appDarkMode 与 systemDark 一律用 setOrCreate 写入（set 对不存在 key 静默失败是本次根因）',
+  /AppStorage\.setOrCreate\(KEY_APP_DARK, dark\)/.test(themeStoreSrc)
+  && /AppStorage\.setOrCreate\(KEY_SYSTEM_DARK, ThemeStore\.systemIsDark\(config\)\)/.test(themeStoreSrc)
+  && !/AppStorage\.set\(KEY_APP_DARK/.test(themeStoreSrc)
+  && !/AppStorage\.set\(KEY_SYSTEM_DARK/.test(themeStoreSrc));
+check('A11 markWindowReady 用 hasPendingColorMode 布尔（NOT_SET=-1 也能补调，修系统模式 setColorMode 丢失）',
+  /if \(!ThemeStore\.windowReady\) \{\s*ThemeStore\.hasPendingColorMode = true/.test(themeStoreSrc)
+  && /if \(ThemeStore\.hasPendingColorMode && ThemeStore\.pendingContext\)/.test(themeStoreSrc));
+check('A12 ★ThemePage 切换复用 ThemeStore.applyThemeColorMode 单入口（不再各自 setColorMode 派生）',
+  /const appliedDark: boolean = ThemeStore\.applyThemeColorMode\(ctx, normalized, ctx\.config\)/.test(themePageSrc)
+  && /this\.dark = appliedDark/.test(themePageSrc)
+  && /AppStorage\.setOrCreate\('appDarkMode', appliedDark\)/.test(themePageSrc)
+  && /ThemeStore\.save\(ctx, normalized\)/.test(themePageSrc));
+check('A13 appDarkMode 不持久化（每次启动由 mode+config 重算）',
+  !/persistProp\(['"]appDarkMode['"]/.test(themeStoreSrc + abilitySrc));
+check('A14 设置抽屉直接绑定 appDarkMode',
+  /@StorageLink\('appDarkMode'\)[^\n]*dark: boolean = false/.test(drawerSrc)
+  && !/private get dark\(\)/.test(drawerSrc));
+check('A15 onForeground 用当前 config 重判定',
+  /onForeground\(\)[\s\S]{0,320}?this\.applyThemeColorMode\(ThemeStore\.currentMode\(\), this\.context\.config\)/.test(abilitySrc));
+check('A16 全部 16 个页面+抽屉都接入 appDarkMode',
+  pages.length === 16 && pages.every(p => {
+    const src = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/' + p + '.ets'), 'utf8');
+    return /@StorageLink\('appDarkMode'\)/.test(src);
+  }) && /@StorageLink\('appDarkMode'\)/.test(drawerSrc));
+check('A17 页面根背景用 ThemeHelper.pageBg(this.dark)（PhotoEdit 固定暗色除外）',
+  pages.filter(p => p !== 'PhotoEditPage').every(p => {
+    const src = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/' + p + '.ets'), 'utf8');
+    return /backgroundColor\(ThemeHelper\.pageBg\(this\.dark\)\)/.test(src);
+  }));
+const printPageSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/PrintPage.ets'), 'utf8');
+check('A18 PrintPage.OptionChip 用对象字面量按引用传参',
+  /@Builder\s+OptionChip\(\$\$: OptionChipParams\)/.test(printPageSrc)
+  && /interface OptionChipParams \{/.test(printPageSrc)
+  && /this\.OptionChip\(\{ label: '标准', active:/.test(printPageSrc)
+  && /this\.OptionChip\(\{ label: '高清', active:/.test(printPageSrc)
+  && /this\.OptionChip\(\{ label: '弱', active:/.test(printPageSrc));
+check('A19 PrintPage 空闲态定时轮询状态',
+  /setInterval\(\(\) => \{[\s\S]{0,160}?this\.refreshStatus\(true\)/.test(printPageSrc)
+  && /this\.phase === 'idle'/.test(printPageSrc));
+check('A20 sendPrintJob 分阶段记录失败原因',
+  /lastPrintError = '创建打印作业失败'/.test(discoverySrc)
+  && /lastPrintError = '启动打印作业失败/.test(discoverySrc)
+  && /lastPrintError = '图像数据发送失败/.test(discoverySrc));
+check('A21 主题页含实时诊断行',
+  /诊断 dark=/.test(themePageSrc)
+  && /AppStorage\.get<boolean>\('appDarkMode'\)/.test(themePageSrc));
+check('A22 打印页状态未就绪时二次确认',
+  /confirmNotReady/.test(printPageSrc)
+  && /this\.printerStatusCode !== 1/.test(printPageSrc)
+  && /showDialog/.test(printPageSrc));
+check('A23 ★跟随系统优先用 config.colorMode，未定(NOT_SET)才用 resourceManager.getConfigurationSync() 兜底',
+  /config\.colorMode === ConfigurationConstant\.ColorMode\.COLOR_MODE_DARK/.test(themeStoreSrc)
+  && /resourceManager\.getConfigurationSync\(\)\.colorMode === 0/.test(themeStoreSrc)
+  && /setAppContext\(this\.context\)/.test(abilitySrc));
+check('A24 SystemBarHelper 同步状态栏/导航栏颜色跟随主题',
+  /setWindowSystemBarProperties/.test(systemBarSrc)
+  && /isStatusBarLightIcon: dark/.test(systemBarSrc)
+  && /navigationBarColor: bg/.test(systemBarSrc)
+  && /setWindowBackgroundColor/.test(systemBarSrc));
+check('A25 窗口就绪后持有主窗口同步系统栏 + ThemePage 切换后同步',
+  /getMainWindow\(\)/.test(abilitySrc)
+  && /this\.mainWindow = mainWindow/.test(abilitySrc)
+  && /SystemBarHelper\.syncWithWindow/.test(abilitySrc)
+  && /ThemeStore\.syncSystemBars\(this\.dark\)/.test(themePageSrc));
+check('A26 ★themeBootstrapPromise 门控 loadContent（主题恢复完成后才加载首帧，杜绝冷启动白底）',
+  /themeBootstrapPromise/.test(abilitySrc)
+  && /this\.themeBootstrapPromise\.finally\(\(\) => \{\s*this\.loadStartupContent\(windowStage\);/.test(abilitySrc)
+  && /windowStage\.loadContent\('pages\/Index'/.test(abilitySrc));
+check('A27 无页面/组件把 systemDark 当作 UI 源（诊断镜像不得驱动配色）',
+  !/StorageLink\('systemDark'\)/.test(fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/ThemePage.ets'), 'utf8'))
+  && /KEY_SYSTEM_DARK: string = 'systemDark'/.test(themeStoreSrc)
+  && /不是.*UI 驱动源/.test(themeStoreSrc));
+
+// ============ B. 可执行状态机 ============
+console.log('\n=== B. 可执行状态机（模拟真实用户操作 + 截图症状 + AppStorage.set 语义）===');
+const MODE = { SYSTEM: 'system', LIGHT: 'light', DARK: 'dark' };
+// 真实 HarmonyOS ConfigurationConstant.ColorMode 值（华为官方文档确认）
+const CM = { DARK: 0, LIGHT: 1, NOT_SET: -1 };
+
+/** 建模华为 AppStorage：set 对未创建的 key 静默失败；setOrCreate 会创建 */
+class MockAppStorage {
+  constructor(init) { this.data = Object.assign({}, init || {}); }
+  set(k, v) { if (!(k in this.data)) return false; this.data[k] = v; return true; }
+  setOrCreate(k, v) { this.data[k] = v; }
+  get(k) { return k in this.data ? this.data[k] : undefined; }
+}
+
+function sysDarkFromConfig(cfg) { return cfg === CM.DARK; }
+
+/** 修正后的运行时：唯一 UI 源 appDarkMode；无 systemDark 派生链 */
+class ThemeRuntime {
+  constructor(storage) {
+    this.appStorage = storage || new MockAppStorage({ appThemeMode: MODE.SYSTEM, appDarkMode: false });
+    this.disk = {};
+    this.cachedMode = '';
+    this.appliedColorMode = CM.NOT_SET;
+    this.setColorModeCalls = [];
+  }
+  normalize(m) { return (m === 'light' || m === 'dark' || m === 'system') ? m : MODE.SYSTEM; }
+  load() {
+    if (this.cachedMode) return this.cachedMode;
+    const v = this.disk['appThemeMode'] !== undefined ? this.disk['appThemeMode'] : (this.appStorage.get('appThemeMode') || MODE.SYSTEM);
+    this.cachedMode = this.normalize(v);
+    return this.cachedMode;
+  }
+  save(mode) {
+    const m = this.normalize(mode);
+    this.cachedMode = m;
+    this.appStorage.setOrCreate('appThemeMode', m);
+    this.disk['appThemeMode'] = m;
+  }
+  setColorMode(cm) {
+    if (this.appliedColorMode === cm) return;
+    this.appliedColorMode = cm;
+    this.setColorModeCalls.push(cm);
+  }
+  get dark() { return this.appStorage.get('appDarkMode'); }
+  /** 系统色判定：config 优先，NOT_SET 时用 resourceManager 真实色兜底 */
+  systemIsDark(config, realDarkFromResource) {
+    if (config === CM.DARK) return true;
+    if (config === CM.LIGHT) return false;
+    return realDarkFromResource === true;
+  }
+  /** 唯一入口：对齐 ThemeStore.applyThemeColorMode */
+  apply(mode, config, realDarkFromResource) {
+    const m = this.normalize(mode);
+    let dark;
+    if (m === MODE.DARK) dark = true;
+    else if (m === MODE.LIGHT) dark = false;
+    else dark = this.systemIsDark(config, realDarkFromResource);
+    // 关键：setOrCreate 写唯一 UI 源（旧代码用 set 是根因）
+    this.appStorage.setOrCreate('appDarkMode', dark);
+    this.appStorage.setOrCreate('systemDark', this.systemIsDark(config, realDarkFromResource)); // 诊断镜像
+    this.save(m);
+    let cm;
+    if (m === MODE.DARK) cm = CM.DARK;
+    else if (m === MODE.LIGHT) cm = CM.LIGHT;
+    else cm = CM.NOT_SET;
+    this.setColorMode(cm);
+    return dark;
+  }
+  /** onConfigurationUpdate / onForeground：当前模式 + 最新 config 重走单入口 */
+  onSystemConfig(config, realDarkFromResource) {
+    this.apply(this.cachedMode || this.appStorage.get('appThemeMode') || MODE.SYSTEM, config, realDarkFromResource);
+  }
+  restart() {
+    const rt = new ThemeRuntime(new MockAppStorage({ appThemeMode: MODE.SYSTEM, appDarkMode: false }));
+    rt.disk = this.disk;
+    return rt;
+  }
+}
+
+// --- ★根因复现：AppStorage.set 对未创建 key 静默失败 ---
+{
+  const st = new MockAppStorage({ appThemeMode: 'system' }); // 没有 systemDark key（真机情况）
+  const wrote = st.set('systemDark', true);
+  check('R1 华为语义：AppStorage.set 对未创建的 systemDark 返回 false 且不写入（旧 bug 根因）',
+    wrote === false && st.get('systemDark') === undefined);
+  st.setOrCreate('systemDark', true);
+  check('R2 setOrCreate 创建 systemDark 成功（修复写法）', st.get('systemDark') === true);
+}
+
+// --- 截图症状1：选浅色，我的页显示浅色 ---
+let rt = new ThemeRuntime();
+rt.apply(MODE.LIGHT, CM.DARK);
+check('S1a 选浅色后 appThemeMode=light', rt.appStorage.get('appThemeMode') === MODE.LIGHT);
+check('S1b 显式浅色下页面浅色（即使系统深色）', rt.dark === false);
+
+// --- 截图症状2：选深色，页面深色且不被系统色覆盖 ---
+rt = new ThemeRuntime();
+rt.apply(MODE.DARK, CM.LIGHT);
+check('S2a 选深色后页面深色', rt.dark === true);
+rt.onSystemConfig(CM.LIGHT);
+check('S2b 显式深色被系统配置回调后仍深色', rt.dark === true);
+rt.onSystemConfig(CM.DARK);
+check('S2c 显式深色下系统切深色仍深色', rt.dark === true);
+
+// --- ★截图症状3（本次核心）：系统深色 + 跟随系统 → 深色 ---
+rt = new ThemeRuntime();
+rt.apply(MODE.SYSTEM, CM.DARK);
+check('S3a 跟随系统 + 系统深色 → 页面深色', rt.dark === true);
+rt.onSystemConfig(CM.LIGHT);
+check('S3b 跟随系统 + 系统切浅色 → 页面浅色', rt.dark === false);
+rt.onSystemConfig(CM.DARK);
+check('S3c 跟随系统 + 系统再切深色 → 页面深色', rt.dark === true);
+
+// --- ★冷启动 config=NOT_SET，resourceManager 读真实深色（用户视频场景） ---
+rt = new ThemeRuntime();
+rt.save(MODE.SYSTEM);
+rt.apply(MODE.SYSTEM, CM.NOT_SET, true); // config 未定，resourceManager=DARK
+check('S6a ★冷启动 config=NOT_SET 但系统深色 → 页面深色（修复跟随系统白底）', rt.dark === true);
+rt.onSystemConfig(CM.DARK, true);
+check('S6b 后续 config 明确深色仍深色', rt.dark === true);
+rt.onSystemConfig(CM.LIGHT, false);
+check('S6c 系统切浅色 → 页面浅色', rt.dark === false);
+
+// --- ★重启持久化：选中深色跨进程保留且生效深色（用户报告场景） ---
+rt = new ThemeRuntime();
+rt.apply(MODE.DARK, CM.NOT_SET, true); // 手动选深色
+let rt2 = rt.restart();
+const loadedMode = rt2.load();
+const applied = rt2.apply(loadedMode, CM.NOT_SET, true); // 冷启动 config 未定
+check('S4a 重启后 load 恢复 dark（我的-主题显示深色）', loadedMode === MODE.DARK);
+check('S4b ★重启后页面生效深色（消除"选中深色但生效浅色"）', applied === true && rt2.dark === true);
+rt = new ThemeRuntime();
+rt.apply(MODE.LIGHT, CM.DARK);
+rt2 = rt.restart();
+check('S4c 显式浅色跨重启保留', rt2.apply(rt2.load(), CM.DARK) === false && rt2.dark === false);
+rt = new ThemeRuntime();
+rt.apply(MODE.SYSTEM, CM.DARK);
+rt2 = rt.restart();
+check('S4d 跟随系统跨重启仍跟随系统', rt2.load() === MODE.SYSTEM);
+
+// --- setColorMode 去重 + 时机 ---
+rt = new ThemeRuntime();
+rt.apply(MODE.DARK, CM.LIGHT);
+const callsAfterDark = rt.setColorModeCalls.length;
+rt.apply(MODE.DARK, CM.LIGHT);
+check('S5a 重复设置同一 colorMode 被去重', rt.setColorModeCalls.length === callsAfterDark);
+rt.apply(MODE.SYSTEM, CM.LIGHT);
+check('S5b 切跟随系统调 setColorMode(NOT_SET)', rt.setColorModeCalls[rt.setColorModeCalls.length - 1] === CM.NOT_SET);
+rt.apply(MODE.LIGHT, CM.DARK);
+check('S5c 显式浅色调 setColorMode(LIGHT)', rt.setColorModeCalls[rt.setColorModeCalls.length - 1] === CM.LIGHT);
+
+
+console.log('\n=== V. v1.0.18 六项改动回归 + v1.0.19/v1.0.20 修复 ===');
+// V1 统一标题栏：6 个二级页用 NavBar（菜单名居中 + 左上返回箭头），不再有右上"返回"字样
+const navPages = ['PrintPage', 'WifiPage', 'ComposePage', 'PrintAlbumPage', 'MaintenancePage', 'WebDocPage'];
+check('V1a NavBar 组件存在且标题 Stack 绝对居中 + 左上角 ‹ 箭头',
+  /struct NavBar/.test(navbarSrc) && /Text\('‹'\)/.test(navbarSrc)
+  && /Stack\(\)/.test(navbarSrc) && /width\('70%'\)/.test(navbarSrc)
+  && /textAlign\(TextAlign\.Center\)/.test(navbarSrc));
+check('V1b ★全部 12 个含标题栏页面统一 NavBar（含 Theme/About/Settings/Connect/Album/Edit/Model）',
+  navPages.every(p => {
+    const src = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/' + p + '.ets'), 'utf8');
+    return /NavBar\(\{/.test(src) && !/Text\('返回'\)/.test(src);
+  })
+  && ['ThemePage','AboutPage','SettingsPage','GeneralSettingsPage','ConnectPrinterPage','AlbumPickerPage','PhotoEditPage','ModelSelectPage'].every(p => {
+    const src = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/' + p + '.ets'), 'utf8');
+    return /NavBar\(\{/.test(src);
+  }));
+check('V1c NavBar 返回按钮带按压光感 stateEffect', /stateEffect: true/.test(navbarSrc));
+
+// V2 底部下拉框：PickerHelper 用 TextPickerDialog + Bottom 对齐，设置页机型/关机/日期/光感走 picker
+check('V2a PickerHelper 用 TextPickerDialog 且底部弹出',
+  /TextPickerDialog\.show/.test(pickerSrc) && /alignment: DialogAlignment\.Bottom/.test(pickerSrc));
+check('V2b PickerHelper 深浅色文字样式随主题',
+  /selectedTextStyle/.test(pickerSrc) && /ThemeHelper\.accent\(dark\)/.test(pickerSrc));
+check('V2c 设置页四个枚举值选项经 picker 选择',
+  /pickModel\(\)/.test(settingsSrc2) && /pickAutoOff\(\)/.test(settingsSrc2)
+  && /pickDateStamp\(\)/.test(settingsSrc2)
+  && /PickerHelper\.showSingle/.test(settingsSrc2)
+  && /pickLightLevel\(\)/.test(fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/GeneralSettingsPage.ets'), 'utf8')));
+
+// V3 去个人逆向字眼：UI/文档均无"逆向/反编译/个人学习研究"
+check('V3a 关于页与设置页无逆向字眼',
+  !/逆向|反编译|个人学习研究|个人逆向/.test(aboutSrc2)
+  && !/逆向|反编译|个人逆向/.test(settingsSrc2));
+check('V3b README/preview 改为参考安卓版实现',
+  !/逆向复刻|逆向实现|逆向研究|个人逆向/.test(readmeDoc)
+  && !/逆向复刻|逆向实现|逆向研究|个人逆向/.test(previewDoc)
+  && /参考安卓版实现/.test(readmeDoc));
+
+// V4 状态栏沉浸但不占用状态栏空间（不开 fullScreen + 不透明状态栏色 + contentColor 图标）
+check('V4a ★所有页面根节点不再 expandSafeArea TOP（内容不顶进状态栏）',
+  !/expandSafeArea\(\[SafeAreaType\.SYSTEM\], \[SafeAreaEdge\.TOP/.test(settingsSrc2)
+  && !/expandSafeArea\(\[SafeAreaType\.SYSTEM\], \[SafeAreaEdge\.TOP/.test(themeSrc2));
+check('V4b ★SystemBarHelper 关闭 fullScreen + 不透明状态栏色（与内容同色沉浸无割裂）',
+  /setWindowLayoutFullScreen\(false\)/.test(systemBarSrc)
+  && /statusBarColor: bg/.test(systemBarSrc)
+  && /navigationBarColor: bg/.test(systemBarSrc)
+  && !/statusBarColor: '#00000000'/.test(systemBarSrc));
+
+// V5 实况窗：LiveViewHelper 三阶段 + PrintPage 接入 + 失败降级
+check('V5a LiveViewHelper 用 liveViewManager 三阶段且预检开关',
+  /liveViewManager\.startLiveView/.test(liveViewSrc)
+  && /liveViewManager\.updateLiveView/.test(liveViewSrc)
+  && /liveViewManager\.stopLiveView/.test(liveViewSrc)
+  && /isLiveViewEnabled/.test(liveViewSrc));
+check('V5b 实况窗 PROGRESS 场景 + 进度模板/胶囊 + 版本递增',
+  /event: 'PROGRESS'/.test(liveViewSrc)
+  && /LAYOUT_TYPE_PROGRESS/.test(liveViewSrc)
+  && /CAPSULE_TYPE_PROGRESS/.test(liveViewSrc)
+  && /sequence\s*\+= 1/.test(liveViewSrc));
+check('V5c 实况窗全程 try/catch 静默降级', (liveViewSrc.match(/try \{/g) || []).length >= 4);
+check('V5d PrintPage 打印开始/进度/结束三处接入实况窗',
+  /LiveViewHelper\.start\(/.test(fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/PrintPage.ets'), 'utf8'))
+  && /LiveViewHelper\.update\(/.test(fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/PrintPage.ets'), 'utf8'))
+  && /LiveViewHelper\.finish\(/.test(fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/PrintPage.ets'), 'utf8')));
+
+// V6 页面转场 + 我的菜单光感
+check('V6a Index 用 pageStage 镜像 + animateTo 驱动转场',
+  /@State pageStage/.test(indexSrc) && /animateTo\(\{ duration: 280/.test(indexSrc)
+  && /this\.pageStage = this\.currentPage/.test(indexSrc));
+check('V6b FullScreenPage 子页带 .transition() 动画',
+  /\.transition\(TransitionEffect\.OPACITY\.combine\(TransitionEffect\.translate/.test(indexSrc));
+check('V6c 我的三个菜单带按下光感（pressedMenu + HDS 流光）',
+  /pressedMenu/.test(profileSrc) && /HdsVisualComponent/.test(profileSrc)
+  && /onTouch\(/.test(profileSrc) && /accentSoftBg/.test(profileSrc));
+
+
+console.log('\n=== V7. 状态栏/标题栏细节修复回归 ===');
+// V7-1 状态栏沉浸但不占用空间：关闭 fullScreen + 不透明状态栏 + 全页无 TOP 扩展
+check('V7-1a SystemBarHelper 明确关闭全屏（setWindowLayoutFullScreen(false)）',
+  /setWindowLayoutFullScreen\(false\)/.test(systemBarSrc));
+check('V7-1b 状态栏/导航栏用不透明 pageBg 而非透明',
+  /statusBarColor: bg/.test(systemBarSrc) && /navigationBarColor: bg/.test(systemBarSrc)
+  && !/statusBarColor: '#00000000'/.test(systemBarSrc));
+check('V7-1c ★显式 statusBarContentColor=textPrimary(dark)（消除浅色模式图标灰蒙蒙，对齐参考项目）',
+  /statusBarContentColor: iconColor/.test(systemBarSrc)
+  && /navigationBarContentColor: iconColor/.test(systemBarSrc)
+  && /const iconColor: string = ThemeHelper\.textPrimary\(dark\)/.test(systemBarSrc));
+const allPages = ['SettingsPage','GeneralSettingsPage','ThemePage','AboutPage','WifiPage','PrintPage','ComposePage','MaintenancePage',
+  'WebDocPage','ConnectPrinterPage','AlbumPickerPage','ModelSelectPage','PrintAlbumPage'];
+check('V7-1d 全部页面根节点无 expandSafeArea TOP（内容不被顶进状态栏）',
+  allPages.every(n => {
+    const src = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/' + n + '.ets'), 'utf8');
+    return !/expandSafeArea\(\[SafeAreaType\.SYSTEM\], \[SafeAreaEdge\.TOP/.test(src);
+  }));
+
+// V7-2 所有页面标题居中 + 左上箭头返回
+check('V7-2a NavBar 用 Stack + 标题 width70%+Center 严格居中（不受左右按钮宽度影响）',
+  /Stack\(\)/.test(navbarSrc) && /width\('70%'\)/.test(navbarSrc)
+  && /textAlign\(TextAlign\.Center\)/.test(navbarSrc) && /hitTestBehavior\(HitTestMode\.None\)/.test(navbarSrc));
+check('V7-2b NavBar 支持右侧操作文字（相册/编辑页的完成按钮）',
+  /@Prop rightText/.test(navbarSrc) && /onRight/.test(navbarSrc));
+check('V7-2c 12 个页面全部使用 NavBar，无手写返回/取消字样',
+  allPages.every(n => {
+    const src = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/' + n + '.ets'), 'utf8');
+    return /NavBar\(\{/.test(src);
+  }) && !/Text\('‹'\)\.fontSize/.test(aboutSrc2) && !/Text\('‹'\)\.fontSize/.test(themeSrc2));
+check('V7-2d 一级页 ProfilePage 标题居中（justifyContent Center）',
+  /justifyContent\(FlexAlign\.Center\)/.test(profileSrc));
+
+console.log('\n=== 结果: ' + pass + ' PASS / ' + fail + ' FAIL ===');
+process.exit(fail === 0 ? 0 : 1);

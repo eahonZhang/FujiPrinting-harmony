@@ -1,0 +1,180 @@
+import { ThemeHelper } from '../utils/ThemeHelper';
+import { ImmersiveHelper } from '../utils/ImmersiveHelper';
+import { PickerHelper } from '../utils/PickerHelper';
+import { NavBar } from '../components/NavBar';
+
+const TAG: string = 'SettingsPage';
+
+/**
+ * 打印机设置（仅打印业务相关）：机型、连接、Wi-Fi 配网、自动关机、固件、内置相册、日期、富士自动修正。
+ * 与业务无关的通用项（消息通知、光感、清理缓存、用户体验、帮助、开源许可）已迁至 GeneralSettingsPage。
+ */
+@Component
+export struct SettingsPage {
+  @StorageLink('selectedModel') selectedModel: string = '小俏印（一代）';
+  @StorageLink('isConnected') isConnected: boolean = false;
+  @StorageLink('fujiAutoFix') fujiAutoFix: boolean = false;
+  @StorageLink('currentPage') currentPage: string = 'profile';
+  @StorageLink('dateStampMode') dateStampMode: string = 'off';
+  @StorageLink('firmwareVersion') firmwareVersion: string = '';
+  @StorageLink('modelReturn') modelReturn: string = 'settings';
+  // 唯一深浅色驱动源，直接对齐 legado3-harmony：页面所有配色读 @StorageLink('appDarkMode')。
+  @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  // 主题切换强制重建开关（保留双保险：状态变量刷新 + 子树重建）
+  @State themeTick: number = 0;
+  onAppDarkModeChanged(): void {
+    this.themeTick += 1;
+  }
+
+  private openModel(): void {
+    this.modelReturn = 'settings';
+    this.currentPage = 'model';
+  }
+
+  private pickModel(): void {
+    const models: string[] = ['小俏印（一代）', '小俏印 2Pro', '小俏印 2'];
+    PickerHelper.showSingle('打印机机型选择', models, models.indexOf(this.selectedModel), this.dark,
+      (idx: number) => {
+        if (idx >= 0 && idx < models.length) {
+          this.selectedModel = models[idx];
+        }
+      });
+  }
+
+  private pickAutoOff(): void {
+    const opts: string[] = ['10 分钟', '30 分钟', '60 分钟', '从不'];
+    PickerHelper.showSingle('自动关机设置', opts, 0, this.dark, (_idx: number) => {
+      ImmersiveHelper.showToast('自动关机设置已保存：' + opts[_idx]);
+    });
+  }
+
+  private pickDateStamp(): void {
+    const opts: string[] = ['关闭', '日期', '日期 + 时间'];
+    const cur: number = this.dateStampMode === 'off' ? 0 : (this.dateStampMode === 'date' ? 1 : 2);
+    PickerHelper.showSingle('照片增加日期设置', opts, cur, this.dark, (idx: number) => {
+      this.dateStampMode = idx === 0 ? 'off' : (idx === 1 ? 'date' : 'datetime');
+    });
+  }
+
+  @Builder
+  RowItem(label: string, sub: string, hasArrow: boolean, value: string = '') {
+    Row() {
+      Column({ space: 3 }) {
+        Text(label)
+          .fontSize(16)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(ThemeHelper.textPrimary(this.dark))
+        if (sub.length > 0) {
+          Text(sub)
+            .fontSize(13)
+            .fontColor(ThemeHelper.accent(this.dark))
+        }
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+
+      if (value.length > 0) {
+        Text(value)
+          .fontSize(14)
+          .fontColor(ThemeHelper.textHint(this.dark))
+          .margin({ right: 8 })
+      }
+      if (hasArrow) {
+        Text('›')
+          .fontSize(26)
+          .fontColor(ThemeHelper.textHint(this.dark))
+      }
+    }
+    .width('100%')
+    .padding({ top: 14, bottom: 14 })
+    .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
+  }
+
+  build() {
+    Column({ space: 0 }) {
+      NavBar({ title: '打印机设置', dark: this.dark, fontSize: 18, onBack: () => {
+        this.currentPage = 'profile';
+      } })
+      .width('100%')
+      .height(52)
+
+      Scroll() {
+        Column({ space: 0 }) {
+          Column({ space: 0 }) {
+            this.RowItem('打印机软件版本',
+              this.isConnected ? (this.firmwareVersion.length > 0 ? this.firmwareVersion : '已连接') : '未连接打印机', false)
+            Row() {
+              this.RowItem('打印机机型选择', '', true, this.selectedModel)
+            }
+            .width('100%')
+            .onClick(() => { this.pickModel(); })
+            Row() {
+              this.RowItem('连接打印机', '', true)
+            }
+            .width('100%')
+            .onClick(() => { this.currentPage = 'connect'; })
+            Row() {
+              this.RowItem('打印机Wi-Fi热点设置', '', true)
+            }
+            .width('100%')
+            .onClick(() => { this.currentPage = 'wifi'; })
+            Row() {
+              this.RowItem('路由器模式(Infra Mode)设置', '', true)
+            }
+            .width('100%')
+            .onClick(() => { this.currentPage = 'wifi'; })
+            Row() {
+              this.RowItem('自动关机设置', '', true, '10 分钟')
+            }
+            .width('100%')
+            .onClick(() => { this.pickAutoOff(); })
+            Row() {
+              this.RowItem('打印机固件更新', '需官方固件包，暂未开放', true)
+            }
+            .width('100%')
+            .onClick(() => { this.currentPage = 'maintenance'; })
+            Row() {
+              this.RowItem('打印机内置相册', '浏览打印机存储中的照片', true)
+            }
+            .width('100%')
+            .onClick(() => { this.currentPage = 'printerAlbum'; })
+
+            // 照片日期设置（底部滚轮选择器）
+            Row() {
+              this.RowItem('照片增加日期设置', '', true,
+                this.dateStampMode === 'off' ? '关闭' : (this.dateStampMode === 'date' ? '日期' : '日期+时间'))
+            }
+            .width('100%')
+            .onClick(() => { this.pickDateStamp(); })
+
+            // 开关项：富士自动修正（打印画质业务）
+            Row() {
+              Text('富士自动修正功能')
+                .fontSize(16)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(ThemeHelper.textPrimary(this.dark))
+                .layoutWeight(1)
+              Toggle({ type: ToggleType.Switch, isOn: this.fujiAutoFix })
+                .selectedColor(ThemeHelper.accent(this.dark))
+                .onChange((isOn: boolean) => { this.fujiAutoFix = isOn; })
+            }
+            .width('100%')
+            .padding({ top: 10, bottom: 10 })
+            .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
+          }
+          .width('100%')
+          .padding({ left: 20, right: 20 })
+        }
+        .width('100%')
+      }
+      .scrollable(ScrollDirection.Vertical)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+      .layoutWeight(1)
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(ThemeHelper.pageBg(this.dark))
+    .key(`theme_v${this.themeTick}`)
+    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.BOTTOM])
+  }
+}

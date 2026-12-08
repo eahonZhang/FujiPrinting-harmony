@@ -1,0 +1,967 @@
+import { mdns, socket } from '@kit.NetworkKit';
+import { common } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+
+const TAG: string = 'PrinterDiscovery';
+const DOMAIN: number = 0x0000;
+
+// ============ 从富士打印 App v5.36.K01-CN 参考安卓版实现得到的协议常量 ============
+const PRINGO_PRINTER_IP: string = '192.168.5.1';   // 直连热点网关
+const PRINGO_PRINTER_PORT: number = 54321;          // PPR 协议端口
+const SOCKET_TIMEOUT_MS: number = 5000;
+const AUTH_KEY: string = 'hiti';                    // 认证秘钥
+
+// 每张照片占用的打印帧数 = HaveSilver(1) + 4。小俏印带银色膜，取 5 帧。
+const FRAMES_PER_PHOTO: number = 5;
+
+// mDNS/NSD 服务类型（HiTi 机型 = 小俏印一代）
+const SERVICE_TYPES: string[] = [
+  '_htipp._tcp.',   // IPP 服务
+  '_htconf._tcp.'   // 配置服务
+];
+
+// ============ 参考安卓版实现得到的固定请求报文（hex 原文） ============
+// Get_Print_Frame_Request —— 查询累计打印帧数
+const REQ_PRINT_FRAME: number[] = [0x00, 0x09, 0x80, 0x00, 0x00, 0x00, 0xFF, 0xA5, 0x00, 0x04, 0x50, 0x80, 0x05, 0x01];
+// Get_Printer_Status_Request —— 打印状态/错误/电量
+const REQ_PRINTER_STATUS: number[] = [0x00, 0x09, 0x80, 0x00, 0x03, 0x02, 0xFF];
+// Get_Printer_Info_Request —— 产品名/固件/序列号
+const REQ_PRINTER_INFO: number[] = [0x00, 0x09, 0x80, 0x00, 0x01, 0x01, 0xFF, 0x05, 0x01, 0x01, 0x01, 0x04, 0x01, 0x05, 0x01, 0x06];
+// Get_NetWork_Info_Request —— 当前 Wi-Fi 配置
+const REQ_NETWORK_INFO: number[] = [0x00, 0x09, 0x80, 0x00, 0x07, 0x01, 0xFF, 0x00];
+// Get_UnClean_Number_Request —— 距上次清洁的张数
+const REQ_UNCLEAN_NUMBER: number[] = [0x00, 0x09, 0x80, 0x00, 0x00, 0x00, 0xFF, 0xA5, 0x00, 0x03, 0x50, 0x80, 0x18];
+// Clean_Mode_Run_Request —— 执行清洁
+const REQ_CLEAN_MODE: number[] = [0x00, 0x09, 0x80, 0x00, 0x00, 0x00, 0xFF, 0xA5, 0x00, 0x04, 0x50, 0xE0, 0x23, 0x01];
+// Paper_Jam_Run_Request —— 卡纸恢复
+const REQ_PAPER_JAM: number[] = [0x00, 0x09, 0x80, 0x00, 0x00, 0x00, 0xFF, 0xA5, 0x00, 0x04, 0x50, 0xE0, 0x34, 0x00];
+// Error_Recovery_Request —— 错误恢复
+const REQ_ERROR_RECOVERY: number[] = [0x00, 0x09, 0x80, 0x00, 0x05, 0x01, 0xFF];
+// Get_Update_Firmware_Request —— 进入固件升级模式
+const REQ_FIRMWARE_MODE: number[] = [0x00, 0x09, 0x80, 0x00, 0x05, 0x02, 0xFF];
+// Get_Product_ID_Request —— 读取机型 ID（用于区分 P231/P232/P235 等）
+const REQ_PRODUCT_ID: number[] = [0x00, 0x09, 0x80, 0x00, 0x01, 0x01, 0xFF, 0x01, 0x01, 0x01];
+// Get_Printer_Capabilities_Request —— 读取打印机能力集
+const REQ_CAPABILITIES: number[] = [0x00, 0x09, 0x80, 0x00, 0x01, 0x02, 0xFF, 0x01, 0x01, 0x13];
+
+/** 内置存储（Albums）相关请求：组 0x04 为数据组，子命令与标签见各方法注释 */
+const ALBUM_GROUP: number = 0x04;
+const ALBUM_SUB_META: number = 0x01;
+const ALBUM_SUB_DATA: number = 0x02;
+
+export interface FoundPrinter {
+  name: string;
+  address: string;
+  port: number;
+  model: string;
+  source: 'mdns' | 'lan-scan' | 'manual';
+  ssid?: string;
+  connType?: 'AP' | 'Infra';
+}
+
+/** 打印作业参数（对应参考安卓版的 Job 类） */
+export class PrintJobOptions {
+  copies: number = 1;
+  bFrmt: number = 1;        // SEND_JPEG = 1
+  bQlty: number = 2;
+  bType: number = 2;
+  bMSize: number = 4;       // 4=6寸
+  bPrintLayout: number = 0;
+  bTxtr: number = 0;
+  boDuplex: number = 0;
+  boMaskColor: number = 0;
+  bSharpen: number = 4;
+}
+
+/** 打印机状态（来自 Get_Printer_Status 响应） */
+export interface PrinterStatus {
+  ok: boolean;
+  busy: boolean;
+  statusCode: number;      // 1 = 空闲
+  errorType: number;       // 0x10 = 需取纸
+  errorText: string;
+  battery: number;         // -1 未知
+  /** 状态响应原始字节（十六进制，诊断用：定位状态码究竟在哪个字节） */
+  rawHex: string;
+}
+
+/** 打印机信息（来自 Get_Printer_Info 响应） */
+export interface PrinterInfo {
+  ok: boolean;
+  productName: string;
+  firmware: string;
+  serial: string;
+}
+
+/** 打印进度 */
+export interface PrintProgress {
+  printed: number;
+  total: number;
+  done: boolean;
+  error: string;
+}
+
+/** 打印机内置存储中的一张照片 */
+export interface AlbumImage {
+  index: number;
+  name: string;
+  size: number;
+}
+
+/** 内置存储相册信息 */
+export interface AlbumMeta {
+  ok: boolean;
+  storageId: number;
+  count: number;
+  raw: number[];
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise<void>((resolve: () => void) => {
+    setTimeout(() => resolve(), ms);
+  });
+}
+
+/**
+ * HiTi PPR 协议客户端（从 com.hiti.printerprotocol.request.HitiPPR_* 参考安卓版实现）。
+ * 报文头固定 4 字节: 00 09 80 00，随后组号+TLV 参数，0xFF 结尾。
+ * 响应成功判定: resp[2]==0x40 && resp[3]==0x00，数值字段为大端序。
+ */
+export class PrinterDiscovery {
+  private mdnsServices: mdns.DiscoveryService[] = [];
+  private found: Map<string, FoundPrinter> = new Map();
+  private tcpClient: socket.TCPSocket | undefined = undefined;
+  private responseBuffer: number[] = [];
+  private jobId: number = 1;
+  private sessionKey: string = '';
+  /** 最近一次打印失败的具体阶段（供 UI 精确提示，避免笼统的"发送失败"） */
+  lastPrintError: string = '';
+
+  // ---------------- 设备发现 ----------------
+
+  /**
+   * mDNS 发现（API 10+ 新接口：createDiscoveryService + resolveLocalService）。
+   */
+  startMdnsDiscovery(context: common.UIAbilityContext, onFound: (printer: FoundPrinter) => void): void {
+    for (const type of SERVICE_TYPES) {
+      try {
+        const svc: mdns.DiscoveryService = mdns.createDiscoveryService(context, type);
+        svc.on('serviceFound', (info: mdns.LocalServiceInfo) => {
+          mdns.resolveLocalService(context, info).then((resolved: mdns.LocalServiceInfo) => {
+            const host: socket.NetAddress | undefined = resolved.host;
+            const address: string = host?.address ?? '';
+            if (address.length === 0) {
+              return;
+            }
+            const printer: FoundPrinter = {
+              name: resolved.serviceName || 'FUJIFILM Printer',
+              address: address,
+              port: resolved.port || PRINGO_PRINTER_PORT,
+              model: '小俏印',
+              source: 'mdns',
+              connType: 'Infra'
+            };
+            this.addPrinter(printer, onFound);
+          }).catch((err: BusinessError) => {
+            hilog.error(DOMAIN, TAG, 'resolve failed: %{public}s', JSON.stringify(err));
+          });
+        });
+        svc.on('serviceLost', (info: mdns.LocalServiceInfo) => {
+          hilog.info(DOMAIN, TAG, 'service lost: %{public}s', info.serviceName);
+        });
+        svc.startSearchingMDNS();
+        this.mdnsServices.push(svc);
+      } catch (err) {
+        hilog.error(DOMAIN, TAG, 'mdns start failed: %{public}s', JSON.stringify(err));
+      }
+    }
+  }
+
+  /** 直连热点模式：网关固定 192.168.5.1:54321。
+   *  必须先真实 TCP 探测可达才加入列表——之前无条件加入会显示一个根本不存在的
+   *  "幽灵打印机"，点了连不上却把全局 isConnected 置成 true。现改为探测后上报。 */
+  async probeDirectPrinter(onFound: (printer: FoundPrinter) => void): Promise<boolean> {
+    const reachable: boolean = await this.probe(PRINGO_PRINTER_IP, PRINGO_PRINTER_PORT);
+    if (!reachable) {
+      hilog.info(DOMAIN, TAG, 'probeDirectPrinter: 192.168.5.1 not reachable, skip');
+      return false;
+    }
+    this.addPrinter({
+      name: 'FUJIFILM 小俏印 (直连)',
+      address: PRINGO_PRINTER_IP,
+      port: PRINGO_PRINTER_PORT,
+      model: '小俏印',
+      source: 'lan-scan',
+      connType: 'AP'
+    }, onFound);
+    return true;
+  }
+
+  /** 纯 TCP 可达性探测，用独立 socket，探测后即关闭，不占用业务会话 */
+  private async probe(host: string, port: number): Promise<boolean> {
+    let client: socket.TCPSocket | undefined = undefined;
+    try {
+      client = socket.constructTCPSocketInstance();
+      const netAddr: socket.NetAddress = { address: host, port: port, family: 1 };
+      // 探测用短超时，避免搜索页面长时间等待一个不存在的地址
+      const opts: socket.TCPConnectOptions = { address: netAddr, timeout: 1500 };
+      await client.connect(opts);
+      client.close();
+      return true;
+    } catch (err) {
+      hilog.info(DOMAIN, TAG, 'probe failed: %{public}s', JSON.stringify(err));
+      try { client?.close(); } catch (_e) { /* ignore */ }
+      return false;
+    }
+  }
+
+  private addPrinter(printer: FoundPrinter, onFound: (printer: FoundPrinter) => void): void {
+    const key = `${printer.address}:${printer.port}`;
+    if (!this.found.has(key)) {
+      this.found.set(key, printer);
+      onFound(printer);
+    }
+  }
+
+  // ---------------- 连接与收发 ----------------
+
+  private async connect(host: string, port: number): Promise<boolean> {
+    try {
+      this.tcpClient = socket.constructTCPSocketInstance();
+      this.responseBuffer = [];
+      this.tcpClient.on('message', (msg: socket.SocketMessageInfo) => {
+        const bytes = new Uint8Array(msg.message);
+        for (let i = 0; i < bytes.length; i++) {
+          this.responseBuffer.push(bytes[i]);
+        }
+      });
+      const netAddr: socket.NetAddress = { address: host, port: port, family: 1 };
+      const opts: socket.TCPConnectOptions = { address: netAddr, timeout: SOCKET_TIMEOUT_MS };
+      await this.tcpClient.connect(opts);
+      return true;
+    } catch (err) {
+      hilog.error(DOMAIN, TAG, 'connect failed: %{public}s', JSON.stringify(err));
+      return false;
+    }
+  }
+
+  private async send(data: number[]): Promise<void> {
+    if (!this.tcpClient) {
+      return;
+    }
+    const buf = new ArrayBuffer(data.length);
+    const view = new Uint8Array(buf);
+    for (let i = 0; i < data.length; i++) {
+      view[i] = data[i] & 0xFF;
+    }
+    const opts: socket.TCPSendOptions = { data: buf };
+    await this.tcpClient.send(opts);
+  }
+
+  /**
+   * 打开会话：建连 + 认证。已连接同一台设备则复用。
+   * 会话保持不关闭，供打印后继续轮询状态。
+   */
+  async openSession(printer: FoundPrinter): Promise<boolean> {
+    const key = `${printer.address}:${printer.port}`;
+    if (this.tcpClient !== undefined && this.sessionKey === key) {
+      return true;
+    }
+    this.close();
+    if (!(await this.connect(printer.address, printer.port))) {
+      return false;
+    }
+    if (!(await this.authenticate())) {
+      hilog.error(DOMAIN, TAG, 'auth failed');
+      this.close();
+      return false;
+    }
+    this.sessionKey = key;
+    return true;
+  }
+
+  /**
+   * 通用事务：发送请求并收集响应。
+   * 先等到最少 minBytes，再等数据静默（120ms 无新增）以确保分片收齐。
+   */
+  private async transact(req: number[], minBytes: number, waitMs: number): Promise<number[]> {
+    this.responseBuffer = [];
+    await this.send(req);
+    const deadline = Date.now() + waitMs;
+    while (this.responseBuffer.length < minBytes && Date.now() < deadline) {
+      await sleep(40);
+    }
+    let last: number = this.responseBuffer.length;
+    let stable: number = 0;
+    const quietDeadline = Date.now() + 600;
+    while (stable < 3 && Date.now() < quietDeadline) {
+      await sleep(40);
+      if (this.responseBuffer.length === last) {
+        stable++;
+      } else {
+        stable = 0;
+        last = this.responseBuffer.length;
+      }
+    }
+    const result: number[] = this.responseBuffer.slice();
+    this.responseBuffer = [];
+    return result;
+  }
+
+  private isSuccess(resp: number[]): boolean {
+    return resp.length >= 4 && resp[2] === 0x40 && resp[3] === 0x00;
+  }
+
+  /** 大端读取整数（对应 ByteConvertUtility.ByteToInt） */
+  private byteToInt(data: number[], offset: number, len: number): number {
+    let v = 0;
+    for (let i = 0; i < len; i++) {
+      v = v * 256 + (data[offset + i] & 0xFF);
+    }
+    return v;
+  }
+
+  // ---------------- 打印作业 ----------------
+
+  /** 认证: 00 09 80 00 06 01 07 01 10 04 "hiti" 07 01 11 04 "hiti" FF */
+  private async authenticate(): Promise<boolean> {
+    const keyBytes: number[] = [];
+    for (let i = 0; i < AUTH_KEY.length; i++) {
+      keyBytes.push(AUTH_KEY.charCodeAt(i));
+    }
+    const req: number[] = [0x00, 0x09, 0x80, 0x00, 0x06, 0x01, 0x07, 0x01, 0x10, 0x04];
+    for (const b of keyBytes) {
+      req.push(b);
+    }
+    req.push(0x07, 0x01, 0x11, 0x04);
+    for (const b of keyBytes) {
+      req.push(b);
+    }
+    req.push(0xFF);
+    this.responseBuffer = [];
+    await this.send(req);
+    const start = Date.now();
+    while (this.responseBuffer.length < 4 && Date.now() - start < 3000) {
+      await sleep(50);
+    }
+    const resp: number[] = this.responseBuffer.slice();
+    this.responseBuffer = [];
+    return this.isSuccess(resp);
+  }
+
+  /** 创建作业: 00 09 80 00 02 01 FF */
+  private async createJob(): Promise<boolean> {
+    const resp = await this.transact([0x00, 0x09, 0x80, 0x00, 0x02, 0x01, 0xFF], 4, 3000);
+    return this.isSuccess(resp);
+  }
+
+  /** 开始作业（74 字节，TLV 参数） */
+  private async startJob(imageSize: number, opt: PrintJobOptions): Promise<boolean> {
+    const req: number[] = new Array(74).fill(0);
+    req[0] = 0x00; req[1] = 0x09; req[2] = 0x80; req[3] = 0x00;
+    req[4] = 0x02; req[5] = 0x02; req[6] = 0x03; req[7] = 0x02; req[8] = 0x01; req[9] = 0x04;
+    req[10] = (this.jobId >>> 24) & 0xFF; req[11] = (this.jobId >>> 16) & 0xFF;
+    req[12] = (this.jobId >>> 8) & 0xFF; req[13] = this.jobId & 0xFF;
+    req[14] = 0x01; req[15] = 0x01; req[16] = 0x0A; req[17] = 0x01; req[18] = opt.bFrmt;
+    req[19] = 0x02; req[20] = 0x02; req[21] = 0x02; req[22] = 0x02;
+    req[23] = (opt.copies >>> 8) & 0xFF; req[24] = opt.copies & 0xFF;
+    req[25] = 0x03; req[26] = 0x02; req[27] = 0x03; req[28] = 0x04;
+    req[29] = (imageSize >>> 24) & 0xFF; req[30] = (imageSize >>> 16) & 0xFF;
+    req[31] = (imageSize >>> 8) & 0xFF; req[32] = imageSize & 0xFF;
+    req[33] = 0x01; req[34] = 0x01; req[35] = 0x07; req[36] = 0x01; req[37] = opt.bQlty;
+    req[38] = 0x01; req[39] = 0x01; req[40] = 0x08; req[41] = 0x01; req[42] = opt.bType;
+    req[43] = 0x01; req[44] = 0x01; req[45] = 0x09; req[46] = 0x01; req[47] = opt.bMSize;
+    req[48] = 0x01; req[49] = 0x01; req[50] = 0x16; req[51] = 0x01; req[52] = opt.bPrintLayout;
+    req[53] = 0x09; req[54] = 0x01; req[55] = 0x0D; req[56] = 0x01; req[57] = opt.bTxtr;
+    req[58] = 0x09; req[59] = 0x01; req[60] = 0x0E; req[61] = 0x01; req[62] = opt.boDuplex;
+    req[63] = 0x01; req[64] = 0x02; req[65] = 0x05; req[66] = 0x01; req[67] = opt.boMaskColor;
+    req[68] = 0x01; req[69] = 0x01; req[70] = 0x19; req[71] = 0x01; req[72] = opt.bSharpen;
+    req[73] = 0xFF;
+    const resp = await this.transact(req, 4, 5000);
+    return this.isSuccess(resp);
+  }
+
+  /** 发送数据头（28 字节）+ MaskHeader + 图像数据 */
+  private async sendData(imageData: Uint8Array): Promise<boolean> {
+    const len = imageData.length;
+    const req: number[] = [
+      0x00, 0x09, 0x80, 0x00, 0x04, 0x03, 0x03, 0x02, 0x01, 0x04,
+      (this.jobId >>> 24) & 0xFF, (this.jobId >>> 16) & 0xFF,
+      (this.jobId >>> 8) & 0xFF, this.jobId & 0xFF,
+      0x01, 0x04, 0x01, 0x01, 0x00, 0x03, 0x04, 0x02, 0x04,
+      (len >>> 24) & 0xFF, (len >>> 16) & 0xFF, (len >>> 8) & 0xFF, len & 0xFF, 0xFF
+    ];
+    this.responseBuffer = [];
+    await this.send(req);
+    const segLen = len + 9;
+    const mask: number[] = [0x01, 0x00, 0x00, 0x00, 0x01,
+      (segLen >>> 24) & 0xFF, (segLen >>> 16) & 0xFF, (segLen >>> 8) & 0xFF, segLen & 0xFF];
+    await this.send(mask);
+    await this.send(Array.from(imageData));
+    const start = Date.now();
+    while (this.responseBuffer.length < 4 && Date.now() - start < 8000) {
+      await sleep(50);
+    }
+    const resp: number[] = this.responseBuffer.slice();
+    this.responseBuffer = [];
+    return this.isSuccess(resp);
+  }
+
+  /**
+   * 发送单张打印任务（完整 PPR 流程），会话保持不关闭。
+   * 注意：只负责把数据交给打印机，是否打完需用 waitForPrintComplete 判断。
+   */
+  async sendPrintJob(printer: FoundPrinter, imageData: Uint8Array, opt: PrintJobOptions): Promise<boolean> {
+    hilog.info(DOMAIN, TAG, `sendPrintJob -> ${printer.address}:${printer.port}, ${imageData.length}B`);
+    this.lastPrintError = '';
+    if (!(await this.openSession(printer))) {
+      this.lastPrintError = '无法连接打印机';
+      return false;
+    }
+    if (!(await this.createJob())) {
+      this.lastPrintError = '创建打印作业失败';
+      hilog.error(DOMAIN, TAG, 'createJob failed');
+      return false;
+    }
+    if (!(await this.startJob(imageData.length, opt))) {
+      this.lastPrintError = '启动打印作业失败（参数未被打印机接受）';
+      hilog.error(DOMAIN, TAG, 'startJob failed');
+      return false;
+    }
+    if (!(await this.sendData(imageData))) {
+      this.lastPrintError = '图像数据发送失败（连接中断或未收到确认）';
+      hilog.error(DOMAIN, TAG, 'sendData failed');
+      return false;
+    }
+    this.jobId++;
+    return true;
+  }
+
+  // ---------------- 状态查询 ----------------
+
+  /** 查询累计打印帧数（对应 Get_Print_Frame_Request） */
+  async getPrintFrame(): Promise<number> {
+    const resp = await this.transact(REQ_PRINT_FRAME, 7, 1500);
+    if (resp.length < 7) {
+      return -1;
+    }
+    return this.byteToInt(resp, 3, 4);
+  }
+
+  /**
+   * 查询打印机状态（对应 Get_Printer_Status_Request）。
+   * 17 字节响应: [3..5]=状态标志, [10]=状态码(1=空闲), [15]=错误类型, [16]=0xFF 结束。
+   */
+  async getPrinterStatus(): Promise<PrinterStatus> {
+    const st: PrinterStatus = { ok: false, busy: false, statusCode: -1, errorType: -1, errorText: '', battery: -1, rawHex: '' };
+    const resp = await this.transact(REQ_PRINTER_STATUS, 7, 1500);
+    // 原始响应字节转成十六进制串，供诊断：确认状态码/errorType 的实际字节位置
+    st.rawHex = resp.map((b: number) => (b & 0xFF).toString(16).padStart(2, '0')).join(' ');
+    if (resp.length < 7) {
+      st.errorText = '打印机无响应';
+      return st;
+    }
+    st.ok = this.isSuccess(resp);
+    if (!st.ok) {
+      st.errorText = '状态查询失败';
+      return st;
+    }
+    if (resp.length >= 11) {
+      st.busy = (resp[3] & 0x80) !== 0;
+      st.statusCode = resp[10];
+    }
+    if (resp.length >= 16) {
+      st.errorType = resp[15];
+    }
+    st.errorText = this.describeStatus(st);
+    return st;
+  }
+
+  /**
+   * 状态描述。
+   * 参考安卓版源码 DECOMPILED_SOURCE.txt 的 GetPrinterStatus(byte) 确认状态码只取 0/1/2/3：
+   *   0=初始化中, 1=空闲, 2=打印中, 3=已暂停。
+   * 早期版本把响应 resp[15] 误当作错误类型(errorType)，正常连接时会误报异常，
+   * 但该字节并非错误码（状态枚举里不存在该值），会造成误报。现仅用已确认的状态码判定。
+   */
+  private describeStatus(st: PrinterStatus): string {
+    const code: number = st.statusCode;
+    if (code === 0) {
+      return '初始化中';
+    }
+    if (code === 1) {
+      return '就绪';
+    }
+    if (code === 2 || st.busy) {
+      return '打印中';
+    }
+    if (code === 3) {
+      return '已暂停';
+    }
+    // 非 0-3 的未知值：如实标为未知，不再误报为"异常代码"
+    return '状态未知';
+  }
+
+  /**
+   * 查询打印机信息（对应 Get_Printer_Info_Request）。
+   * 响应为 TLV 流，此处按可打印字符串启发式提取产品名/固件/序列号。
+   * 说明：字段边界需真机校准，失败时返回空串而不是报错。
+   */
+  async getPrinterInfo(): Promise<PrinterInfo> {
+    const info: PrinterInfo = { ok: false, productName: '', firmware: '', serial: '' };
+    const resp = await this.transact(REQ_PRINTER_INFO, 7, 2000);
+    if (resp.length < 7) {
+      return info;
+    }
+    info.ok = this.isSuccess(resp);
+    if (!info.ok) {
+      return info;
+    }
+    const strings: string[] = this.extractAsciiStrings(resp);
+    for (const s of strings) {
+      if (info.serial.length === 0 && this.isSerialLike(s)) {
+        info.serial = s;
+      } else if (info.firmware.length === 0 && this.isVersionLike(s)) {
+        info.firmware = s;
+      } else if (info.productName.length === 0 && s.length >= 3 && !this.isSerialLike(s) && !this.isVersionLike(s)) {
+        info.productName = s;
+      }
+    }
+    return info;
+  }
+
+  /** 提取长度 >= 3 的连续可打印 ASCII 字符串 */
+  private extractAsciiStrings(data: number[]): string[] {
+    const result: string[] = [];
+    let cur: string = '';
+    for (let i = 4; i < data.length; i++) {
+      const b = data[i] & 0xFF;
+      if (b >= 0x20 && b <= 0x7E) {
+        cur += String.fromCharCode(b);
+      } else {
+        if (cur.length >= 3) {
+          result.push(cur);
+        }
+        cur = '';
+      }
+    }
+    if (cur.length >= 3) {
+      result.push(cur);
+    }
+    return result;
+  }
+
+  private isSerialLike(s: string): boolean {
+    return s.length >= 10 && /^[0-9]+$/.test(s);
+  }
+
+  private isVersionLike(s: string): boolean {
+    return /^[Vv]?[0-9]+\.[0-9]+/.test(s);
+  }
+
+  // ---------------- 维护功能 ----------------
+
+  /** 读取距上次清洁已打印张数 */
+  async getUncleanNumber(): Promise<number> {
+    const resp = await this.transact(REQ_UNCLEAN_NUMBER, 7, 1500);
+    if (resp.length < 7) {
+      return -1;
+    }
+    return this.byteToInt(resp, 3, 4);
+  }
+
+  /** 执行清洁模式 */
+  async runCleanMode(): Promise<boolean> {
+    const resp = await this.transact(REQ_CLEAN_MODE, 7, 3000);
+    return this.isSuccess(resp);
+  }
+
+  /** 卡纸恢复 */
+  async recoverPaperJam(): Promise<boolean> {
+    const resp = await this.transact(REQ_PAPER_JAM, 7, 3000);
+    return this.isSuccess(resp);
+  }
+
+  /** 错误恢复 */
+  async errorRecovery(): Promise<boolean> {
+    const resp = await this.transact(REQ_ERROR_RECOVERY, 7, 3000);
+    return this.isSuccess(resp);
+  }
+
+  /** 设置自动关机（秒；0xFFFF 表示关闭自动关机） */
+  async setAutoPowerOff(seconds: number): Promise<boolean> {
+    let sec = seconds;
+    if (sec < 0) {
+      sec = 0xFFFF;
+    }
+    if (sec > 0xFFFF) {
+      sec = 0xFFFF;
+    }
+    const req: number[] = [0x00, 0x09, 0x80, 0x00, 0x00, 0x00, 0xFF, 0xA5, 0x00, 0x06, 0x50, 0xE0, 0x31, 0x00,
+      (sec >>> 8) & 0xFF, sec & 0xFF];
+    const resp = await this.transact(req, 7, 3000);
+    return this.isSuccess(resp);
+  }
+
+  /** 进入固件升级模式（仅切换状态，实际传输需固件包） */
+  async enterFirmwareMode(): Promise<boolean> {
+    const resp = await this.transact(REQ_FIRMWARE_MODE, 7, 3000);
+    return this.isSuccess(resp);
+  }
+
+  /** 读取当前 Wi-Fi 配置（SSID / 密码，响应为 TLV 字符串） */
+  async getNetworkInfo(): Promise<string> {
+    const resp = await this.transact(REQ_NETWORK_INFO, 7, 2000);
+    if (resp.length < 7 || !this.isSuccess(resp)) {
+      return '';
+    }
+    const strings = this.extractAsciiStrings(resp);
+    return strings.length > 0 ? strings[0] : '';
+  }
+
+  /**
+   * 配置路由器 Wi-Fi（对应 Configure_NetWork_Setting_Request）。
+   * 报文: 00 09 80 00 07 02 01 08 01 01 00 07 08 02 <len> <SSID> [01 08 03 01 00 08 08 04 <len> <PWD>] FF
+   */
+  async configureNetwork(ssid: string, password: string): Promise<boolean> {
+    const req: number[] = [0x00, 0x09, 0x80, 0x00, 0x07, 0x02, 0x01, 0x08, 0x01, 0x01, 0x00, 0x07, 0x08, 0x02,
+      ssid.length & 0xFF];
+    for (let i = 0; i < ssid.length; i++) {
+      req.push(ssid.charCodeAt(i) & 0xFF);
+    }
+    if (password.length > 0) {
+      req.push(0x01, 0x08, 0x03, 0x01, 0x00, 0x08, 0x08, 0x04, password.length & 0xFF);
+      for (let i = 0; i < password.length; i++) {
+        req.push(password.charCodeAt(i) & 0xFF);
+      }
+    }
+    req.push(0xFF);
+    const resp = await this.transact(req, 7, 10000);
+    return this.isSuccess(resp);
+  }
+
+  // ---------------- 打印完成检测 ----------------
+
+  /**
+   * 轮询打印帧数直到达到目标张数。
+   * 帧数机制：每张照片占 FRAMES_PER_PHOTO 帧，已打印 = (当前帧 - 起始帧) / 每张帧数。
+   * 连续多次无进展时查一次状态，判断是否缺纸/卡纸/故障。
+   *
+   * @param total 期望打印张数
+   * @param onProgress 进度回调
+   */
+  async waitForPrintComplete(total: number, onProgress: (p: PrintProgress) => void): Promise<PrintProgress> {
+    const maxWaitMs = 1000 * 60 * 10;
+    const start = Date.now();
+    let initFrame = -1;
+    let lastFrame = -1;
+    let stall = 0;
+    let printed = 0;
+
+    while (Date.now() - start < maxWaitMs) {
+      const frame = await this.getPrintFrame();
+      if (frame >= 0) {
+        if (initFrame < 0) {
+          initFrame = frame;
+          lastFrame = frame;
+        }
+        if (frame === lastFrame) {
+          stall++;
+        } else {
+          stall = 0;
+          lastFrame = frame;
+        }
+        const delta = frame - initFrame;
+        printed = delta > 0 ? Math.floor(delta / FRAMES_PER_PHOTO) : 0;
+        if (printed > total) {
+          printed = total;
+        }
+        const p: PrintProgress = { printed: printed, total: total, done: printed >= total, error: '' };
+        onProgress(p);
+        if (p.done) {
+          return p;
+        }
+        // 长时间无新帧：查状态，失去响应则中止（不再用臆造的 errorType 误判中止）
+        if (stall >= 12) {
+          const st = await this.getPrinterStatus();
+          if (!st.ok) {
+            return { printed: printed, total: total, done: false, error: '打印机失去响应' };
+          }
+          stall = 0;
+        }
+      }
+      await sleep(1500);
+    }
+    return { printed: printed, total: total, done: printed >= total, error: '等待打印完成超时' };
+  }
+
+  /**
+   * 批量打印：逐张发送并等待完成，进度按张数累加。
+   * images 里每项是一张已编码好的 JPEG。
+   */
+  async printBatch(printer: FoundPrinter, images: Uint8Array[], baseOpt: PrintJobOptions,
+                   onProgress: (p: PrintProgress) => void): Promise<PrintProgress> {
+    const total = images.length;
+    if (!(await this.openSession(printer))) {
+      return { printed: 0, total: total, done: false, error: '无法连接打印机' };
+    }
+    let doneCount = 0;
+    for (let i = 0; i < images.length; i++) {
+      const opt = new PrintJobOptions();
+      opt.copies = baseOpt.copies;
+      opt.bFrmt = baseOpt.bFrmt;
+      opt.bQlty = baseOpt.bQlty;
+      opt.bType = baseOpt.bType;
+      opt.bMSize = baseOpt.bMSize;
+      opt.bPrintLayout = baseOpt.bPrintLayout;
+      opt.bTxtr = baseOpt.bTxtr;
+      opt.boDuplex = baseOpt.boDuplex;
+      opt.boMaskColor = baseOpt.boMaskColor;
+      opt.bSharpen = baseOpt.bSharpen;
+
+      const ok = await this.sendPrintJob(printer, images[i], opt);
+      if (!ok) {
+        return { printed: doneCount, total: total * baseOpt.copies, done: false, error: `第 ${i + 1} 张发送失败` };
+      }
+      const result = await this.waitForPrintComplete(baseOpt.copies, (p: PrintProgress) => {
+        const overall: PrintProgress = {
+          printed: doneCount + p.printed,
+          total: total * baseOpt.copies,
+          done: false,
+          error: ''
+        };
+        onProgress(overall);
+      });
+      if (result.error.length > 0 && !result.done) {
+        return { printed: doneCount + result.printed, total: total * baseOpt.copies, done: false, error: result.error };
+      }
+      doneCount += baseOpt.copies;
+      const step: PrintProgress = { printed: doneCount, total: total * baseOpt.copies, done: false, error: '' };
+      onProgress(step);
+    }
+    return { printed: total * baseOpt.copies, total: total * baseOpt.copies, done: true, error: '' };
+  }
+
+  // ---------------- 机型 / 能力 ----------------
+
+  /** 读取机型 ID（对应 Get_Product_ID_Request，响应含机型字符串或编号） */
+  async getProductId(): Promise<string> {
+    const resp = await this.transact(REQ_PRODUCT_ID, 7, 2000);
+    if (resp.length < 7 || !this.isSuccess(resp)) {
+      return '';
+    }
+    const strings = this.extractAsciiStrings(resp);
+    if (strings.length > 0) {
+      return strings[0];
+    }
+    // 纯数值机型码：取响应前 4 字节后的第一个非零值
+    if (resp.length >= 10) {
+      const v: number = this.byteToInt(resp, 6, 2);
+      if (v > 0) {
+        return `${v}`;
+      }
+    }
+    return '';
+  }
+
+  /** 读取能力集原始字节（用于判断是否支持内置相册/双面等） */
+  async getCapabilities(): Promise<number[]> {
+    return await this.transact(REQ_CAPABILITIES, 7, 2000);
+  }
+
+  /**
+   * 查询作业状态（对应 Get_Job_Status：00 09 80 00 03 01 03 02 01 04 <jobId> FF）。
+   * 返回原始响应，供诊断使用；状态字节布局在不同固件上有差异，不做强制解释。
+   */
+  async getJobStatus(jobId: number): Promise<number[]> {
+    const req: number[] = [0x00, 0x09, 0x80, 0x00, 0x03, 0x01, 0x03, 0x02, 0x01, 0x04,
+      (jobId >>> 24) & 0xFF, (jobId >>> 16) & 0xFF, (jobId >>> 8) & 0xFF, jobId & 0xFF, 0xFF];
+    return await this.transact(req, 7, 2000);
+  }
+
+  // ---------------- 内置存储（Albums）----------------
+  //
+  // 原 App 通过 HitiPPR_GetStorageId / GetAlbumMeta / GetAlbumData / GetThumbMeta /
+  // GetThumbData / GetImageData 六个请求类浏览打印机内置存储（仅带屏/带卡机型支持）。
+  // 这六个类的字节布局未能从参考安卓版源码产物中完整还原（只拿到类名与调用链），
+  // 下面按 PPR 的 "00 09 80 00 | 组 04 | 子命令 | FF | TLV" 规范补全，
+  // 报文未经真机校验；不支持时所有方法都会安全返回空结果，UI 侧会提示机型不支持。
+
+  /** 组装内置存储请求：00 09 80 00 04 <sub> FF <TLV...> */
+  private buildAlbumRequest(sub: number, tags: number[]): number[] {
+    const req: number[] = [0x00, 0x09, 0x80, 0x00, ALBUM_GROUP, sub, 0xFF];
+    for (const b of tags) {
+      req.push(b & 0xFF);
+    }
+    return req;
+  }
+
+  /** Get_StorageId：读取内置存储 ID（标签 01 01 01，与 Get_Product_ID 同构） */
+  async getStorageId(): Promise<number> {
+    const resp = await this.transact(this.buildAlbumRequest(ALBUM_SUB_META, [0x01, 0x01, 0x01]), 7, 1500);
+    if (resp.length < 9 || !this.isSuccess(resp)) {
+      return -1;
+    }
+    return this.byteToInt(resp, 7, 2);
+  }
+
+  /** Get_AlbumMeta：读取相册元信息（照片总数）。tags: 01 01 <storageId> 02 01 01 */
+  async getAlbumMeta(storageId: number): Promise<AlbumMeta> {
+    const meta: AlbumMeta = { ok: false, storageId: storageId, count: 0, raw: [] };
+    const req = this.buildAlbumRequest(ALBUM_SUB_META, [0x01, 0x01, storageId & 0xFF, 0x02, 0x01, 0x01]);
+    const resp = await this.transact(req, 7, 2000);
+    meta.raw = resp;
+    if (resp.length < 8 || !this.isSuccess(resp)) {
+      return meta;
+    }
+    meta.ok = true;
+    // 计数一般位于标签 02 之后的双字节大端值
+    for (let i = 6; i + 3 < resp.length; i++) {
+      if (resp[i] === 0x02 && resp[i + 1] === 0x02) {
+        meta.count = this.byteToInt(resp, i + 2, 2);
+        break;
+      }
+    }
+    if (meta.count === 0 && resp.length >= 12) {
+      meta.count = this.byteToInt(resp, 8, 2);
+    }
+    if (meta.count < 0 || meta.count > 99999) {
+      meta.count = 0;
+    }
+    return meta;
+  }
+
+  /** Get_AlbumData：按页读取照片条目（索引/名称/大小）。tags: 01 01 <sid> 02 01 <page> 03 01 <count> */
+  async getAlbumData(storageId: number, page: number, count: number): Promise<AlbumImage[]> {
+    const req = this.buildAlbumRequest(ALBUM_SUB_DATA,
+      [0x01, 0x01, storageId & 0xFF, 0x02, 0x01, page & 0xFF, 0x03, 0x01, count & 0xFF]);
+    const resp = await this.transact(req, 7, 3000);
+    const list: AlbumImage[] = [];
+    if (resp.length < 12 || !this.isSuccess(resp)) {
+      return list;
+    }
+    // TLV 顺序解析：tag 03 = 索引, tag 04 = 大小, tag 05 = 名称(ASCII)
+    let i: number = 6;
+    let index: number = -1;
+    let size: number = 0;
+    let name: string = '';
+    while (i + 1 < resp.length) {
+      const tag: number = resp[i];
+      const len: number = resp[i + 1];
+      if (len === 0 || i + 2 + len > resp.length) {
+        i++;
+        continue;
+      }
+      if (tag === 0x03 && len === 1) {
+        index = resp[i + 2];
+      } else if (tag === 0x04 && len <= 4) {
+        size = this.byteToInt(resp, i + 2, len);
+      } else if (tag === 0x05) {
+        let s: string = '';
+        for (let k = 0; k < len; k++) {
+          const b = resp[i + 2 + k];
+          if (b >= 0x20 && b <= 0x7E) {
+            s += String.fromCharCode(b);
+          }
+        }
+        name = s;
+      }
+      if (index >= 0 && (size > 0 || name.length > 0)) {
+        list.push({ index: index, name: name.length > 0 ? name : `IMG_${index}`, size: size });
+        index = -1;
+        size = 0;
+        name = '';
+      }
+      i += 2 + len;
+    }
+    return list;
+  }
+
+  /** Get_ThumbMeta：读取缩略图大小（字节） */
+  async getThumbMeta(storageId: number, index: number): Promise<number> {
+    const req = this.buildAlbumRequest(ALBUM_SUB_META, [0x01, 0x01, storageId & 0xFF, 0x03, 0x01, index & 0xFF]);
+    const resp = await this.transact(req, 9, 2000);
+    if (resp.length < 10 || !this.isSuccess(resp)) {
+      return 0;
+    }
+    for (let i = 6; i + 4 < resp.length; i++) {
+      if (resp[i] === 0x04 && resp[i + 1] === 0x04) {
+        return this.byteToInt(resp, i + 2, 4);
+      }
+    }
+    return this.byteToInt(resp, 8, 4);
+  }
+
+  /** Get_ThumbData：读取缩略图 JPEG 数据 */
+  async getThumbData(storageId: number, index: number, size: number): Promise<Uint8Array | undefined> {
+    const req = this.buildAlbumRequest(ALBUM_SUB_DATA,
+      [0x01, 0x01, storageId & 0xFF, 0x02, 0x01, 0x01, 0x03, 0x01, index & 0xFF,
+        0x04, 0x04, (size >>> 24) & 0xFF, (size >>> 16) & 0xFF, (size >>> 8) & 0xFF, size & 0xFF]);
+    const resp = await this.transact(req, Math.min(size + 16, 60000), 6000);
+    return this.extractJpeg(resp);
+  }
+
+  /** Get_ImageData：读取原图 JPEG 数据 */
+  async getImageData(storageId: number, index: number, size: number): Promise<Uint8Array | undefined> {
+    const req = this.buildAlbumRequest(ALBUM_SUB_DATA,
+      [0x01, 0x01, storageId & 0xFF, 0x02, 0x01, 0x02, 0x03, 0x01, index & 0xFF,
+        0x04, 0x04, (size >>> 24) & 0xFF, (size >>> 16) & 0xFF, (size >>> 8) & 0xFF, size & 0xFF]);
+    const resp = await this.transact(req, Math.min(size + 16, 800000), 20000);
+    return this.extractJpeg(resp);
+  }
+
+  /** 从响应字节中截取 JPEG（SOI … EOI），兼容带报文头的分包数据 */
+  private extractJpeg(resp: number[]): Uint8Array | undefined {
+    let start: number = -1;
+    for (let i = 0; i + 1 < resp.length; i++) {
+      if (resp[i] === 0xFF && resp[i + 1] === 0xD8) {
+        start = i;
+        break;
+      }
+    }
+    if (start < 0) {
+      return undefined;
+    }
+    let end: number = -1;
+    for (let i = resp.length - 2; i > start; i--) {
+      if (resp[i] === 0xFF && resp[i + 1] === 0xD9) {
+        end = i + 2;
+        break;
+      }
+    }
+    if (end <= start) {
+      return undefined;
+    }
+    const out = new Uint8Array(end - start);
+    for (let i = start; i < end; i++) {
+      out[i - start] = resp[i];
+    }
+    return out;
+  }
+
+  // ---------------- 收尾 ----------------
+
+  close(): void {
+    try {
+      this.tcpClient?.close();
+    } catch (_e) {
+      // ignore
+    }
+    this.tcpClient = undefined;
+    this.sessionKey = '';
+  }
+
+  stop(): void {
+    for (const svc of this.mdnsServices) {
+      try {
+        svc.stopSearchingMDNS();
+      } catch (_e) {
+        // ignore
+      }
+    }
+    this.mdnsServices = [];
+    this.close();
+    this.found.clear();
+  }
+}

@@ -1,0 +1,99 @@
+import { notificationManager } from '@kit.NotificationKit';
+import { common, wantAgent, WantAgent } from '@kit.AbilityKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+
+const TAG: string = 'NotificationHelper';
+const DOMAIN: number = 0x0000;
+/** 打印通知固定 ID：同一条通知重复 publish 即更新进度，避免刷屏 */
+const PRINT_NOTIFICATION_ID: number = 20261208;
+
+/**
+ * 打印任务通知：任务提交 / 进度 / 完成 / 失败的状态反馈。
+ * - 用 notificationManager 基础文本通知（ContentType.NOTIFICATION_CONTENT_BASIC_TEXT）。
+ * - wantAgent 点击通知拉回应用首页（bundleName + EntryAbility 固定）。
+ * - 三层静默降级：应用内开关关闭 / 系统通知未授权 / 系统不支持，均不影响打印主流程。
+ */
+export class NotificationHelper {
+  /** 应用内开关（通用设置页「消息通知」） */
+  static isEnabled(): boolean {
+    return AppStorage.get<boolean>('notificationEnabled') ?? true;
+  }
+
+  /** 系统通知是否已授权 */
+  static async isSystemEnabled(): Promise<boolean> {
+    try {
+      return await notificationManager.isNotificationEnabled();
+    } catch (_e) {
+      return false;
+    }
+  }
+
+  /** 开关打开时请求系统通知授权（必须在 UI 已加载后调用） */
+  static async requestEnable(context: common.UIAbilityContext): Promise<boolean> {
+    try {
+      await notificationManager.requestEnableNotification(context);
+      return true;
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, 'requestEnableNotification failed: %{public}s', JSON.stringify(e));
+      return false;
+    }
+  }
+
+  /** 点击通知回到应用 */
+  private static async buildWantAgent(): Promise<WantAgent | undefined> {
+    try {
+      const info: wantAgent.WantAgentInfo = {
+        wants: [{ bundleName: 'com.harmony.fujiprint', abilityName: 'EntryAbility' }],
+        operationType: wantAgent.OperationType.START_ABILITY,
+        requestCode: 0
+      };
+      return await wantAgent.getWantAgent(info);
+    } catch (_e) {
+      return undefined;
+    }
+  }
+
+  /** 发布/更新一条打印通知 */
+  static async publish(title: string, text: string): Promise<void> {
+    try {
+      if (!NotificationHelper.isEnabled()) {
+        return;
+      }
+      if (!(await NotificationHelper.isSystemEnabled())) {
+        return;
+      }
+      const agent: WantAgent | undefined = await NotificationHelper.buildWantAgent();
+      const request: notificationManager.NotificationRequest = {
+        id: PRINT_NOTIFICATION_ID,
+        wantAgent: agent,
+        content: {
+          notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
+          normal: { title: title, text: text }
+        }
+      };
+      await notificationManager.publish(request);
+      hilog.info(DOMAIN, TAG, `notification published: ${title}`);
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, 'publish failed: %{public}s', JSON.stringify(e));
+    }
+  }
+
+  /** 任务提交/开始 */
+  static async notifyStart(total: number): Promise<void> {
+    await NotificationHelper.publish('富士小俏印 · 打印任务已提交', `共 ${total} 张，正在准备…`);
+  }
+
+  /** 进度：沿用同一 ID 更新，避免多条通知刷屏 */
+  static async notifyProgress(printed: number, total: number): Promise<void> {
+    await NotificationHelper.publish('富士小俏印 · 打印中', `已完成 ${printed}/${total} 张`);
+  }
+
+  /** 完成 / 中断 */
+  static async notifyFinish(done: boolean, printed: number, total: number, detail: string): Promise<void> {
+    const title: string = done ? '富士小俏印 · 打印完成' : '富士小俏印 · 打印中断';
+    const text: string = done
+      ? `已完成 ${printed}/${total} 张，请取走照片`
+      : `已完成 ${printed}/${total} 张${detail.length > 0 ? `：${detail}` : ''}`;
+    await NotificationHelper.publish(title, text);
+  }
+}

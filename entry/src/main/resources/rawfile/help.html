@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>使用帮助</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; padding: 18px 18px 40px; font-family: -apple-system, "HarmonyOS Sans SC", "PingFang SC", sans-serif; color: #333; background: #fff; line-height: 1.75; font-size: 15px; }
+  h1 { font-size: 21px; margin: 4px 0 6px; color: #1a1a1a; }
+  .sub { color: #999; font-size: 12px; margin-bottom: 18px; }
+  h2 { font-size: 16px; margin: 26px 0 8px; color: #1a1a1a; padding-left: 10px; border-left: 3px solid #E60012; }
+  p { margin: 8px 0; }
+  ol, ul { padding-left: 20px; margin: 8px 0; }
+  li { margin: 6px 0; }
+  .card { background: #FAFAFA; border-radius: 10px; padding: 12px 14px; margin: 10px 0; }
+  .tag { display: inline-block; background: #FFF2F2; color: #E60012; border-radius: 4px; padding: 1px 7px; font-size: 12px; margin-right: 6px; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 13px; }
+  th, td { border-bottom: 1px solid #EEE; padding: 8px 4px; text-align: left; vertical-align: top; }
+  th { color: #888; font-weight: 500; }
+  .warn { background: #FFF8E1; color: #8A6500; border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  code { background: #F2F2F2; border-radius: 3px; padding: 1px 5px; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>使用帮助</h1>
+<div class="sub">富士小俏印 · 鸿蒙版（参考安卓版实现，非官方应用）</div>
+
+<h2>一、连接打印机</h2>
+<ol>
+  <li>打印机开机，等待指示灯常亮。</li>
+  <li>手机 Wi-Fi 连接打印机热点（SSID 形如 <code>FUJIFILM-xxxx</code>），或让打印机与手机处于同一路由器网络。</li>
+  <li>App 首页点击「连接打印机」→「搜索附近设备」，在列表中选择你的机型。</li>
+  <li>首次搜索会请求「附近设备/位置」权限，用于 mDNS 与热点发现，与安卓版行为一致。</li>
+</ol>
+<div class="card">
+  <b>直连模式</b>：打印机热点网关固定为 <code>192.168.5.1</code>，PPR 协议端口 <code>54321</code>。App 会同时尝试 mDNS 与直连网关。
+</div>
+
+<h2>二、打印照片</h2>
+<ol>
+  <li>首页选择纸张尺寸（3 英寸 / 6 英寸），再点「一般打印」。</li>
+  <li>点「选择照片」进入相册网格，可按日期分组浏览、按顺序多选（最多 9 张）。</li>
+  <li>点缩略图右上角「编辑」可进入编辑页：裁剪 / 旋转 / 镜像 / 滤镜 / 亮度对比度饱和度色温 / 锐化 / 富士自动修正 / 日期水印。</li>
+  <li>设置每张份数、打印质量（标准 / 高清）与锐化强度，点「开始打印」。</li>
+  <li>打印过程中会轮询打印帧数与打印机状态；缺纸、卡纸、需取纸会给出提示。</li>
+</ol>
+
+<h2>三、拼图 / 证件照 / 模板</h2>
+<table>
+  <tr><th>模式</th><th>可选排版</th></tr>
+  <tr><td>拼图打印</td><td>2 宫格、3 宫格、4 宫格、6 宫格、9 宫格</td></tr>
+  <tr><td>证件照打印</td><td>一寸 ×8、二寸 ×4、小一寸 ×6、护照 ×4</td></tr>
+  <tr><td>模板打印</td><td>双联、三联、四联、日期模板</td></tr>
+</table>
+<p>每个格子可单独点开编辑；证件照按「完整显示 + 居中留白」排版，拼图按「裁剪填满」排版。</p>
+
+<h2>四、维护</h2>
+<ul>
+  <li><span class="tag">清洁</span>出现白线、断线、色带时执行打印头清洁，约需 60 秒。</li>
+  <li><span class="tag">卡纸</span>卡纸后执行「卡纸恢复」，打印机会尝试退出纸张。</li>
+  <li><span class="tag">复位</span>异常状态无法消除时执行「打印机复位」。</li>
+  <li><span class="tag">自动关机</span>可设置 10 / 30 分钟或关闭。</li>
+</ul>
+
+<h2>五、常见问题</h2>
+<p><b>搜索不到打印机？</b>确认手机连的是打印机热点而不是移动数据；部分机型开启「WLAN+」会自动切回原网络，建议关闭后重试。</p>
+<p><b>打印一半停住？</b>多为缺纸或色带用尽。查看维护页状态码；若提示「请取走已打印的照片」，取纸后机会自动继续。</p>
+<p><b>照片偏色？</b>原版使用富士色彩 profile 与抖动算法（native 库），本版用等价的颜色矩阵与锐化近似，可在编辑页微调色温与饱和度。</p>
+<p><b>能升级固件吗？</b>固件升级需要官方签名固件包，风险高，本版未开放该功能。</p>
+
+<div class="warn">本应用参考安卓版实现 PPR 协议，报文未经官方授权与真机全量验证；仅供学习研究，请勿用于商业用途。</div>
+</body>
+</html>

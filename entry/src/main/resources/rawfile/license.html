@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>开源许可与声明</title>
+<style>
+  body { margin: 0; padding: 18px 18px 40px; font-family: -apple-system, "HarmonyOS Sans SC", "PingFang SC", sans-serif; color: #333; background: #fff; line-height: 1.8; font-size: 14px; }
+  h1 { font-size: 21px; color: #1a1a1a; margin: 4px 0 4px; }
+  .sub { color: #999; font-size: 12px; margin-bottom: 16px; }
+  h2 { font-size: 15.5px; margin: 24px 0 6px; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 13px; }
+  th, td { border-bottom: 1px solid #EEE; padding: 8px 4px; text-align: left; vertical-align: top; }
+  th { color: #888; font-weight: 500; }
+  code { background: #F2F2F2; border-radius: 3px; padding: 1px 5px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<h1>开源许可与声明</h1>
+<div class="sub">本页列出应用使用的系统能力与算法来源</div>
+
+<h2>一、运行环境</h2>
+<table>
+  <tr><th>组件</th><th>用途</th><th>许可</th></tr>
+  <tr><td>HarmonyOS SDK / ArkUI / ArkTS</td><td>应用框架与界面渲染</td><td>华为开发者协议</td></tr>
+  <tr><td>@kit.NetworkKit（socket / mdns）</td><td>TCP 长连接与 mDNS 服务发现</td><td>系统 API</td></tr>
+  <tr><td>@kit.ImageKit（image）</td><td>JPEG 解码 / 编码 / PixelMap</td><td>系统 API</td></tr>
+  <tr><td>@kit.ArkGraphics2D（drawing）</td><td>离屏画布、日期水印文字绘制</td><td>系统 API</td></tr>
+  <tr><td>@kit.MediaLibraryKit</td><td>读取媒体库照片、按日期分组</td><td>系统 API</td></tr>
+  <tr><td>@kit.ArkWeb（Web 组件）</td><td>展示本帮助/隐私等本地 HTML</td><td>系统 API</td></tr>
+</table>
+
+<h2>二、图像算法说明</h2>
+<p>原安卓版依赖以下 ARM native 库，无法在鸿蒙上运行，本应用以纯 ArkTS 算法等价实现：</p>
+<table>
+  <tr><th>原库</th><th>原功能</th><th>本应用实现</th></tr>
+  <tr><td><code>libffaipii.so</code></td><td>富士 AI 图像修正</td><td>灰度世界白平衡 + 亮度直方图 1%/99% 拉伸 + gamma 0.96 + 非锐化掩模</td></tr>
+  <tr><td><code>libfdia*.so</code>（FDI 引擎）</td><td>色彩 profile / 色域映射</td><td>3×3 颜色矩阵 + 饱和度矩阵 + 色温偏移，8 组预设（鲜艳/柔和/清新/暖调/冷调/黑白/复古/胶片）</td></tr>
+  <tr><td><code>libbitherjni.so</code></td><td>抖动（dithering）</td><td>由打印机固件在接收 JPEG 后完成，App 侧仅保证 JPEG 质量与尺寸</td></tr>
+</table>
+
+<h2>三、协议研究声明</h2>
+<p>PPR（HiTi Printer Protocol）报文参考安卓版 <code>com.hiti.printerprotocol</code> 包实现，包括认证、建作业、开始作业、发送数据、状态/信息查询、清洁、卡纸恢复、自动关机、网络配置等命令。相关协议笔记保留在项目 <code>DECOMPILED_SOURCE.txt</code> 与 <code>REVERSE_ENGINEERING.md</code>。</p>
+<p>内置存储相册（GetStorageId / GetAlbumMeta / GetAlbumData / GetThumbMeta / GetThumbData / GetImageData）仅取得类名与调用链，报文字节按 PPR 的 TLV 规范补全，标注为「未经真机校验」。</p>
+
+<h2>四、无担保</h2>
+<p>本应用按「现状」提供，不附带任何明示或暗示担保，包括但不限于适销性、特定用途适用性与不侵权担保。</p>
+</body>
+</html>
