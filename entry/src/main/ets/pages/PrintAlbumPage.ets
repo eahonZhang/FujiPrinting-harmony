@@ -31,6 +31,8 @@ export struct PrintAlbumPage {
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void { this.themeTick += 1; }
   @StorageLink('currentPage') currentPage: string = 'home';
+  /** 来源页：打印设置或维护页，返回时回到进入处 */
+  @StorageLink('albumReturn') albumReturn: string = 'settings';
   @StorageLink('selectedModel') selectedModel: string = '小俏印 2Pro';
   @StorageLink('printerAddress') printerAddress: string = '192.168.5.1';
   @StorageLink('printerPort') printerPort: number = 54321;
@@ -48,12 +50,18 @@ export struct PrintAlbumPage {
 
   private discovery: PrinterDiscovery = new PrinterDiscovery();
   private storageId: number = -1;
+  /** 生成令牌：销毁时自增，作废旧请求回调，防止在途 PixelMap 写入已销毁组件造成泄漏 */
+  private loadSeq: number = 0;
+  private fullSeq: number = 0;
 
   aboutToAppear(): void {
     this.load();
   }
 
   aboutToDisappear(): void {
+    // 作废所有在途异步回调，回调返回时会自检令牌并释放自己创建的 PixelMap
+    this.loadSeq += 1;
+    this.fullSeq += 1;
     this.releasePreview();
     for (const t of this.thumbs) {
       t.pm?.release();
@@ -132,8 +140,12 @@ export struct PrintAlbumPage {
 
   /** 逐张拉取缩略图，避免一次占用过多内存 */
   private async loadThumbs(count: number): Promise<void> {
+    const seq: number = this.loadSeq;
     let fails: number = 0;
     for (let i = 0; i < count; i++) {
+      if (seq !== this.loadSeq) {
+        return;
+      }
       const entry = this.thumbs[i];
       if (!entry) {
         continue;
@@ -151,6 +163,11 @@ export struct PrintAlbumPage {
       }
       fails = 0;
       const pm = await ImageEditor.bytesToPixelMap(bytes);
+      if (seq !== this.loadSeq) {
+        // 组件已销毁：释放自己刚创建的 PixelMap，绝不写入状态
+        pm?.release();
+        return;
+      }
       if (!pm) {
         continue;
       }
@@ -162,14 +179,22 @@ export struct PrintAlbumPage {
 
   /** 打开原图预览 */
   async openFull(item: AlbumImage): Promise<void> {
+    const seq: number = this.fullSeq;
     this.hint = `正在读取原图 ${item.name}…`;
     const size = item.size > 0 ? item.size : await this.discovery.getThumbMeta(this.storageId, item.index);
     const bytes = await this.discovery.getImageData(this.storageId, item.index, size);
+    if (seq !== this.fullSeq) {
+      return;
+    }
     if (!bytes) {
       this.hint = '原图读取失败（打印机未返回 JPEG 数据）';
       return;
     }
     const pm = await ImageEditor.bytesToPixelMap(bytes);
+    if (seq !== this.fullSeq) {
+      pm?.release();
+      return;
+    }
     if (!pm) {
       this.hint = '原图解码失败';
       return;
@@ -269,7 +294,7 @@ export struct PrintAlbumPage {
         NavBar({ title: '打印机内置相册', dark: this.dark, fontSize: 18, onBack: () => {
           this.releasePreview();
           this.discovery.close();
-          this.currentPage = 'settings';
+          this.currentPage = this.albumReturn.length > 0 ? this.albumReturn : 'settings';
         } })
         .width('88%')
         .margin({ bottom: 8 })
@@ -277,8 +302,8 @@ export struct PrintAlbumPage {
         // 实验性提示
         Text('该功能读取打印机内置存储（带屏/带卡机型），报文按 PPR 规范补全，未经真机校验；一代小俏印无内置存储，可能不可用。')
           .fontSize(10)
-          .fontColor('#B08900')
-          .backgroundColor('#FFF8E1')
+          .fontColor(ThemeHelper.warnText(this.dark))
+          .backgroundColor(ThemeHelper.warnBg(this.dark))
           .borderRadius(6)
           .padding(8)
           .width('88%')

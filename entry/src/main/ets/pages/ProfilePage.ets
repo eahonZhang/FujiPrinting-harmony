@@ -5,7 +5,7 @@ import { HdsSceneController, HdsVisualComponent } from '@kit.UIDesignKit';
 
 /**
  * 我的页：原首页左上角汉堡菜单迁到这里。
- * - 通用设置：打开原设置抽屉（SettingsDrawer）
+ * - 通用设置：打开全屏通用设置页（GeneralSettingsPage）
  * - 主题：浅色/深色/跟随系统
  * - 关于：项目说明与文档
  */

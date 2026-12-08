@@ -46,6 +46,8 @@ export struct PhotoEditPage {
       clearTimeout(this.timer);
       this.timer = -1;
     }
+    // 作废在途的 refreshPreview：否则其回调在销毁后仍写入新 PixelMap，无人释放
+    this.previewSeq += 1;
     this.releasePreview();
   }
 

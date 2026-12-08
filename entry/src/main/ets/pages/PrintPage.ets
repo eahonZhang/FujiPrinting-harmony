@@ -64,9 +64,6 @@ export struct PrintPage {
   @State readingStatus: boolean = false;
   /** 最近一次读到的打印机状态码：0=初始化中 1=就绪 2=打印中 3=暂停（-1=未读到） */
   @State printerStatusCode: number = -1;
-  // 诊断用：状态响应原始字节 + 主题实际生效值，供真机截图定位（稳定后移除）
-  @State diagRawHex: string = '';
-  @State diagTheme: string = '';
 
   private discovery: PrinterDiscovery = new PrinterDiscovery();
   private statusTimer: number = -1;
@@ -201,10 +198,6 @@ export struct PrintPage {
       const st: PrinterStatus = await this.discovery.getPrinterStatus();
       this.printerStatusCode = st.ok ? st.statusCode : -1;
       this.printerStatusText = st.ok ? `状态：${st.errorText}` : '状态读取失败';
-      this.diagRawHex = st.rawHex;
-      this.diagTheme = 'dark=' + (this.dark ? '1' : '0')
-        + ' 存储=' + ((AppStorage.get<boolean>('appDarkMode') ?? false) ? '1' : '0')
-        + ' 模式=' + (AppStorage.get<string>('appThemeMode') ?? '?');
       const info: PrinterInfo = await this.discovery.getPrinterInfo();
       if (info.ok) {
         const parts: string[] = [];
@@ -416,11 +409,6 @@ export struct PrintPage {
             .fontColor(ThemeHelper.textHint(this.dark))
             .width('100%')
         }
-        // ===== 临时诊断行（定位主题/状态问题，稳定后移除）=====
-        Text('[诊断] ' + this.diagTheme)
-          .fontSize(9).fontColor(ThemeHelper.accent(this.dark)).width('100%')
-        Text('[状态字节] ' + this.diagRawHex)
-          .fontSize(9).fontColor(ThemeHelper.textHint(this.dark)).width('100%')
       }
       .width('88%')
       .padding(10)

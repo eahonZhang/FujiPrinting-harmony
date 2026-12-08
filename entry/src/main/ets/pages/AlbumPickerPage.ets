@@ -198,7 +198,7 @@ export struct AlbumPickerPage {
         Row()
           .width('100%')
           .height('100%')
-          .backgroundColor('#33E60012')
+          .backgroundColor(ThemeHelper.accentOverlay(this.dark))
           .border({ width: 2, color: ThemeHelper.accent(this.dark) })
           .borderRadius(4)
         Text(`${this.indexOfSelected(cell.uri) + 1}`)
@@ -262,7 +262,7 @@ export struct AlbumPickerPage {
             .onClick(() => { this.load(); })
           Text('或使用系统选择器（无需授权也可选单张）')
             .fontSize(12)
-            .fontColor('#7B9CE8')
+            .fontColor(ThemeHelper.linkColor(this.dark))
             .onClick(() => { this.useSystemPicker(); })
         }
         .width('100%')
@@ -299,7 +299,7 @@ export struct AlbumPickerPage {
 
           ListItem() {
             Row() {
-              Text('使用系统选择器').fontSize(13).fontColor('#7B9CE8')
+              Text('使用系统选择器').fontSize(13).fontColor(ThemeHelper.linkColor(this.dark))
             }
             .width('100%')
             .justifyContent(FlexAlign.Center)

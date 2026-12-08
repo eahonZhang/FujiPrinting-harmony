@@ -141,9 +141,10 @@ check('C2b 我的页通用设置不再打开 drawerOpen',
   !/drawerOpen\s*=\s*true/.test(profile));
 check('C2c Index 不再挂载 SettingsDrawer 侧边栏',
   !/SettingsDrawer/.test(index));
-check('C2d 设置页后续目标均为全屏子页',
-  ['connect', 'wifi', 'maintenance', 'printerAlbum', 'model'].every((p) =>
-    new RegExp(`currentPage\\s*=\\s*'${p}'`).test(settings)));
+check('C2d 设置页后续目标均为全屏子页（机型选择改为底部下拉，不再跳 model 页）',
+  ['connect', 'wifi', 'maintenance', 'printerAlbum'].every((p) =>
+    new RegExp(`currentPage\\s*=\\s*'${p}'`).test(settings))
+  && /pickModel\(\)/.test(settings));
 check('C2e 设置页顶部返回栏（统一 NavBar，标题居中+左上箭头，非抽屉收起）',
   /NavBar\(\{[\s\S]{0,200}?onBack:[\s\S]{0,120}?currentPage\s*=\s*'profile'/.test(settings)
   && /textAlign\(TextAlign\.Center\)/.test(fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/components/NavBar.ets'), 'utf8')));
@@ -409,7 +410,7 @@ check('E-N10 README 删除参考项目构建章节 + 版本变更记录',
 check('E-N11 用户体验计划空开关已彻底删除（源码/测试/README 无残留）',
   !/userExperience|用户体验计划|用户体验/.test(read('entry/src/main/ets/pages/GeneralSettingsPage.ets'))
   && !/userExperience|用户体验/.test(read('entry/src/main/ets/pages/Index.ets'))
-  && !/userExperience|用户体验计划/.test(read('entry/src/main/ets/components/SettingsDrawer.ets'))
+  && !fs.existsSync(path.join(ROOT, 'entry/src/main/ets/components/SettingsDrawer.ets'))
   && !/userExperience|用户体验/.test(read('README.md')));
 
 console.log(`\n=== 结果：${pass} 通过，${fail} 失败 ===\n`);

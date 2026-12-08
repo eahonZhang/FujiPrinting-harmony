@@ -39,7 +39,6 @@ const pages = [
   'PrintPage', 'PhotoEditPage', 'AlbumPickerPage', 'PrintAlbumPage', 'ComposePage',
   'WifiPage', 'ConnectPrinterPage', 'MaintenancePage', 'WebDocPage'
 ];
-const drawerSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/components/SettingsDrawer.ets'), 'utf8');
 const discoverySrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/utils/PrinterDiscovery.ets'), 'utf8');
 const systemBarSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/utils/SystemBarHelper.ets'), 'utf8');
 const navbarSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/components/NavBar.ets'), 'utf8');
@@ -100,16 +99,15 @@ check('A12 ★ThemePage 切换复用 ThemeStore.applyThemeColorMode 单入口（
   && /ThemeStore\.save\(ctx, normalized\)/.test(themePageSrc));
 check('A13 appDarkMode 不持久化（每次启动由 mode+config 重算）',
   !/persistProp\(['"]appDarkMode['"]/.test(themeStoreSrc + abilitySrc));
-check('A14 设置抽屉直接绑定 appDarkMode',
-  /@StorageLink\('appDarkMode'\)[^\n]*dark: boolean = false/.test(drawerSrc)
-  && !/private get dark\(\)/.test(drawerSrc));
+check('A14 迁移遗留的设置抽屉已删除（Index 不再挂载）',
+  !fs.existsSync(path.join(ROOT, 'entry/src/main/ets/components/SettingsDrawer.ets')));
 check('A15 onForeground 用当前 config 重判定',
   /onForeground\(\)[\s\S]{0,320}?this\.applyThemeColorMode\(ThemeStore\.currentMode\(\), this\.context\.config\)/.test(abilitySrc));
-check('A16 全部 16 个页面+抽屉都接入 appDarkMode',
+check('A16 全部 16 个页面都接入 appDarkMode（抽屉已删除）',
   pages.length === 16 && pages.every(p => {
     const src = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/' + p + '.ets'), 'utf8');
     return /@StorageLink\('appDarkMode'\)/.test(src);
-  }) && /@StorageLink\('appDarkMode'\)/.test(drawerSrc));
+  }));
 check('A17 页面根背景用 ThemeHelper.pageBg(this.dark)（PhotoEdit 固定暗色除外）',
   pages.filter(p => p !== 'PhotoEditPage').every(p => {
     const src = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/' + p + '.ets'), 'utf8');

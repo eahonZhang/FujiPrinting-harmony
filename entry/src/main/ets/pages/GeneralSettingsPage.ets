@@ -245,7 +245,7 @@ export struct GeneralSettingsPage {
               .fontColor(ThemeHelper.textHint(this.dark))
             Text('《隐私政策》 《用户协议》 《开源许可》')
               .fontSize(11)
-              .fontColor('#7B9CE8')
+              .fontColor(ThemeHelper.linkColor(this.dark))
               .lineHeight(18)
               .onClick(() => { this.openDoc('privacy'); })
           }

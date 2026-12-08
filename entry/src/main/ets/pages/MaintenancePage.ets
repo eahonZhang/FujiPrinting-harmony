@@ -1,11 +1,7 @@
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { FujiLogo } from '../components/BrandLogo';
 import { FoundPrinter, PrinterDiscovery, PrinterInfo, PrinterStatus } from '../utils/PrinterDiscovery';
-import { hilog } from '@kit.PerformanceAnalysisKit';
 import { NavBar } from '../components/NavBar';
-
-const TAG: string = 'MaintenancePage';
-const DOMAIN: number = 0x0000;
 
 /**
  * 维护页（对应原 App 的 CleanMode / PaperJam / AutoPoweroff / ColorBandRemind）。
@@ -248,6 +244,7 @@ export struct MaintenancePage {
       this.actionRow('卡纸恢复', '卡纸后让打印机退出纸张', '执行', () => { this.fixPaperJam(); })
       this.actionRow('打印机复位', '清除错误状态', '执行', () => { this.recoverError(); })
       this.actionRow('内置相册浏览', '浏览打印机存储中的照片（带屏/带卡机型）', '进入', () => {
+        AppStorage.setOrCreate('albumReturn', 'maintenance');
         this.currentPage = 'printerAlbum';
       })
 

@@ -69,6 +69,7 @@ export struct ThemePage {
         this.currentPage = 'profile';
       } })
       .width('100%')
+      .height(52)
 
       Text('选择应用外观模式')
         .fontSize(13).fontColor(ThemeHelper.textHint(this.dark))

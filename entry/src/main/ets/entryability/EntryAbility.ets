@@ -35,6 +35,8 @@ export default class EntryAbility extends UIAbility {
     PersistentStorage.persistProp('notifPermissionAsked', false);
     // 通知开关用户选择持久化：关闭后重启保持关闭，不被 Index 的默认值覆盖
     PersistentStorage.persistProp('notificationEnabled', true);
+    // 自动关机偏好持久化：切换后回显并跨重启保留（修复"能点但没用"的假设置）
+    PersistentStorage.persistProp('autoOffMinutes', '10 分钟');
     // 从 preferences 异步恢复主题模式，恢复后统一判定深浅色。
     // 用 themeBootstrapPromise 持有它，onWindowStageCreate 需等它 settle 后再 loadContent，
     // 避免首帧用默认 system/light 渲染出白底（对齐参考 themeBootstrapPromise.finally → loadContent）。

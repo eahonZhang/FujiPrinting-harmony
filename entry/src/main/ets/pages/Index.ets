@@ -35,6 +35,7 @@ struct Index {
   @StorageLink('pendingMode') pendingMode: string = '';
   @StorageLink('modelReturn') modelReturn: string = '';
   @StorageLink('webReturn') webReturn: string = 'home';
+  @StorageLink('albumReturn') albumReturn: string = 'settings';
   @StorageLink('pickerReturnPage') pickerReturnPage: string = 'print';
   @StorageLink('editReturnPage') editReturnPage: string = 'print';
   // 唯一深浅色驱动源，直接对齐 legado3-harmony：页面所有配色读 @StorageLink('appDarkMode')。
@@ -65,6 +66,7 @@ struct Index {
     AppStorage.setOrCreate('pendingMode', '');
     AppStorage.setOrCreate('modelReturn', '');
     AppStorage.setOrCreate('webReturn', 'home');
+    AppStorage.setOrCreate('albumReturn', 'settings');
 
     AppStorage.setOrCreate('pickedUris', [] as string[]);
     AppStorage.setOrCreate('editedUri', '');
@@ -135,8 +137,11 @@ struct Index {
       target = this.editReturnPage.length > 0 ? this.editReturnPage : 'print';
     } else if (from === 'connect') {
       target = 'home';
-    } else if (from === 'wifi' || from === 'maintenance' || from === 'printerAlbum') {
+    } else if (from === 'wifi' || from === 'maintenance') {
       target = 'settings';
+    } else if (from === 'printerAlbum') {
+      // 内置相册可从打印设置或维护页进入，返回来源页而非写死 settings
+      target = this.albumReturn.length > 0 ? this.albumReturn : 'settings';
     } else if (from === 'print' || from === 'compose') {
       target = 'home';
     }

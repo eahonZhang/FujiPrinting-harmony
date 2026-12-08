@@ -1,11 +1,7 @@
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { FujiLogo } from '../components/BrandLogo';
 import { FoundPrinter, PrinterDiscovery } from '../utils/PrinterDiscovery';
-import { hilog } from '@kit.PerformanceAnalysisKit';
 import { NavBar } from '../components/NavBar';
-
-const TAG: string = 'WifiPage';
-const DOMAIN: number = 0x0000;
 
 /**
  * Wi-Fi 配网页（对应原 App 的 WifiSettings / RouteSettings）。

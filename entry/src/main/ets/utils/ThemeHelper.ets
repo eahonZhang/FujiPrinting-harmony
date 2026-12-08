@@ -79,4 +79,23 @@ export class ThemeHelper {
   static selectedBg(dark: boolean): string {
     return dark ? '#2A1618' : '#FFF6F6';
   }
+
+  /** 蓝色文字链接（系统选择器/隐私政策等），深浅色各有可读值 */
+  static linkColor(dark: boolean): string {
+    return dark ? '#8AB4F8' : '#4169B8';
+  }
+
+  /** 选中项半透明强调遮罩（叠在图片上，深浅色各取对应强调色） */
+  static accentOverlay(dark: boolean): string {
+    return dark ? '#33FF5A67' : '#33E60012';
+  }
+
+  /** 警告提示条背景/文字（实验性功能说明等） */
+  static warnBg(dark: boolean): string {
+    return dark ? '#3A2E00' : '#FFF8E1';
+  }
+
+  static warnText(dark: boolean): string {
+    return dark ? '#FFD54F' : '#8A6D00';
+  }
 }

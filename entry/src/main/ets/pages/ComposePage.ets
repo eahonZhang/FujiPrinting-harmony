@@ -27,6 +27,8 @@ interface ComposePhoto {
   uri: string;
   origUri: string;
   edited: boolean;
+  /** 编辑时已烧录日期水印，合成时不再按全局 dateStampMode 重复叠加 */
+  stamped: boolean;
 }
 
 const PUZZLE_LAYOUTS: LayoutOption[] = [
@@ -130,7 +132,7 @@ export struct ComposePage {
     const next: ComposePhoto[] = [];
     for (let i = 0; i < this.pickedUris.length && i < need; i++) {
       const u = this.pickedUris[i];
-      next.push({ uri: u, origUri: u, edited: false });
+      next.push({ uri: u, origUri: u, edited: false, stamped: false });
     }
     this.photos = next;
     this.pickedUris = [];
@@ -145,7 +147,13 @@ export struct ComposePage {
     const idx: number = this.editIndex;
     if (idx >= 0 && idx < this.photos.length) {
       const next: ComposePhoto[] = this.photos.slice();
-      next[idx] = { uri: this.editedUri, origUri: this.photos[idx].origUri, edited: true };
+      // 编辑页若已按 dateStampMode 烧录日期，标记 stamped，合成时不再重复叠加
+      next[idx] = {
+        uri: this.editedUri,
+        origUri: this.photos[idx].origUri,
+        edited: true,
+        stamped: this.dateStampMode !== 'off'
+      };
       this.photos = next;
     }
     this.editedUri = '';
@@ -213,8 +221,11 @@ export struct ComposePage {
 
     const uris = this.buildUris(lu);
     const target: TargetSize = ImageUtil.targetSizeForPaper(this.paperSize);
+    // 防双水印：任一照片在编辑页已烧录日期，则合成时不再叠加日期
+    // （composeGridToJpeg 是对整张合成图统一叠加一次，重复会造成同图双日期）
+    const anyStamped: boolean = this.photos.some((p: ComposePhoto) => p.stamped);
     let stamp: string = 'off';
-    if (lu.stamp || this.dateStampMode !== 'off') {
+    if (!anyStamped && (lu.stamp || this.dateStampMode !== 'off')) {
       stamp = lu.stamp ? (this.dateStampMode === 'off' ? 'date' : this.dateStampMode) : this.dateStampMode;
     }
     const stampColor: string = AppStorage.get<string>('stampColor') ?? 'white';

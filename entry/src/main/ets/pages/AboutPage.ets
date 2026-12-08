@@ -41,6 +41,7 @@ export struct AboutPage {
         this.currentPage = 'profile';
       } })
       .width('100%')
+      .height(52)
 
       Scroll() {
         Column({ space: 0 }) {

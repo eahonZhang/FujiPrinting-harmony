@@ -17,18 +17,16 @@ export struct SettingsPage {
   @StorageLink('currentPage') currentPage: string = 'profile';
   @StorageLink('dateStampMode') dateStampMode: string = 'off';
   @StorageLink('firmwareVersion') firmwareVersion: string = '';
+  /** 机型页返回来源：由 Index.onBackPress / ModelSelectPage 使用；本页机型选择为底部下拉，不跳转机型页 */
   @StorageLink('modelReturn') modelReturn: string = 'settings';
+  /** 自动关机偏好：真正持久化并回显，修复"能点但没用"的假设置 */
+  @StorageLink('autoOffMinutes') autoOffMinutes: string = '10 分钟';
   // 唯一深浅色驱动源，直接对齐 legado3-harmony：页面所有配色读 @StorageLink('appDarkMode')。
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
   // 主题切换强制重建开关（保留双保险：状态变量刷新 + 子树重建）
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void {
     this.themeTick += 1;
-  }
-
-  private openModel(): void {
-    this.modelReturn = 'settings';
-    this.currentPage = 'model';
   }
 
   private pickModel(): void {
@@ -43,8 +41,12 @@ export struct SettingsPage {
 
   private pickAutoOff(): void {
     const opts: string[] = ['10 分钟', '30 分钟', '60 分钟', '从不'];
-    PickerHelper.showSingle('自动关机设置', opts, 0, this.dark, (_idx: number) => {
-      ImmersiveHelper.showToast('自动关机设置已保存：' + opts[_idx]);
+    const cur: number = opts.indexOf(this.autoOffMinutes);
+    PickerHelper.showSingle('自动关机设置', opts, cur >= 0 ? cur : 0, this.dark, (idx: number) => {
+      if (idx >= 0 && idx < opts.length) {
+        this.autoOffMinutes = opts[idx];
+        ImmersiveHelper.showToast('自动关机设置已保存：' + opts[idx]);
+      }
     });
   }
 
@@ -124,7 +126,7 @@ export struct SettingsPage {
             .width('100%')
             .onClick(() => { this.currentPage = 'wifi'; })
             Row() {
-              this.RowItem('自动关机设置', '', true, '10 分钟')
+              this.RowItem('自动关机设置', '', true, this.autoOffMinutes)
             }
             .width('100%')
             .onClick(() => { this.pickAutoOff(); })
@@ -137,7 +139,10 @@ export struct SettingsPage {
               this.RowItem('打印机内置相册', '浏览打印机存储中的照片', true)
             }
             .width('100%')
-            .onClick(() => { this.currentPage = 'printerAlbum'; })
+            .onClick(() => {
+              AppStorage.setOrCreate('albumReturn', 'settings');
+              this.currentPage = 'printerAlbum';
+            })
 
             // 照片日期设置（底部滚轮选择器）
             Row() {
