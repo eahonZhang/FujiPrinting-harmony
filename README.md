@@ -24,7 +24,6 @@ fuji-print-harmony/
 ├── build-profile.json5                   # 构建配置（SDK 26，无签名配置 → 未签名 HAP）
 ├── hvigor/hvigor-config.json5            # hvigor 6.26.4 + modelVersion 6.0.0
 ├── hvigorfile.ts / oh-package.json5      # 构建脚本与依赖
-├── preview.html                          # 浏览器交互原型（无需 DevEco 即可预览界面）
 ├── REVERSE_ENGINEERING.md                # ★ APK 协议协议分析报告
 ├── DECOMPILED_SOURCE.txt                 # ★ 参考安卓版的 Java 源码（证据留存）
 └── entry/src/main/
