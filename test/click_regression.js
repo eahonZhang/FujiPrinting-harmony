@@ -120,7 +120,7 @@ check('D-G2 通用设置页消息通知开关 + 授权请求',
 check('D-G3 光感强度仅在通用设置页出现一次（无重复标题行）',
   (generalSettings.match(/RowItem\('光感强度'/g) || []).length === 1
   && !settings.includes('光感强度'));
-check('D-G4 打印机设置标题已改名', /NavBar\(\{ title: '打印机设置'/.test(settings));
+check('D-G4 打印设置标题已改名', /NavBar\(\{ title: '打印设置'/.test(settings));
 
 console.log('\n=== E. 版本号与包名回归 ===');
 check('E1 app.json5 版本升到 0.0.1',
@@ -259,7 +259,7 @@ function backTarget(from, ret) {
   if (target === from) target = 'home';
   return target;
 }
-check('H1 打印机设置 → 我的', backTarget('settings', {}) === 'profile');
+check('H1 打印设置 → 我的', backTarget('settings', {}) === 'profile');
 check('H1b 通用设置 → 我的', backTarget('generalSettings', {}) === 'profile');
 check('H2 主题页 → 我的', backTarget('theme', {}) === 'profile');
 check('H3 机型页从设置进入 → 设置', backTarget('model', { model: 'settings' }) === 'settings');

@@ -6,8 +6,8 @@ import { NavBar } from '../components/NavBar';
 const TAG: string = 'SettingsPage';
 
 /**
- * 打印机设置（仅打印业务相关）：机型、连接、Wi-Fi 配网、自动关机、固件、内置相册、日期、富士自动修正。
- * 与业务无关的通用项（消息通知、光感、清理缓存、用户体验、帮助、开源许可）已迁至 GeneralSettingsPage。
+ * 打印设置（仅打印业务相关）：机型、连接、Wi-Fi 配网、自动关机、固件、内置相册、日期、富士自动修正。
+ * 与业务无关的通用项（消息通知、光感、清理缓存、帮助、开源许可）已迁至 GeneralSettingsPage。
  */
 @Component
 export struct SettingsPage {
@@ -92,7 +92,7 @@ export struct SettingsPage {
 
   build() {
     Column({ space: 0 }) {
-      NavBar({ title: '打印机设置', dark: this.dark, fontSize: 18, onBack: () => {
+      NavBar({ title: '打印设置', dark: this.dark, fontSize: 18, onBack: () => {
         this.currentPage = 'profile';
       } })
       .width('100%')

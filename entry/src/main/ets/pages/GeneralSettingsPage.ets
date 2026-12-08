@@ -12,12 +12,11 @@ const TAG: string = 'GeneralSettingsPage';
 const DOMAIN: number = 0x0000;
 
 /**
- * 通用设置（与打印业务无关）：消息通知、光感强度、清理缓存、用户体验计划、使用帮助、开源许可。
- * 打印业务相关设置已迁至「打印机设置」页。
+ * 通用设置（与打印业务无关）：消息通知、光感强度、清理缓存、使用帮助、开源许可。
+ * 打印业务相关设置已迁至「打印设置」页。
  */
 @Component
 export struct GeneralSettingsPage {
-  @StorageLink('userExperience') userExperience: boolean = false;
   @StorageLink('notificationEnabled') @Watch('onNotificationToggle') notificationEnabled: boolean = true;
   @StorageLink('currentPage') currentPage: string = 'profile';
   @StorageLink('webReturn') webReturn: string = 'generalSettings';
@@ -222,10 +221,6 @@ export struct GeneralSettingsPage {
           }
           .width('100%')
           .onClick(() => { this.clearCache(); })
-
-          // 用户体验计划
-          this.SwitchItem('用户体验计划', '', this.userExperience,
-            (isOn: boolean) => { this.userExperience = isOn; })
 
           // 使用帮助
           Row() {

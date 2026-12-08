@@ -33,7 +33,11 @@ export struct ConnectPrinterPage {
   private discovery: PrinterDiscovery = new PrinterDiscovery();
 
   private permissionDialog: CustomDialogController = new CustomDialogController({
-    builder: NearbyPermissionDialog({ context: this.context })
+    builder: NearbyPermissionDialog({ context: this.context }),
+    // 透明 dialog 容器背景：系统默认白色圆角面板会与自定义白卡片叠加产生边缘色差（双层背景）
+    backgroundColor: Color.Transparent,
+    backgroundBlurStyle: BlurStyle.NONE,
+    cornerRadius: 0
   });
 
   aboutToDisappear(): void {

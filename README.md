@@ -166,11 +166,11 @@ $env:DEVECO_SDK_HOME = "C:\Program Files\Huawei\DevEco Studio\sdk"
 | 机型选择（小俏印一代 P462 / 2Pro / 2，同屏列表 + 选中高亮角标，默认一代） | `ModelSelectPage` | ✅ |
 | 纸张尺寸（3/6 英寸）、四种打印模式入口 | `HomePage` | ✅ |
 | 底部光感悬浮 Tab（首页 / 我的，HdsTabs + 系统材质，低版本回退） | `Index.ets` | ✅ 新增 |
-| 「我的」页：打印机设置 / 通用设置 / 主题 / 关于 四个入口 | `ProfilePage` | ✅ 新增 |
+| 「我的」页：打印设置 / 通用设置 / 主题 / 关于 四个入口 | `ProfilePage` | ✅ 新增 |
 | 主题系统：浅色 / 深色 / 跟随系统（默认跟随，实时监听系统深浅色） | `ThemePage` + `ThemeHelper` + `EntryAbility` | ✅ 新增 |
 | 关于页：项目说明 / 功能范围 / 重要提示 / 文档入口 | `AboutPage` | ✅ 新增 |
-| 打印机设置全屏页（机型、连接、Wi-Fi、配网、固件、日期、富士修正，入口「我的 → 打印机设置」） | `SettingsPage` | ✅ |
-| 通用设置全屏页（消息通知、光感强度、清理缓存、用户体验、帮助、开源许可，入口「我的 → 通用设置」） | `GeneralSettingsPage` | ✅ 新增 |
+| 打印设置全屏页（机型、连接、Wi-Fi、配网、固件、日期、富士修正，入口「我的 → 打印设置」） | `SettingsPage` | ✅ |
+| 通用设置全屏页（消息通知、光感强度、清理缓存、使用帮助、开源许可，入口「我的 → 通用设置」） | `GeneralSettingsPage` | ✅ 新增 |
 | **消息通知**（打印提交/进度/完成/失败推送，点击回应用，开关可关，系统授权 + try/catch 静默降级） | `NotificationHelper` + `PrintPage` | ✅ 新增 |
 | 全屏子页面层：机型/设置/打印等子页脱离悬浮 Tab，确定按钮不再被遮挡 | `Index.FullScreenPage` | ✅ 新增 |
 | 光感特效：HDS 悬浮材质 + thermoCtrl + 双边缘流光 + 光感 Toast/SnackBar + 组件沉浸材质 + 弹簧滚动/动画（四档可调，API 兼容回退） | `ImmersiveHelper` | ✅ 新增 |

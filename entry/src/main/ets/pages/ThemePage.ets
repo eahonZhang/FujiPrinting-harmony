@@ -83,16 +83,6 @@ export struct ThemePage {
       .width('100%')
       .padding({ left: 18, right: 18 })
 
-      Text('当前生效：' + (this.dark ? '深色' : '浅色')
-        + (this.themeMode === 'system' ? '（跟随系统）' : ''))
-        .fontSize(12).fontColor(ThemeHelper.textHint(this.dark))
-        .margin({ top: 12 })
-      // 诊断行：显示 @StorageLink 值与 AppStorage 原始值，若主题异常可直接截图反馈此处
-      Text('诊断 dark=' + (this.dark ? '1' : '0')
-        + ' 存储=' + ((AppStorage.get<boolean>('appDarkMode') ?? false) ? '1' : '0')
-        + ' 模式=' + this.themeMode)
-        .fontSize(10).fontColor(ThemeHelper.textHint(this.dark))
-        .margin({ top: 4 })
     }
     .width('100%')
     .height('100%')

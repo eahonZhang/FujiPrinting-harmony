@@ -30,7 +30,6 @@ struct Index {
   @StorageLink('selectedModel') selectedModel: string = '小俏印（一代）';
   @StorageLink('isConnected') isConnected: boolean = false;
   @StorageLink('fujiAutoFix') fujiAutoFix: boolean = false;
-  @StorageLink('userExperience') userExperience: boolean = false;
   @StorageLink('printMode') printMode: string = '一般打印';
   @StorageLink('composeMode') composeMode: string = 'puzzle';
   @StorageLink('pendingMode') pendingMode: string = '';
@@ -57,7 +56,6 @@ struct Index {
     AppStorage.setOrCreate('isConnected', false);
     AppStorage.setOrCreate('paperSize', '6英寸');
     AppStorage.setOrCreate('fujiAutoFix', false);
-    AppStorage.setOrCreate('userExperience', false);
     AppStorage.setOrCreate('notificationEnabled', true);
     AppStorage.setOrCreate('permGranted', false);
     AppStorage.setOrCreate('printerAddress', '192.168.5.1');

@@ -57,8 +57,8 @@ for (const label of menuLabels) {
 }
 
 // A2: 我的页三个入口都绑定跳转
-check('A2a 我的页「打印机设置」跳 settings 全屏页',
-  /'打印机设置'[\s\S]{0,200}?currentPage\s*=\s*'settings'/.test(profile));
+check('A2a 我的页「打印设置」跳 settings 全屏页',
+  /'打印设置'[\s\S]{0,200}?currentPage\s*=\s*'settings'/.test(profile));
 check('A2a2 我的页「通用设置」跳 generalSettings 全屏页',
   /'通用设置'[\s\S]{0,200}?currentPage\s*=\s*'generalSettings'/.test(profile));
 check('A2b 我的页「主题」跳 theme',
@@ -169,7 +169,7 @@ check('C3h 弹簧动画 Curve.Friction（Tab 切换 + 机型卡片选中）',
 check('C3i 光感阴影/流光用于选中卡片与确定按钮',
   /\.shadow\(/.test(model) && /FlowLight|shadow/i.test(immersive));
 check('C3j ★设置页标题栏透明背景无横框色差（NavBar 不传 barBg/blurLevel，与主题/关于页一致）',
-  /NavBar\(\{ title: '打印机设置'/.test(settings)
+  /NavBar\(\{ title: '打印设置'/.test(settings)
   && !/blurLevel:/.test(settings)
   && !/barBg:/.test(settings));
 check('C3k Tab key 随主题/光感重建', /\.key\(/.test(index));
@@ -406,6 +406,11 @@ check('E-N9 我的页去掉"鸿蒙版"字样',
 check('E-N10 README 删除参考项目构建章节 + 版本变更记录',
   !/参考项目（legado3-harmony）/.test(read('README.md'))
   && !/版本变更记录/.test(read('README.md')));
+check('E-N11 用户体验计划空开关已彻底删除（源码/测试/README 无残留）',
+  !/userExperience|用户体验计划|用户体验/.test(read('entry/src/main/ets/pages/GeneralSettingsPage.ets'))
+  && !/userExperience|用户体验/.test(read('entry/src/main/ets/pages/Index.ets'))
+  && !/userExperience|用户体验计划/.test(read('entry/src/main/ets/components/SettingsDrawer.ets'))
+  && !/userExperience|用户体验/.test(read('README.md')));
 
 console.log(`\n=== 结果：${pass} 通过，${fail} 失败 ===\n`);
 process.exit(fail === 0 ? 0 : 1);

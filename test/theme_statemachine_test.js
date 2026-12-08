@@ -51,7 +51,6 @@ const settingsSrc2 = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/S
 const themeSrc2 = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/ThemePage.ets'), 'utf8');
 const aboutSrc2 = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/AboutPage.ets'), 'utf8');
 const readmeDoc = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-const previewDoc = fs.readFileSync(path.join(ROOT, 'preview.html'), 'utf8');
 
 console.log('\n=== A. 源码机制校验（防止漂移回派生链 / set 写入）===');
 check('A1 ThemeStore 用 preferences 落盘（put+flush）',
@@ -130,9 +129,8 @@ check('A20 sendPrintJob 分阶段记录失败原因',
   /lastPrintError = '创建打印作业失败'/.test(discoverySrc)
   && /lastPrintError = '启动打印作业失败/.test(discoverySrc)
   && /lastPrintError = '图像数据发送失败/.test(discoverySrc));
-check('A21 主题页含实时诊断行',
-  /诊断 dark=/.test(themePageSrc)
-  && /AppStorage\.get<boolean>\('appDarkMode'\)/.test(themePageSrc));
+check('A21 主题页已删除当前生效/诊断文字（主题稳定后不再需要）',
+  !/诊断 dark=/.test(themePageSrc) && !/当前生效：/.test(themePageSrc));
 check('A22 打印页状态未就绪时二次确认',
   /confirmNotReady/.test(printPageSrc)
   && /this\.printerStatusCode !== 1/.test(printPageSrc)
@@ -345,10 +343,12 @@ check('V2c 设置页四个枚举值选项经 picker 选择',
 check('V3a 关于页与设置页无逆向字眼',
   !/逆向|反编译|个人学习研究|个人逆向/.test(aboutSrc2)
   && !/逆向|反编译|个人逆向/.test(settingsSrc2));
-check('V3b README/preview 改为参考安卓版实现',
+check('V3b README 改为参考安卓版实现',
   !/逆向复刻|逆向实现|逆向研究|个人逆向/.test(readmeDoc)
-  && !/逆向复刻|逆向实现|逆向研究|个人逆向/.test(previewDoc)
   && /参考安卓版实现/.test(readmeDoc));
+check('V3c preview.html 预览页已删除（不打包进源码）',
+  !fs.existsSync(path.join(ROOT, 'preview.html'))
+  && !/preview\.html/.test(readmeDoc));
 
 // V4 状态栏沉浸但不占用状态栏空间（不开 fullScreen + 不透明状态栏色 + contentColor 图标）
 check('V4a ★所有页面根节点不再 expandSafeArea TOP（内容不顶进状态栏）',

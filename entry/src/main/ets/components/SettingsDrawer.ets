@@ -8,7 +8,7 @@ const TAG: string = 'SettingsDrawer';
 const DOMAIN: number = 0x0000;
 
 /**
- * 侧边抽屉：高保真还原安卓版「打印机设置」菜单。
+ * 侧边抽屉：高保真还原安卓版「打印设置」菜单。
  * 字段用 @StorageLink 直接绑定全局状态，避免父子组件双向绑定写法差异。
  */
 @Component
@@ -17,7 +17,6 @@ export struct SettingsDrawer {
   @StorageLink('selectedModel') selectedModel: string = '小俏印（一代）';
   @StorageLink('isConnected') isConnected: boolean = false;
   @StorageLink('fujiAutoFix') fujiAutoFix: boolean = false;
-  @StorageLink('userExperience') userExperience: boolean = false;
   @StorageLink('currentPage') currentPage: string = 'home';
   @StorageLink('dateStampMode') dateStampMode: string = 'off';
   @StorageLink('stampColor') stampColor: string = 'white';
@@ -177,7 +176,7 @@ export struct SettingsDrawer {
           }
           .margin({ bottom: 22 })
 
-          Text('打印机设置')
+          Text('打印设置')
             .fontSize(22)
             .fontWeight(FontWeight.Bold)
             .fontColor(ThemeHelper.textPrimary(this.dark))
@@ -314,22 +313,6 @@ export struct SettingsDrawer {
             .onClick(() => {
               this.clearCache();
             })
-
-            Row() {
-              Text('用户体验计划')
-                .fontSize(16)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(ThemeHelper.textPrimary(this.dark))
-                .layoutWeight(1)
-              Toggle({ type: ToggleType.Switch, isOn: this.userExperience })
-                .selectedColor(ThemeHelper.accent(this.dark))
-                .onChange((isOn: boolean) => {
-                  this.userExperience = isOn;
-                })
-            }
-            .width('100%')
-            .padding({ top: 10, bottom: 10 })
-            .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
 
             Row() {
               this.RowItem('使用帮助', '连接/打印/常见问题', true)
