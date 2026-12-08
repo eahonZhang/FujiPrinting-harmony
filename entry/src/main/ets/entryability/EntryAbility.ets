@@ -4,6 +4,7 @@ import { window } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { ThemeStore } from '../utils/ThemeStore';
 import { SystemBarHelper } from '../utils/SystemBarHelper';
+import { NotificationHelper } from '../utils/NotificationHelper';
 
 const TAG: string = 'FujiPrintDemo';
 const DOMAIN: number = 0x0000;
@@ -29,6 +30,11 @@ export default class EntryAbility extends UIAbility {
     });
     // 对齐参考项目：只持久化 appThemeMode（appDarkMode 是派生值，不落盘）
     PersistentStorage.persistProp(ThemeStore.KEY_THEME_MODE, 'system');
+    // 通知授权弹窗标记持久化：系统规定用户拒绝后无法再次弹框，只能弹一次，
+    // 落盘避免冷启动后重复申请骚扰用户。
+    PersistentStorage.persistProp('notifPermissionAsked', false);
+    // 通知开关用户选择持久化：关闭后重启保持关闭，不被 Index 的默认值覆盖
+    PersistentStorage.persistProp('notificationEnabled', true);
     // 从 preferences 异步恢复主题模式，恢复后统一判定深浅色。
     // 用 themeBootstrapPromise 持有它，onWindowStageCreate 需等它 settle 后再 loadContent，
     // 避免首帧用默认 system/light 渲染出白底（对齐参考 themeBootstrapPromise.finally → loadContent）。
@@ -74,6 +80,9 @@ export default class EntryAbility extends UIAbility {
         return;
       }
       hilog.info(DOMAIN, TAG, 'loadContent succeeded');
+      // 通知授权弹窗必须在 UI 加载后调用（SDK 硬性要求）：首次进入程序主动申请一次，
+      // 修复「开关默认开却从不弹框、publish 因未授权静默跳过」的假开问题。
+      NotificationHelper.requestOnStartup(this.context);
       // SDK 要求 setColorMode 必须在窗口创建且页面加载后调用：此处补上之前缓存的颜色模式
       ThemeStore.markWindowReady();
       // 窗口就绪后按当前模式+真实系统配置再判定一次，确保 appDarkMode 与状态栏一致

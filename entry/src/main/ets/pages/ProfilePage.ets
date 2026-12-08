@@ -103,11 +103,11 @@ export struct ProfilePage {
               Text('📷').fontSize(26)
             }
             Column({ space: 5 }) {
-              Text('富士小俏印 · 鸿蒙版').fontSize(16).fontWeight(FontWeight.Medium)
+              Text('富士小俏印').fontSize(16).fontWeight(FontWeight.Medium)
                 .fontColor(ThemeHelper.textPrimary(this.dark))
               Text(this.isConnected ? `${this.selectedModel} · 已连接` : `${this.selectedModel} · 未连接`)
                 .fontSize(12).fontColor(ThemeHelper.textSecondary(this.dark))
-              Text('版本 1.0.21').fontSize(11).fontColor(ThemeHelper.textHint(this.dark))
+              Text('版本 0.0.1').fontSize(11).fontColor(ThemeHelper.textHint(this.dark))
             }
             .alignItems(HorizontalAlign.Start)
           }

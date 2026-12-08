@@ -48,7 +48,7 @@ export struct AboutPage {
             FujiLogo({ logoSize: 30 })
             Text('富士小俏印 · 鸿蒙版').fontSize(17).fontWeight(FontWeight.Bold)
               .fontColor(ThemeHelper.textPrimary(this.dark))
-            Text('版本 1.0.21（HarmonyOS NEXT）').fontSize(12)
+            Text('版本 0.0.1（HarmonyOS NEXT）').fontSize(12)
               .fontColor(ThemeHelper.textHint(this.dark))
           }
           .width('100%')
@@ -71,7 +71,7 @@ export struct AboutPage {
             .width('100%')
 
           this.SectionTitle('信息')
-          this.InfoRow('应用版本', '1.0.21')
+          this.InfoRow('应用版本', '0.0.1')
           this.InfoRow('目标平台', 'HarmonyOS NEXT · API 26')
           this.InfoRow('协议', 'HiTi PPR（TCP 54321）')
 

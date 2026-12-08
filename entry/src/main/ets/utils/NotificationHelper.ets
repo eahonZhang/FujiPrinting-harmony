@@ -28,14 +28,50 @@ export class NotificationHelper {
     }
   }
 
+  /** 是否已向用户弹过系统通知授权框（持久化；官方规定用户拒绝后无法再次弹框，故只能弹一次） */
+  static isPermissionAsked(): boolean {
+    return AppStorage.get<boolean>('notifPermissionAsked') ?? false;
+  }
+
   /** 开关打开时请求系统通知授权（必须在 UI 已加载后调用） */
   static async requestEnable(context: common.UIAbilityContext): Promise<boolean> {
     try {
       await notificationManager.requestEnableNotification(context);
+      // 已弹过（同意或拒绝都算），后续不再重复打扰；用户拒绝后系统也不允许再次弹框
+      AppStorage.setOrCreate('notifPermissionAsked', true);
       return true;
     } catch (e) {
       hilog.warn(DOMAIN, TAG, 'requestEnableNotification failed: %{public}s', JSON.stringify(e));
+      // 401/1600013 等异常也视为已尝试，避免冷启动反复弹框
+      AppStorage.setOrCreate('notifPermissionAsked', true);
       return false;
+    }
+  }
+
+  /**
+   * 首次进入程序、UI 加载完成后主动请求一次系统通知授权。
+   * 修复「开关默认开但从未弹框 → publish 因未授权静默跳过」的假开问题。
+   * - 已弹过：不再打扰（同意/拒绝都算）
+   * - 系统已授权：记为已处理，直接返回
+   * - 开关已关闭：尊重用户选择，不主动弹，但记为已处理避免每次冷启动都弹
+   */
+  static async requestOnStartup(context: common.UIAbilityContext): Promise<void> {
+    try {
+      if (NotificationHelper.isPermissionAsked()) {
+        return;
+      }
+      if (await NotificationHelper.isSystemEnabled()) {
+        AppStorage.setOrCreate('notifPermissionAsked', true);
+        return;
+      }
+      if (!NotificationHelper.isEnabled()) {
+        AppStorage.setOrCreate('notifPermissionAsked', true);
+        return;
+      }
+      await NotificationHelper.requestEnable(context);
+      hilog.info(DOMAIN, TAG, 'startup notification permission requested');
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, 'requestOnStartup failed: %{public}s', JSON.stringify(e));
     }
   }
 

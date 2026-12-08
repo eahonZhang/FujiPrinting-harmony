@@ -31,6 +31,7 @@ function check(name, cond, detail) {
 const index = read('entry/src/main/ets/pages/Index.ets');
 const settings = read('entry/src/main/ets/pages/SettingsPage.ets');
 const generalSettings = read('entry/src/main/ets/pages/GeneralSettingsPage.ets');
+const notifSrc = read('entry/src/main/ets/utils/NotificationHelper.ets');
 const model = read('entry/src/main/ets/pages/ModelSelectPage.ets');
 const home = read('entry/src/main/ets/pages/HomePage.ets');
 const profile = read('entry/src/main/ets/pages/ProfilePage.ets');
@@ -122,13 +123,20 @@ check('D-G3 光感强度仅在通用设置页出现一次（无重复标题行�
 check('D-G4 打印机设置标题已改名', /NavBar\(\{ title: '打印机设置'/.test(settings));
 
 console.log('\n=== E. 版本号与包名回归 ===');
-check('E1 app.json5 版本升到 1.0.21',
-  /"versionName":\s*"1\.0\.21"/.test(app) && /"versionCode":\s*10000210/.test(app));
-check('E2 通用设置页显示版本 1.0.21', generalSettings.includes('APP版本：1.0.21'));
-check('E3 我的页显示版本 1.0.21', profile.includes('版本 1.0.21'));
-check('E5 关于页版本同步到 1.0.21（不再停留 1.0.4）',
-  about.includes('版本 1.0.21') && about.includes("InfoRow('应用版本', '1.0.21')")
+check('E1 app.json5 版本升到 0.0.1',
+  /"versionName":\s*"0\.0\.1"/.test(app) && /"versionCode":\s*10000001/.test(app));
+check('E2 通用设置页显示版本 0.0.1', generalSettings.includes('APP版本：0.0.1'));
+check('E3 我的页显示版本 0.0.1', profile.includes('版本 0.0.1'));
+check('E5 关于页版本同步到 0.0.1（不再停留 1.0.4）',
+  about.includes('版本 0.0.1') && about.includes("InfoRow('应用版本', '0.0.1')")
   && !about.includes('1.0.4'));
+check('E0 我的页去掉"鸿蒙版"字样', !profile.includes('鸿蒙版'));
+check('E0b 通知权限首次进入弹框：EntryAbility loadContent 后调用 requestOnStartup',
+  /NotificationHelper\.requestOnStartup\(this\.context\)/.test(ability)
+  && /static async requestOnStartup/.test(notifSrc));
+check('E0c 通知授权标记 notifPermissionAsked 持久化 + 只弹一次',
+  /PersistentStorage\.persistProp\('notifPermissionAsked'/.test(ability)
+  && /isPermissionAsked\(\)/.test(notifSrc));
 check('E4 包名去掉 .demo',
   /"bundleName":\s*"com\.harmony\.fujiprint"/.test(app)
   && !/\.demo/.test(app.match(/"bundleName":\s*"[^"]+"/)[0]));
@@ -209,7 +217,7 @@ check('J9 状态码按反编译 0-3 枚举，不再误报"打印机异常（代�
   && /code === 2/.test(discovery)
   && /code === 3[\s\S]{0,120}?已暂停/.test(discovery));
 
-console.log('\n=== K. 主题持久化 + 关于页清理（1.0.21）===');
+console.log('\n=== K. 主题持久化 + 关于页清理（0.0.1）===');
 check('K1 ThemeStore 用 preferences 落盘（put+flush，对齐 AppThemeModeStore）',
   /preferences\.getPreferences/.test(themeStore)
   && /store\.put\(ThemeStore\.KEY_THEME_MODE/.test(themeStore)

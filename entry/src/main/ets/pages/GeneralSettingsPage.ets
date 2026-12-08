@@ -242,7 +242,7 @@ export struct GeneralSettingsPage {
           .onClick(() => { this.openDoc('license'); })
 
           Column({ space: 6 }) {
-            Text('APP版本：1.0.21（鸿蒙版）')
+            Text('APP版本：0.0.1（鸿蒙版）')
               .fontSize(12)
               .fontColor(ThemeHelper.textHint(this.dark))
             Text('参考安卓版实现，与富士胶片无隶属关系')

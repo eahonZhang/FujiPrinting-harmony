@@ -291,12 +291,12 @@ check('D8a 批量3张全部成功', mockBatch(3) === 3);
 check('D8b 批量进度=张数', mockBatch(5) === 5);
 
 // D9: 版本与包名
-check('D9a 版本升到 1.0.21',
-  /"versionName":\s*"1\.0\.21"/.test(app) && /"versionCode":\s*10000210/.test(app));
-check('D9b 通用设置页显示 1.0.21', generalSettings.includes('APP版本：1.0.21'));
-check('D9c 我的页显示 1.0.21', profile.includes('版本 1.0.21'));
-check('D9e 关于页版本同步 1.0.21',
-  about.includes('版本 1.0.21') && about.includes("InfoRow('应用版本', '1.0.21')"));
+check('D9a 版本升到 0.0.1',
+  /"versionName":\s*"0\.0\.1"/.test(app) && /"versionCode":\s*10000001/.test(app));
+check('D9b 通用设置页显示 0.0.1', generalSettings.includes('APP版本：0.0.1'));
+check('D9c 我的页显示 0.0.1', profile.includes('版本 0.0.1'));
+check('D9e 关于页版本同步 0.0.1',
+  about.includes('版本 0.0.1') && about.includes("InfoRow('应用版本', '0.0.1')"));
 check('D9d 包名去掉 .demo',
   /"bundleName":\s*"com\.harmony\.fujiprint"/.test(app)
   && !/\.demo/.test(app.match(/"bundleName":\s*"[^"]+"/)[0]));
@@ -325,7 +325,7 @@ check('D10-7 返回映射覆盖各来源页',
   ['settings', 'theme', 'model', 'web', 'album', 'edit', 'connect', 'wifi'].every(k =>
     new RegExp("from === '" + k + "'").test(index)));
 
-// D11: 主题真正生效 + 假设备/假连接修复（1.0.8，1.0.21 补持久化）
+// D11: 主题真正生效 + 假设备/假连接修复（1.0.8，0.0.1 补持久化）
 check('D11-1 ThemeStore 三档 colorMode 映射含 NOT_SET 激活跟随系统',
   /colorMode = ConfigurationConstant\.ColorMode\.COLOR_MODE_NOT_SET/.test(themeStore));
 check('D11-2 ThemePage 通过 ThemeStore.save 落盘 + setOrCreate 写回（逐字对齐参考项目 applyThemeMode）',
@@ -353,11 +353,11 @@ check('D11-13 所有页面 dark 直接 @StorageLink(appDarkMode)（单一响应�
   && !/private get dark\(\)/.test(index)
   && /this\.dark = appliedDark/.test(themePage)
   && /AppStorage\.setOrCreate\('appDarkMode', appliedDark\)/.test(themePage));
-check('D11-12 关于页无逆向字眼、无文档区块、版本 1.0.21',
+check('D11-12 关于页无逆向字眼、无文档区块、版本 0.0.1',
   !/逆向|反编译/.test(about)
   && !/SectionTitle\('文档'\)/.test(about)
   && !/未经真机逐一验证/.test(about)
-  && about.includes('版本 1.0.21'));
+  && about.includes('版本 0.0.1'));
 check('D11-5 直连网关改为 probeDirectPrinter 真实探测（杜绝幽灵设备）',
   /async probeDirectPrinter/.test(discovery) && !/addDirectPrinter\s*\(/.test(connect));
 check('D11-6 探测用独立 socket + 1500ms 短超时',
@@ -375,7 +375,7 @@ check('D11-14 状态码按 0-3 枚举，去掉 errorType 误报（代码 4）',
   && /code === 3[\s\S]{0,120}?已暂停/.test(discovery)
   && !/errorType > 0/.test(discovery));
 
-console.log('\n=== E. 消息通知开关 + 打印状态推送（1.0.21）===');
+console.log('\n=== E. 消息通知开关 + 打印状态推送（0.0.1）===');
 const notif = read('entry/src/main/ets/utils/NotificationHelper.ets');
 const printPage = read('entry/src/main/ets/pages/PrintPage.ets');
 check('E-N1 NotificationHelper 用 notificationManager 发布基础文本通知',
@@ -393,6 +393,19 @@ check('E-N5 PrintPage 打印流程接入通知',
   && /NotificationHelper\.notifyFinish/.test(printPage));
 check('E-N6 Index 初始化 notificationEnabled',
   /AppStorage\.setOrCreate\('notificationEnabled'/.test(index));
+check('E-N7 notificationEnabled + notifPermissionAsked 持久化（开关选择跨重启保留、授权只弹一次）',
+  /PersistentStorage\.persistProp\('notificationEnabled'/.test(ability)
+  && /PersistentStorage\.persistProp\('notifPermissionAsked'/.test(ability));
+check('E-N8 首次进入主动请求授权（修复开关假开）+ 已弹过则跳过',
+  /NotificationHelper\.requestOnStartup\(this\.context\)/.test(ability)
+  && /static async requestOnStartup/.test(notif)
+  && /isPermissionAsked\(\)/.test(notif)
+  && /requestEnableNotification\(context\)/.test(notif));
+check('E-N9 我的页去掉"鸿蒙版"字样',
+  !profile.includes('鸿蒙版'));
+check('E-N10 README 删除参考项目构建章节 + 版本变更记录',
+  !/参考项目（legado3-harmony）/.test(read('README.md'))
+  && !/版本变更记录/.test(read('README.md')));
 
 console.log(`\n=== 结果：${pass} 通过，${fail} 失败 ===\n`);
 process.exit(fail === 0 ? 0 : 1);
