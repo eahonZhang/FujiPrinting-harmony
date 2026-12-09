@@ -66,7 +66,10 @@ export class PrintJobOptions {
   copies: number = 1;
   bFrmt: number = 1;        // SEND_JPEG = 1
   bQlty: number = 2;
-  bType: number = 2;
+  // 对齐安卓 HitiPPR_SendPhotoPrinbiz / HitiPPR_QuickPrint：
+  // 两条打印流程构造 JobInfo 时都把 bType 设为 1（QuickPrint 里 bType=bFrmt=1）。
+  // 旧值 2 无源码依据，真机开始作业时返回“参数未被打印机接受”，故改为 1。
+  bType: number = 1;
   bMSize: number = 4;       // 4=6寸
   bPrintLayout: number = 0;
   bTxtr: number = 0;
@@ -130,12 +133,33 @@ function sleep(ms: number): Promise<void> {
  * 响应成功判定: resp[2]==0x40 && resp[3]==0x00，数值字段为大端序。
  */
 export class PrinterDiscovery {
+  /**
+   * 全局共享实例（方案1）：连接守护与所有业务页面（打印/配网/维护/设置/相册）
+   * 共用同一条已认证 TCP 会话。打印机协议只允许一个 TCP 会话，多实例各自建连
+   * 会互抢唯一连接；单例 + openSession 的 sessionKey 复用 + txLock 串行，
+   * 保证任意时刻只有一条连接，且守护查询不再反复建连断连。
+   */
+  private static sharedInstance: PrinterDiscovery | undefined = undefined;
+  static getInstance(): PrinterDiscovery {
+    if (PrinterDiscovery.sharedInstance === undefined) {
+      PrinterDiscovery.sharedInstance = new PrinterDiscovery();
+    }
+    return PrinterDiscovery.sharedInstance;
+  }
+
   private mdnsServices: mdns.DiscoveryService[] = [];
   private found: Map<string, FoundPrinter> = new Map();
   private tcpClient: socket.TCPSocket | undefined = undefined;
   private responseBuffer: number[] = [];
-  private jobId: number = 1;
+  /** 作业号：对齐安卓 JobInfo.<init> 里 shJobId=0（SendPhoto 初始化阶段也置 0）。
+   *  旧值 1 无源码依据；各打印事务均用此值，保持一致。 */
+  private jobId: number = 0;
   private sessionKey: string = '';
+  /**
+   * 被动断链回调（方案2）：socket 的 close/error 事件触发时通知守护层，
+   * 让掉线判定从"每 3 秒盲轮询"升级为"事件驱动 + 立即复查"。
+   */
+  private linkLostCallback: (() => void) | undefined = undefined;
   /**
    * 事务串行锁。状态轮询（每 4s）与打印流程共用同一实例和 responseBuffer，
    * 若两条异步链交错，会出现"清空—发送—读响应"互相串台。此锁保证任一时刻
@@ -211,6 +235,32 @@ export class PrinterDiscovery {
     return await this.probe(host, port);
   }
 
+  /** 连接守护专用：在【共享会话】上真实查询一次打印机状态（对齐安卓 MainActivity 3 秒 getDeviceStatus）。
+   *  方案1：守护与业务共用同一条已认证连接——此处只校验会话是否仍指向目标打印机，
+   *  然后直接 getPrinterStatus()，不再 openSession/close。这样既满足"打印机只允许一个 TCP 会话"，
+   *  又彻底消除"每 3 秒建连+认证+断开"的抖动与抢连接。若会话尚未建立或已指向别的地址，
+   *  返回 false 计入一次失败，由守护层的两阶段重连负责恢复。 */
+  async queryStatusOnce(host: string, port: number): Promise<boolean> {
+    const key: string = `${host}:${port}`;
+    if (this.tcpClient === undefined || this.sessionKey !== key) {
+      DebugLog.log(TAG, `guard queryStatus no shared session for ${key} (session=${this.sessionKey})`);
+      return false;
+    }
+    const st: PrinterStatus = await this.getPrinterStatus();
+    DebugLog.log(TAG, `guard queryStatus ok=${st.ok} code=${st.statusCode} text=${st.errorText} (shared)`);
+    return st.ok;
+  }
+
+  /** 方案2：注册 socket 被动断链回调（close/error）。守护据此立即复查，而非只靠 3 秒轮询。 */
+  setLinkLostCallback(cb: (() => void) | undefined): void {
+    this.linkLostCallback = cb;
+  }
+
+  /** 当前是否已持有指向指定打印机的有效会话（守护重连阶段判断是否需重建） */
+  hasSession(host: string, port: number): boolean {
+    return this.tcpClient !== undefined && this.sessionKey === `${host}:${port}`;
+  }
+
   /** 纯 TCP 可达性探测，用独立 socket，探测后即关闭，不占用业务会话 */
   private async probe(host: string, port: number): Promise<boolean> {
     let client: socket.TCPSocket | undefined = undefined;
@@ -241,15 +291,37 @@ export class PrinterDiscovery {
 
   // ---------------- 连接与收发 ----------------
 
+  /** socket 代数令牌：每次新建连接自增。close/error 回调捕获建连时的代数，
+   *  触发时若与当前代数不符，说明是旧 socket 的迟到事件（如重连时主动 close 的
+   *  异步回调），直接忽略，杜绝"重连被误判为被动掉线"。 */
+  private socketGeneration: number = 0;
+
   private async connect(host: string, port: number): Promise<boolean> {
     try {
       this.tcpClient = socket.constructTCPSocketInstance();
+      const gen: number = ++this.socketGeneration;
       this.responseBuffer = [];
       this.tcpClient.on('message', (msg: socket.SocketMessageInfo) => {
         const bytes = new Uint8Array(msg.message);
         for (let i = 0; i < bytes.length; i++) {
           this.responseBuffer.push(bytes[i]);
         }
+      });
+      // 方案2：订阅被动断链。close=对端/网络关闭连接；error=收发异常（如 Wi-Fi 断开后 send 失败）。
+      // 捕获 gen：仅当前 socket 的事件才算被动掉线，旧 socket 的迟到回调忽略。
+      this.tcpClient.on('close', () => {
+        if (gen !== this.socketGeneration) {
+          return;
+        }
+        DebugLog.log(TAG, `socket close gen=${gen} session=${this.sessionKey}`);
+        this.handleLinkLost('close');
+      });
+      this.tcpClient.on('error', (err: BusinessError) => {
+        if (gen !== this.socketGeneration) {
+          return;
+        }
+        DebugLog.log(TAG, `socket error gen=${gen} ${JSON.stringify(err)}`);
+        this.handleLinkLost('error');
       });
       const netAddr: socket.NetAddress = { address: host, port: port, family: 1 };
       const opts: socket.TCPConnectOptions = { address: netAddr, timeout: SOCKET_TIMEOUT_MS };
@@ -260,6 +332,21 @@ export class PrinterDiscovery {
       hilog.error(DOMAIN, TAG, 'connect failed: %{public}s', JSON.stringify(err));
       DebugLog.log(TAG, `connect FAIL ${host}:${port} ${JSON.stringify(err)}`);
       return false;
+    }
+  }
+
+  /** 被动断链统一处理：清理失效会话，回调守护层立即复查。 */
+  private handleLinkLost(reason: string): void {
+    DebugLog.log(TAG, `passive link lost (${reason}), clear session ${this.sessionKey}`);
+    this.tcpClient = undefined;
+    this.sessionKey = '';
+    this.responseBuffer = [];
+    if (this.linkLostCallback !== undefined) {
+      try {
+        this.linkLostCallback();
+      } catch (err) {
+        DebugLog.log(TAG, `linkLostCallback error ${JSON.stringify(err)}`);
+      }
     }
   }
 
@@ -426,8 +513,13 @@ export class PrinterDiscovery {
     req[63] = 0x01; req[64] = 0x02; req[65] = 0x05; req[66] = 0x01; req[67] = opt.boMaskColor;
     req[68] = 0x01; req[69] = 0x01; req[70] = 0x19; req[71] = 0x01; req[72] = opt.bSharpen;
     req[73] = 0xFF;
+    DebugLog.log(TAG, `START_JOB req jobId=${this.jobId} size=${imageSize} bType=${opt.bType} bFrmt=${opt.bFrmt} bQlty=${opt.bQlty} bMSize=${opt.bMSize} copies=${opt.copies}`);
     const resp = await this.transact(req, 4, 5000);
-    return this.isSuccess(resp);
+    const ok: boolean = this.isSuccess(resp);
+    // 关键诊断：startJob 失败时记录打印机返回的原始字节（错误码在 resp[2]/resp[3]），
+    // 便于定位“参数未被打印机接受”究竟是哪个参数不被接受。
+    DebugLog.log(TAG, `START_JOB resp ok=${ok} len=${resp.length} raw=${resp.map((b: number) => (b & 0xFF).toString(16).padStart(2, '0')).join(' ')}`);
+    return ok;
   }
 
   /** 发送数据头（28 字节）+ MaskHeader + 图像数据 */
@@ -1005,6 +1097,9 @@ export class PrinterDiscovery {
   // ---------------- 收尾 ----------------
 
   close(): void {
+    // 自增代数：使当前 socket 的 close/error 回调全部作废，
+    // 避免主动关闭（重连、退出、页面切换）被误判为被动掉线。
+    this.socketGeneration++;
     try {
       this.tcpClient?.close();
     } catch (_e) {
@@ -1012,8 +1107,13 @@ export class PrinterDiscovery {
     }
     this.tcpClient = undefined;
     this.sessionKey = '';
+    this.responseBuffer = [];
   }
 
+  /** 停止 mDNS 发现（连接页销毁时调用）。
+   *  方案1：这里【不再 close 会话】——TCP 会话是全局单例共享的，
+   *  不能随某个页面销毁而断开，否则守护查询会因无会话而误判掉线。
+   *  会话只在 App 真正退出（Index.aboutToDisappear）或守护判定掉线时关闭。 */
   stop(): void {
     for (const svc of this.mdnsServices) {
       try {
@@ -1023,7 +1123,6 @@ export class PrinterDiscovery {
       }
     }
     this.mdnsServices = [];
-    this.close();
     this.found.clear();
   }
 }

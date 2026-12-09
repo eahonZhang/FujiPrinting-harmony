@@ -31,7 +31,7 @@ export struct ConnectPrinterPage {
   @State hint: string = '点击下方按钮搜索附近的打印机';
 
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
-  private discovery: PrinterDiscovery = new PrinterDiscovery();
+  private discovery: PrinterDiscovery = PrinterDiscovery.getInstance();
 
   private permissionDialog: CustomDialogController = new CustomDialogController({
     builder: NearbyPermissionDialog({ context: this.context }),

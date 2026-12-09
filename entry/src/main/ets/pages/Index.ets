@@ -18,8 +18,9 @@ import { ThemePage } from './ThemePage';
 import { AboutPage } from './AboutPage';
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { ImmersiveHelper } from '../utils/ImmersiveHelper';
-import { PrinterDiscovery } from '../utils/PrinterDiscovery';
+import { FoundPrinter, PrinterDiscovery } from '../utils/PrinterDiscovery';
 import { DebugLog } from '../utils/DebugLog';
+import { wifiManager } from '@kit.ConnectivityKit';
 
 /** 应用主入口：底部光感悬浮 Tab（首页 / 我的）+ 全局状态初始化。
  *  子页面统一走全屏层，避免悬浮 Tab 遮挡页面底部按钮（如机型选择「确定」）。 */
@@ -30,7 +31,7 @@ struct Index {
   // 转场镜像：currentPage 变化时用 animateTo 驱动 pageStage，触发子页 .transition() 动画
   @State pageStage: string = 'model';
   @StorageLink('selectedModel') selectedModel: string = '小俏印（一代）';
-  @StorageLink('isConnected') isConnected: boolean = false;
+  @StorageLink('isConnected') @Watch('onConnectedChanged') isConnected: boolean = false;
   @StorageLink('printerAddress') printerAddress: string = '192.168.5.1';
   @StorageLink('printerPort') printerPort: number = 54321;
   @StorageLink('fujiAutoFix') fujiAutoFix: boolean = false;
@@ -54,12 +55,23 @@ struct Index {
   @State activeTab: number = 0;
   @State tabPulse: number = 0;
 
-  /** 连接状态守护：独立 socket 定期探测当前打印机可达性，断开 WiFi/网络后把 isConnected 置回 false */
-  private connGuard: PrinterDiscovery = new PrinterDiscovery();
+  /** 连接状态守护：对齐安卓版 MainActivity + PrintWifiManager 的双层守护。
+   *  ① 状态轮询层：每 3 秒在【共享会话】上查一次状态，失败累计到阈值判定掉线（对齐安卓 connectTimeOutNumber>=10）。
+   *  ② 网络变化层：监听 wifiStateChange + socket close/error，事件驱动立即复查（对齐安卓 WiFi 广播 + 粘性事件）。
+   *  方案1：connGuard 与所有业务页共用同一个 PrinterDiscovery 单例——守护查询复用业务已认证连接，
+   *  不再每 3 秒单独建连/认证/断开抢打印机唯一会话；方案2：socket 被动断链时立即复查。
+   *  所有层只改 isConnected，首页/我的页通过 @StorageLink 自动刷新。 */
+  private connGuard: PrinterDiscovery = PrinterDiscovery.getInstance();
   private connTimer: number = -1;
   private connFailCount: number = 0;
-  /** 连续失败次数阈值：避免打印瞬间的网络抖动误判为掉线（8s 一轮 × 2 = 16s） */
-  private static readonly CONN_FAIL_LIMIT: number = 2;
+  private connReconnecting: boolean = false;
+  private netRestoreTimer: number = -1;
+  /** 状态查询周期：对齐安卓 3000ms */
+  private static readonly CONN_POLL_MS: number = 3000;
+  /** 失败次数阈值：对齐安卓 connectTimeOutNumber>=10（约 30 秒持续失败才判定掉线） */
+  private static readonly CONN_FAIL_LIMIT: number = 10;
+  /** 网络变化后的复查延迟：对齐安卓 WiFi 广播后的 2000ms 定时器 */
+  private static readonly NET_RECHECK_DELAY_MS: number = 2000;
 
   aboutToAppear(): void {
     this.pageStage = this.currentPage;
@@ -95,10 +107,19 @@ struct Index {
     // themeMode / appDarkMode 由 EntryAbility 用 PersistentStorage 恢复并统一判定，
     // 此处不再覆盖，否则会丢失用户选择并造成黑底白页。
     AppStorage.setOrCreate('immersiveLightLevel', 'adaptive');
-    // 连接状态守护：每 8 秒探测一次，反映真实连接状态（修复断开 WiFi 仍显示已连接）
+    // 连接守护【状态轮询层】：每 3 秒真实查询一次打印机状态（对齐安卓 MainActivity 3000ms 定时器）
     this.connTimer = setInterval(() => {
       this.checkConnection();
-    }, 8000);
+    }, Index.CONN_POLL_MS);
+    // 连接守护【网络变化层】：监听 WiFi 状态变化（对齐安卓 PrintWifiManager 的 STATE_CHANGE 广播）
+    try {
+      wifiManager.on('wifiStateChange', this.onWifiStateChange);
+    } catch (err) {
+      DebugLog.log('Index', `wifiStateChange register fail ${JSON.stringify(err)}`);
+    }
+    // 方案2：注册 socket 被动断链回调。对端关闭/收发异常时立即复查，
+    // 不必死等 3 秒轮询（对齐安卓 onDisconnect 即时刷新）。
+    this.connGuard.setLinkLostCallback(this.onPassiveLinkLost);
   }
 
   aboutToDisappear(): void {
@@ -106,35 +127,165 @@ struct Index {
       clearInterval(this.connTimer);
       this.connTimer = -1;
     }
+    if (this.netRestoreTimer >= 0) {
+      clearTimeout(this.netRestoreTimer);
+      this.netRestoreTimer = -1;
+    }
+    try {
+      wifiManager.off('wifiStateChange', this.onWifiStateChange);
+    } catch (_e) { /* ignore */ }
+    // 方案2：先注销被动断链回调，避免 App 退出关闭会话时触发复查
+    this.connGuard.setLinkLostCallback(undefined);
+    // Index 是根组件，此处即 App 真正退出——才关闭全局共享会话
     this.connGuard.close();
   }
 
-  /** 探测当前打印机是否仍可达；连续失败达阈值才判定掉线，避免瞬时抖动误判 */
+  /** 连接状态变化：重新连上打印机后恢复守护定时器（对齐安卓重连后重启状态轮询） */
+  private onConnectedChanged(): void {
+    if (this.isConnected && this.connTimer < 0) {
+      this.connFailCount = 0;
+      this.connReconnecting = false;
+      this.connTimer = setInterval(() => {
+        this.checkConnection();
+      }, Index.CONN_POLL_MS);
+      DebugLog.log('Index', `connGuard restarted on reconnect ${this.printerAddress}:${this.printerPort}`);
+    }
+  }
+
+  /** WiFi 状态变化回调（对齐安卓 NetworkConnectChangedReceiver.onReceive）。
+   *  安卓做法：状态变化后延迟 2 秒再处理（避开切换中间态），这里完全对齐。
+   *  wifiStateChange: 0=未激活 1=已激活 2=激活中 3=激活关闭中。 */
+  private onWifiStateChange = (state: number): void => {
+    DebugLog.log('Index', `wifiStateChange state=${state} isConnected=${this.isConnected}`);
+    if (this.netRestoreTimer >= 0) {
+      clearTimeout(this.netRestoreTimer);
+    }
+    this.netRestoreTimer = setTimeout(() => {
+      this.netRestoreTimer = -1;
+      this.onNetworkChanged();
+    }, Index.NET_RECHECK_DELAY_MS);
+  }
+
+  /** 网络变化后复查：对齐安卓"连上/断开各发一次粘性事件刷新各页面"。
+   *  断网：直接把连接状态置回 false；联网：不自动重连，仅清失败计数，
+   *  由下一次 3 秒状态轮询判定真实状态（避免像安卓那样在中间态反复触发重连）。 */
+  private onNetworkChanged(): void {
+    if (!this.isConnected) {
+      return;
+    }
+    const wifiActive: boolean = wifiManager.isConnected();
+    DebugLog.log('Index', `netChanged recheck wifiConnected=${wifiActive}`);
+    if (!wifiActive) {
+      this.markOffline('WiFi disconnected');
+    } else {
+      // WiFi 已连上，清失败计数，交给状态轮询确认打印机协议层是否在线
+      this.connFailCount = 0;
+    }
+  }
+
+  /** 当前目标打印机（守护重连时用于 openSession 重建共享会话） */
+  private currentPrinter(): FoundPrinter {
+    return {
+      name: 'connGuard', address: this.printerAddress, port: this.printerPort,
+      model: '', source: 'manual'
+    };
+  }
+
+  /** 状态轮询：每 3 秒在【共享会话】上查询一次打印机状态，逻辑对齐安卓 MainActivity$34.onResponse：
+   *  - 查询成功 → 失败计数归零（安卓 connectTimeOutNumber=0）
+   *  - 查询失败 → 计数+1；达阈值(10)且未在重连中 → 主动重建会话一次（安卓 discoverWlanDevice）
+   *  - 重连后仍持续失败再次达阈值 → 判定真正掉线：isConnected=false（安卓 onDisconnect）+ 停止轮询
+   *  方案1：queryStatusOnce 只复用现有会话、不再建连；因此重连阶段改为显式 openSession。 */
   private async checkConnection(): Promise<void> {
     if (!this.isConnected) {
       this.connFailCount = 0;
+      this.connReconnecting = false;
       return;
     }
-    // 正在打印/转换时跳过探测：打印期间 socket 会话忙，独立探测可能因端口占用误判
+    // 正在打印/转换时跳过：打印期间协议会话忙，守护查询会与打印事务争用同一打印机
     const page: string = AppStorage.get<string>('currentPage') ?? '';
     if (page === 'print' || page === 'compose' || page === 'printerAlbum') {
       return;
     }
-    const ok: boolean = await this.connGuard.probeReachable(this.printerAddress, this.printerPort);
+    const ok: boolean = await this.connGuard.queryStatusOnce(this.printerAddress, this.printerPort);
     if (ok) {
-      if (this.connFailCount > 0) {
+      if (this.connFailCount > 0 || this.connReconnecting) {
         DebugLog.log('Index', `connGuard recovered after ${this.connFailCount} fails`);
       }
       this.connFailCount = 0;
+      this.connReconnecting = false;
       return;
     }
     this.connFailCount++;
-    DebugLog.log('Index', `connGuard fail ${this.connFailCount}/${Index.CONN_FAIL_LIMIT} ${this.printerAddress}:${this.printerPort}`);
-    if (this.connFailCount >= Index.CONN_FAIL_LIMIT) {
-      this.isConnected = false;
-      this.connFailCount = 0;
-      DebugLog.log('Index', `connGuard -> isConnected=false (printer unreachable)`);
+    DebugLog.log('Index', `connGuard fail ${this.connFailCount}/${Index.CONN_FAIL_LIMIT} reconnecting=${this.connReconnecting}`);
+    if (this.connFailCount < Index.CONN_FAIL_LIMIT) {
+      return;
     }
+    // 计数达阈值：对齐安卓的两阶段处理
+    this.connFailCount = 0;
+    if (!this.connReconnecting) {
+      // 第一阶段：主动重建共享会话一次（安卓 discoverWlanDevice）。
+      // 先 close 作废旧会话，再 openSession 建连+认证，成功后守护下一轮即可在共享会话上查询。
+      this.connReconnecting = true;
+      this.connGuard.close();
+      const reconnected: boolean = await this.connGuard.openSession(this.currentPrinter());
+      DebugLog.log('Index', `connGuard -> reconnect attempt (openSession=${reconnected})`);
+    } else {
+      // 第二阶段：重连后仍失败 → 判定真正掉线，刷新 UI 并停止轮询（安卓 onDisconnect + stopTimer）
+      this.markOffline('printer offline after reconnect');
+    }
+  }
+
+  /** 方案2：socket 被动断链（close/error）回调。会话已被 discovery 层清空，
+   *  这里延迟 2 秒复查（对齐安卓 WiFi 广播后的 2000ms 定时器）：
+   *  - 尝试用 openSession 重建共享会话；成功→连接仍在，恢复计数；失败→计一次失败，
+   *    连续失败交由 checkConnection 的两阶段逻辑最终判定掉线。 */
+  private onPassiveLinkLost = (): void => {
+    DebugLog.log('Index', `passiveLinkLost isConnected=${this.isConnected}`);
+    if (!this.isConnected) {
+      return;
+    }
+    if (this.netRestoreTimer >= 0) {
+      clearTimeout(this.netRestoreTimer);
+    }
+    this.netRestoreTimer = setTimeout(() => {
+      this.netRestoreTimer = -1;
+      if (!this.isConnected) {
+        return;
+      }
+      // WiFi 已断开：无需再建连探测，直接判定掉线（用户断开打印机热点场景）
+      if (!wifiManager.isConnected()) {
+        this.markOffline('WiFi disconnected on passive link lost');
+        return;
+      }
+      // WiFi 仍在但 socket 断了：尝试重建共享会话，结果计入失败计数
+      this.connGuard.openSession(this.currentPrinter()).then((ok: boolean) => {
+        if (ok) {
+          this.connFailCount = 0;
+          this.connReconnecting = false;
+          DebugLog.log('Index', 'passiveLinkLost -> reconnected OK');
+        } else {
+          this.connFailCount++;
+          DebugLog.log('Index', `passiveLinkLost -> recheck fail ${this.connFailCount}/${Index.CONN_FAIL_LIMIT}`);
+          if (this.connFailCount >= Index.CONN_FAIL_LIMIT) {
+            this.markOffline('reconnect failed after passive link lost');
+          }
+        }
+      });
+    }, Index.NET_RECHECK_DELAY_MS);
+  }
+
+  /** 统一掉线收尾：刷新 UI、停止轮询、关闭会话（安卓 onDisconnect + stopTimer） */
+  private markOffline(reason: string): void {
+    this.isConnected = false;
+    this.connFailCount = 0;
+    this.connReconnecting = false;
+    this.connGuard.close();
+    if (this.connTimer >= 0) {
+      clearInterval(this.connTimer);
+      this.connTimer = -1;
+    }
+    DebugLog.log('Index', `connGuard -> isConnected=false (${reason}, poll stopped)`);
   }
 
   /** 返回 tab 根页面时同步高亮对应 Tab */

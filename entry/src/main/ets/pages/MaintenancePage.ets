@@ -28,7 +28,7 @@ export struct MaintenancePage {
   @State productId: string = '';
   @State capabilityText: string = '';
 
-  private discovery: PrinterDiscovery = new PrinterDiscovery();
+  private discovery: PrinterDiscovery = PrinterDiscovery.getInstance();
 
   private printer(): FoundPrinter {
     return {
@@ -191,7 +191,7 @@ export struct MaintenancePage {
       FujiLogo({ logoSize: 26 }).margin({ top: 16, bottom: 14 })
 
       NavBar({ title: '打印机维护', dark: this.dark, fontSize: 19, onBack: () => {
-        this.discovery.close();
+        // 方案1：共享单例会话不随页面返回断开
         this.currentPage = 'settings';
       } })
       .width('88%')

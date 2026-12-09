@@ -123,12 +123,12 @@ check('D-G3 光感强度仅在通用设置页出现一次（无重复标题行�
 check('D-G4 打印设置标题已改名', /NavBar\(\{ title: '打印设置'/.test(settings));
 
 console.log('\n=== E. 版本号与包名回归 ===');
-check('E1 app.json5 版本升到 0.0.1',
-  /"versionName":\s*"0\.0\.1"/.test(app) && /"versionCode":\s*10000001/.test(app));
-check('E2 通用设置页显示版本 0.0.1', generalSettings.includes('APP版本：0.0.1'));
-check('E3 我的页显示版本 0.0.1', profile.includes('版本 0.0.1'));
-check('E5 关于页版本同步到 0.0.1（不再停留 1.0.4）',
-  about.includes('版本 0.0.1') && about.includes("InfoRow('应用版本', '0.0.1')")
+check('E1 app.json5 版本升到 0.0.5',
+  /"versionName":\s*"0\.0\.5"/.test(app) && /"versionCode":\s*10000005/.test(app));
+check('E2 通用设置页显示版本 0.0.5', generalSettings.includes('APP版本：0.0.5'));
+check('E3 我的页显示版本 0.0.5', profile.includes('版本 0.0.5'));
+check('E5 关于页版本同步到 0.0.5（不再停留 1.0.4）',
+  about.includes('版本 0.0.5') && about.includes("InfoRow('应用版本', '0.0.5')")
   && !about.includes('1.0.4'));
 check('E0 我的页去掉"鸿蒙版"字样', !profile.includes('鸿蒙版'));
 check('E0b 通知权限首次进入弹框：EntryAbility loadContent 后调用 requestOnStartup',

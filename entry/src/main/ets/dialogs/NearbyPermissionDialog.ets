@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { PermissionHelper } from '../utils/PermissionHelper';
+import { ThemeHelper } from '../utils/ThemeHelper';
 
 /**
  * 模拟安卓版「发现附近设备」权限说明弹窗。
@@ -10,25 +11,29 @@ import { PermissionHelper } from '../utils/PermissionHelper';
 export struct NearbyPermissionDialog {
   controller?: CustomDialogController;
   context?: common.UIAbilityContext;
+  // 深色模式唯一驱动源：与所有页面一致，直接读 appDarkMode，避免白色卡片刺眼。
+  @StorageLink('appDarkMode') dark: boolean = false;
 
   build() {
     Column({ space: 0 }) {
       Text('发现附近设备')
         .fontSize(20)
         .fontWeight(FontWeight.Bold)
-        .fontColor('#1A1A1A')
+        .fontColor(ThemeHelper.textPrimary(this.dark))
         .alignSelf(ItemAlign.Start)
         .margin({ bottom: 16 })
 
       Text('允许「富士打印」发现并连接附近的打印机设备吗？')
         .fontSize(15)
-        .fontColor('#333333')
+        // 浅色保持原 #333333，深色用 #CCCCCC 保证可读
+        .fontColor(this.dark ? '#CCCCCC' : '#333333')
         .alignSelf(ItemAlign.Start)
         .margin({ bottom: 12 })
 
       Text('用于搜索同一局域网 / Wi-Fi 热点下的小俏印打印机。位置信息仅用于设备发现，不会用于定位。')
         .fontSize(13)
-        .fontColor('#888888')
+        // 浅色保持原 #888888，深色用 #9E9E9E 保证可读
+        .fontColor(this.dark ? '#9E9E9E' : '#888888')
         .alignSelf(ItemAlign.Start)
         .lineHeight(20)
         .margin({ bottom: 24 })
@@ -36,8 +41,9 @@ export struct NearbyPermissionDialog {
       Row({ space: 12 }) {
         Button('拒绝')
           .fontSize(16)
-          .fontColor('#666666')
-          .backgroundColor('#F2F2F2')
+          // 浅色保持原 #666666 / #F2F2F2，深色用 chipBg + 亮灰文字
+          .fontColor(this.dark ? ThemeHelper.textSecondary(this.dark) : '#666666')
+          .backgroundColor(ThemeHelper.chipBg(this.dark))
           .layoutWeight(1)
           .height(44)
           .onClick(() => {
@@ -47,8 +53,9 @@ export struct NearbyPermissionDialog {
 
         Button('允许')
           .fontSize(16)
-          .fontColor('#FFFFFF')
-          .backgroundColor('#E60012')
+          .fontColor(Color.White)
+          // 浅色保持原 #E60012，深色用 accent(#FF5A67)
+          .backgroundColor(ThemeHelper.accent(this.dark))
           .layoutWeight(1)
           .height(44)
           .onClick(async () => {
@@ -65,7 +72,8 @@ export struct NearbyPermissionDialog {
     }
     .padding({ left: 24, right: 24, top: 28, bottom: 28 })
     .width('86%')
-    .backgroundColor(Color.White)
+    // 关键：深色模式用卡片背景，杜绝白色弹框
+    .backgroundColor(this.dark ? ThemeHelper.cardBg(this.dark) : Color.White)
     .borderRadius(20)
   }
 }

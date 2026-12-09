@@ -83,7 +83,7 @@ export struct ComposePage {
   @State progressTotal: number = 0;
   @State copies: number = 1;
 
-  private discovery: PrinterDiscovery = new PrinterDiscovery();
+  private discovery: PrinterDiscovery = PrinterDiscovery.getInstance();
 
   aboutToAppear(): void {
     this.consumePicked();
@@ -91,7 +91,7 @@ export struct ComposePage {
   }
 
   aboutToDisappear(): void {
-    this.discovery.close();
+    // 方案1：共享单例会话不随页面销毁断开
   }
 
   private title(): string {

@@ -48,7 +48,7 @@ export struct PrintAlbumPage {
   @State printing: boolean = false;
   @State printText: string = '';
 
-  private discovery: PrinterDiscovery = new PrinterDiscovery();
+  private discovery: PrinterDiscovery = PrinterDiscovery.getInstance();
   private storageId: number = -1;
   /** 生成令牌：销毁时自增，作废旧请求回调，防止在途 PixelMap 写入已销毁组件造成泄漏 */
   private loadSeq: number = 0;
@@ -66,7 +66,7 @@ export struct PrintAlbumPage {
     for (const t of this.thumbs) {
       t.pm?.release();
     }
-    this.discovery.close();
+    // 方案1：共享单例会话不随页面销毁断开
   }
 
   private printer(): FoundPrinter {
@@ -289,7 +289,7 @@ export struct PrintAlbumPage {
 
         NavBar({ title: '打印机内置相册', dark: this.dark, fontSize: 18, onBack: () => {
           this.releasePreview();
-          this.discovery.close();
+          // 方案1：共享单例会话不随页面返回断开
           this.currentPage = this.albumReturn.length > 0 ? this.albumReturn : 'settings';
         } })
         .width('88%')

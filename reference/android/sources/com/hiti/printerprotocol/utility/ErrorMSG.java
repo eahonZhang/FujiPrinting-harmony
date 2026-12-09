@@ -1,0 +1,14 @@
+package com.hiti.printerprotocol.utility;
+
+/* loaded from: classes.dex */
+public enum ErrorMSG {
+    ERROR_BUSY_INITIAL_1001,
+    ERROR_PRINT_BUSY_1002,
+    ERROR_SIZE_NOT_MATCH_1004,
+    ERROR_FIND_NO_STORAGEID_1005,
+    ERROR_FIND_NO_STORAGEID_1006,
+    ERROR_MODEL_1007,
+    NEED_COVER_OPEN_FOR_EJECT_JAM_1008,
+    NEED_COVER_OPEN_FOR_CLEAN_MODE_1009,
+    PHOTO_OVER_MAX_SIZE_1010
+}

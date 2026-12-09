@@ -129,9 +129,10 @@ check('A20 sendPrintJob 分阶段记录失败原因',
   && /lastPrintError = '图像数据发送失败/.test(discoverySrc));
 check('A21 主题页已删除当前生效/诊断文字（主题稳定后不再需要）',
   !/诊断 dark=/.test(themePageSrc) && !/当前生效：/.test(themePageSrc));
-check('A22 打印页状态未就绪时二次确认',
+check('A22 打印页对齐安卓：只在读不到有效应答时确认，状态码不再拦截打印',
   /confirmNotReady/.test(printPageSrc)
-  && /this\.printerStatusCode !== 1/.test(printPageSrc)
+  && /this\.printerStatusCode < 0/.test(printPageSrc)
+  && !/this\.printerStatusCode !== 1/.test(printPageSrc)
   && /showDialog/.test(printPageSrc));
 check('A23 ★跟随系统优先用 config.colorMode，未定(NOT_SET)才用 resourceManager.getConfigurationSync() 兜底',
   /config\.colorMode === ConfigurationConstant\.ColorMode\.COLOR_MODE_DARK/.test(themeStoreSrc)
@@ -418,6 +419,21 @@ check('V7-2c 12 个页面全部使用 NavBar，无手写返回/取消字样',
   }) && !/Text\('‹'\)\.fontSize/.test(aboutSrc2) && !/Text\('‹'\)\.fontSize/.test(themeSrc2));
 check('V7-2d 一级页 ProfilePage 标题居中（justifyContent Center）',
   /justifyContent\(FlexAlign\.Center\)/.test(profileSrc));
+
+// V8 附近设备权限弹框深色模式（真机截图：深色下弹框仍白色）
+const dialogSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/dialogs/NearbyPermissionDialog.ets'), 'utf8');
+check('V8a 弹框读取唯一深色驱动源 appDarkMode',
+  /@StorageLink\('appDarkMode'\)/.test(dialogSrc));
+check('V8b ★弹框背景随主题：深色用 cardBg(dark)，浅色保持 White（杜绝白色弹框）',
+  /\.backgroundColor\(this\.dark \? ThemeHelper\.cardBg\(this\.dark\) : Color\.White\)/.test(dialogSrc));
+check('V8c 弹框标题/正文/按钮文字均随主题（无残留硬编码浅色专用值）',
+  /ThemeHelper\.textPrimary\(this\.dark\)/.test(dialogSrc)
+  && /this\.dark \? '#CCCCCC' : '#333333'/.test(dialogSrc)
+  && /this\.dark \? '#9E9E9E' : '#888888'/.test(dialogSrc)
+  && /ThemeHelper\.accent\(this\.dark\)/.test(dialogSrc)
+  && /ThemeHelper\.chipBg\(this\.dark\)/.test(dialogSrc));
+check('V8d 弹框导入 ThemeHelper',
+  /import \{ ThemeHelper \} from '\.\.\/utils\/ThemeHelper'/.test(dialogSrc));
 
 console.log('\n=== 结果: ' + pass + ' PASS / ' + fail + ' FAIL ===');
 process.exit(fail === 0 ? 0 : 1);

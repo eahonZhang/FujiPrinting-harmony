@@ -292,12 +292,12 @@ check('D8a 批量3张全部成功', mockBatch(3) === 3);
 check('D8b 批量进度=张数', mockBatch(5) === 5);
 
 // D9: 版本与包名
-check('D9a 版本升到 0.0.1',
-  /"versionName":\s*"0\.0\.1"/.test(app) && /"versionCode":\s*10000001/.test(app));
-check('D9b 通用设置页显示 0.0.1', generalSettings.includes('APP版本：0.0.1'));
-check('D9c 我的页显示 0.0.1', profile.includes('版本 0.0.1'));
-check('D9e 关于页版本同步 0.0.1',
-  about.includes('版本 0.0.1') && about.includes("InfoRow('应用版本', '0.0.1')"));
+check('D9a 版本升到 0.0.5',
+  /"versionName":\s*"0\.0\.5"/.test(app) && /"versionCode":\s*10000005/.test(app));
+check('D9b 通用设置页显示 0.0.5', generalSettings.includes('APP版本：0.0.5'));
+check('D9c 我的页显示 0.0.5', profile.includes('版本 0.0.5'));
+check('D9e 关于页版本同步 0.0.5',
+  about.includes('版本 0.0.5') && about.includes("InfoRow('应用版本', '0.0.5')"));
 check('D9d 包名去掉 .demo',
   /"bundleName":\s*"com\.harmony\.fujiprint"/.test(app)
   && !/\.demo/.test(app.match(/"bundleName":\s*"[^"]+"/)[0]));
@@ -354,11 +354,11 @@ check('D11-13 所有页面 dark 直接 @StorageLink(appDarkMode)（单一响应�
   && !/private get dark\(\)/.test(index)
   && /this\.dark = appliedDark/.test(themePage)
   && /AppStorage\.setOrCreate\('appDarkMode', appliedDark\)/.test(themePage));
-check('D11-12 关于页无逆向字眼、无文档区块、版本 0.0.1',
+check('D11-12 关于页无逆向字眼、无文档区块、版本 0.0.5',
   !/逆向|反编译/.test(about)
   && !/SectionTitle\('文档'\)/.test(about)
   && !/未经真机逐一验证/.test(about)
-  && about.includes('版本 0.0.1'));
+  && about.includes('版本 0.0.5'));
 check('D11-5 直连网关改为 probeDirectPrinter 真实探测（杜绝幽灵设备）',
   /async probeDirectPrinter/.test(discovery) && !/addDirectPrinter\s*\(/.test(connect));
 check('D11-6 探测用独立 socket + 1500ms 短超时',

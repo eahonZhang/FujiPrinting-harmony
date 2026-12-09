@@ -70,7 +70,7 @@ export struct PrintPage {
   /** 调试用：状态响应原始字节（仅调试开关打开时展示，供真机定位状态解析问题） */
   @State diagRawHex: string = '';
 
-  private discovery: PrinterDiscovery = new PrinterDiscovery();
+  private discovery: PrinterDiscovery = PrinterDiscovery.getInstance();
   private statusTimer: number = -1;
 
   aboutToAppear(): void {
@@ -92,7 +92,7 @@ export struct PrintPage {
       clearInterval(this.statusTimer);
       this.statusTimer = -1;
     }
-    this.discovery.close();
+    // 方案1：共享单例会话不随页面销毁断开，交给守护层统一管理
   }
 
   /** 接收相册页返回的选择结果（页面重建后通过 AppStorage 取回） */
@@ -202,7 +202,11 @@ export struct PrintPage {
       }
       const st: PrinterStatus = await this.discovery.getPrinterStatus();
       this.printerStatusCode = st.ok ? st.statusCode : -1;
-      this.printerStatusText = st.ok ? `状态：${st.errorText}` : '状态读取失败';
+      // 对齐安卓：收到有效应答即视为在线可打印。状态码字节(resp[10])真机恒为 0，
+      // 若照字面显示“初始化中”会误导用户以为不能打印，故 code=0 时展示“已连接 · 可打印”。
+      this.printerStatusText = st.ok
+        ? (st.statusCode === 0 ? '状态：已连接 · 可打印' : `状态：${st.errorText}`)
+        : '状态读取失败';
       if (DebugLog.diagVisible()) {
         this.diagRawHex = st.rawHex;
       }
@@ -244,12 +248,19 @@ export struct PrintPage {
     return await ImageEditor.exportJpeg(src, opt, size.width, size.height, quality);
   }
 
-  /** 打印机未就绪时的二次确认：告知状态风险，用户可选择继续（固件可能误报） */
+  /**
+   * 连接可用性确认（对齐安卓 MainActivity$34.onResponse）。
+   * 反编译证实：安卓判定打印机是否在线只看“是否收到有效应答(success)”，
+   * 完全不读状态码——即使状态字节为 0（初始化中）也照常打印。
+   * 真机日志同样证明：状态响应 ok=true（有效应答），但 resp[10] 恒为 0，
+   * 若据此判“未就绪”会造成长期误报、挡住打印。因此这里不再以状态码拦截，
+   * 仅在完全读不到打印机（从未成功建立会话）时才提示。
+   */
   private async confirmNotReady(stateDesc: string): Promise<boolean> {
     try {
       const res: promptAction.ShowDialogSuccessResponse = await promptAction.showDialog({
         title: '打印机状态：' + stateDesc,
-        message: '打印机当前未处于就绪状态，直接打印可能失败。建议点"刷新"等待变为"就绪"，或检查打印机是否已完成初始化。仍要继续打印吗？',
+        message: '当前无法确认打印机是否在线，直接打印可能失败。请检查打印机热点或 Wi-Fi 连接。仍要继续打印吗？',
         buttons: [
           { text: '暂不打印', color: '#666666' },
           { text: '继续打印', color: '#E60012' }
@@ -269,12 +280,12 @@ export struct PrintPage {
     if (this.phase === 'printing' || this.phase === 'converting') {
       return;
     }
-    // 交互修正：打印机状态未就绪（初始化中/暂停/未读到）时先明确告知风险，
-    // 避免"状态明明没就绪却直接发送、然后失败"的困惑。固件可能误报初始化中，故仍允许继续。
-    if (this.printerStatusCode !== 1 && this.printerStatusCode !== 2) {
-      const stateDesc: string = this.printerStatusCode === 0 ? '初始化中'
-        : (this.printerStatusCode === 3 ? '已暂停' : '未知');
-      const go: boolean = await this.confirmNotReady(stateDesc);
+    // 对齐安卓 MainActivity$34.onResponse：判定在线只看“是否收到有效应答”，不看状态码。
+    // 真机日志证明状态响应 ok=true 但状态码字节恒为 0（误报“初始化中”），
+    // 旧逻辑据此弹“未就绪”门挡住了打印。现仅在从未读到有效应答(-1)时才提示，
+    // 状态码 0/1/2/3 一律不拦截，确保可用打印机能正常打印。
+    if (this.printerStatusCode < 0) {
+      const go: boolean = await this.confirmNotReady('未能确认在线');
       if (!go) {
         return;
       }

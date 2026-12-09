@@ -24,7 +24,7 @@ export struct SettingsPage {
   @StorageLink('autoOffSec') autoOffSec: number = 600;
   @StorageLink('printerAddress') printerAddress: string = '192.168.5.1';
   @StorageLink('printerPort') printerPort: number = 54321;
-  private discovery: PrinterDiscovery = new PrinterDiscovery();
+  private discovery: PrinterDiscovery = PrinterDiscovery.getInstance();
   // 唯一深浅色驱动源，直接对齐 legado3-harmony：页面所有配色读 @StorageLink('appDarkMode')。
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
   // 主题切换强制重建开关（保留双保险：状态变量刷新 + 子树重建）
@@ -34,7 +34,7 @@ export struct SettingsPage {
   }
 
   aboutToDisappear(): void {
-    this.discovery.close();
+    // 方案1：共享单例会话不随页面销毁断开
   }
 
   private pickModel(): void {

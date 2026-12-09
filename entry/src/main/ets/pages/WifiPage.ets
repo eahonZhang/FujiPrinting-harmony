@@ -24,7 +24,7 @@ export struct WifiPage {
   @State busy: boolean = false;
   @State statusText: string = '请先让手机连接打印机热点，再填写家里 Wi-Fi 信息';
 
-  private discovery: PrinterDiscovery = new PrinterDiscovery();
+  private discovery: PrinterDiscovery = PrinterDiscovery.getInstance();
 
   private printer(): FoundPrinter {
     return {
@@ -87,7 +87,7 @@ export struct WifiPage {
       FujiLogo({ logoSize: 26 }).margin({ top: 16, bottom: 14 })
 
       NavBar({ title: 'Wi-Fi 配网', dark: this.dark, fontSize: 19, onBack: () => {
-        this.discovery.close();
+        // 方案1：共享单例会话不随页面返回断开
         this.currentPage = 'settings';
       } })
       .width('88%')
