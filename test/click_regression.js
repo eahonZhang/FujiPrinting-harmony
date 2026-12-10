@@ -122,14 +122,20 @@ check('D-G3 光感强度仅在通用设置页出现一次（无重复标题行�
   && !settings.includes('光感强度'));
 check('D-G4 打印设置标题已改名', /NavBar\(\{ title: '打印设置'/.test(settings));
 
-console.log('\n=== E. 版本号与包名回归 ===');
-check('E1 app.json5 版本升到 0.0.5',
-  /"versionName":\s*"0\.0\.5"/.test(app) && /"versionCode":\s*10000005/.test(app));
-check('E2 通用设置页显示版本 0.0.5', generalSettings.includes('APP版本：0.0.5'));
-check('E3 我的页显示版本 0.0.5', profile.includes('版本 0.0.5'));
-check('E5 关于页版本同步到 0.0.5（不再停留 1.0.4）',
-  about.includes('版本 0.0.5') && about.includes("InfoRow('应用版本', '0.0.5')")
-  && !about.includes('1.0.4'));
+console.log('\n=== E. 版本号与包名回归（界面动态读取 app.json5） ===');
+const appVer = (app.match(/"versionName":\s*"([^"]+)"/) || [])[1];
+const appCode = (app.match(/"versionCode":\s*(\d+)/) || [])[1];
+check('E1 app.json5 版本/版本码格式合法且版本码随版本递增',
+  /^\d+\.\d+\.\d+$/.test(appVer || '') && Number(appCode) >= 10000014,
+  'versionName=' + appVer + ' versionCode=' + appCode);
+check('E2 通用设置页版本走 AppVersion.get()（无硬编码）',
+  /\$\{AppVersion\.get\(\)\}/.test(generalSettings) && !/APP版本：0\.0\.\d+/.test(generalSettings));
+check('E3 我的页版本走 AppVersion.get()（无硬编码）',
+  /\$\{AppVersion\.get\(\)\}/.test(profile) && !/版本 0\.0\.\d+/.test(profile));
+check('E5 关于页版本两处走 AppVersion.get()（无硬编码、不留 1.0.4）',
+  /\$\{AppVersion\.get\(\)\}/.test(about)
+  && /InfoRow\('应用版本', AppVersion\.get\(\)\)/.test(about)
+  && !/0\.0\.\d+/.test(about) && !about.includes('1.0.4'));
 check('E0 我的页去掉"鸿蒙版"字样', !profile.includes('鸿蒙版'));
 check('E0b 通知权限首次进入弹框：EntryAbility loadContent 后调用 requestOnStartup',
   /NotificationHelper\.requestOnStartup\(this\.context\)/.test(ability)
@@ -205,17 +211,34 @@ check('J6 探测方法用短超时 TCP connect 且独立 socket',
   /private async probe\(/.test(discovery)
   && /socket\.constructTCPSocketInstance\(\)/.test(discovery)
   && /timeout:\s*1500/.test(discovery));
+// 幽灵设备修复：直连探测必须做协议握手（认证+状态查询+isSuccess），而非纯 TCP 可达
+check('J5a ★直连探测改为协议握手 probePrinterByProtocol，杜绝网关误报幽灵设备',
+  /async probeDirectPrinter/.test(discovery)
+  && /await this\.probePrinterByProtocol\(PRINGO_PRINTER_IP, PRINGO_PRINTER_PORT\)/.test(discovery)
+  && !/await this\.probe\(PRINGO_PRINTER_IP, PRINGO_PRINTER_PORT\)/.test(discovery));
+check('J5b 协议握手含独立socket局部buffer + 认证帧 + 状态查询 + isSuccess 双重校验',
+  /private async probePrinterByProtocol/.test(discovery)
+  && /let buffer: number\[\] = \[\]/.test(discovery)
+  && /REQ_PRINTER_STATUS/.test(discovery)
+  && /this\.isSuccess\(authResp\)/.test(discovery)
+  && /this\.isSuccess\(stResp\)/.test(discovery)
+  && /client\?\.close\(\)/.test(discovery));
+check('J5c ★每轮搜索前 resetDiscovery 清空 found，杜绝"再次搜索设备消失"',
+  /resetDiscovery\(\)/.test(connect)
+  && /this\.discovery\.resetDiscovery\(\)/.test(connect)
+  && /found\.clear\(\)/.test(discovery)
+  && /resetDiscovery\(\): void/.test(discovery));
 check('J7 点连接先 await openSession 验证，成功才置 isConnected=true',
   /const ok: boolean = await this\.discovery\.openSession\(printer\)/.test(connect)
   && /if \(ok\) \{[\s\S]{0,120}?this\.isConnected = true/.test(connect));
-check('J8 连接失败回滚 isConnected=false 且给出提示',
-  /this\.isConnected = false;[\s\S]{0,120}?无法连接/.test(connect));
-check('J9 状态码按反编译 0-3 枚举，不再误报"打印机异常（代码 N）"',
+check('J8 连接失败回滚 isConnected=false 且用源码 ERROR_PRINTER_CONNECT 文案',
+  /this\.isConnected = false;[\s\S]{0,120}?PrinterText\.CONNECT/.test(connect));
+check('J9 状态码用源码文案，不再误报"打印机异常（代码 N）"',
   !/打印机异常（代码/.test(discovery)
-  && /code === 0[\s\S]{0,120}?初始化中/.test(discovery)
-  && /code === 1[\s\S]{0,120}?就绪/.test(discovery)
-  && /code === 2/.test(discovery)
-  && /code === 3[\s\S]{0,120}?已暂停/.test(discovery));
+  && /PrinterText\.INITIALIZING/.test(discovery)
+  && /PrinterText\.PRINTING/.test(discovery)
+  && /code === 0/.test(discovery)
+  && /code === 2/.test(discovery));
 
 console.log('\n=== K. 主题持久化 + 关于页清理（0.0.1）===');
 check('K1 ThemeStore 用 preferences 落盘（put+flush，对齐 AppThemeModeStore）',

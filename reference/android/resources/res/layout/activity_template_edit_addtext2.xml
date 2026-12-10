@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:gravity="center" android:orientation="vertical" android:background="@color/white" android:layout_width="fill_parent" android:layout_height="@dimen/dp_120"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <RelativeLayout android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_10" android:layout_marginTop="@dimen/dp_20" android:layout_marginRight="@dimen/dp_10">
+        <LinearLayout android:orientation="horizontal" android:id="@id/layout_align" android:visibility="visible" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_10" android:layout_alignParentRight="true" android:layout_centerVertical="true">
+            <ImageView android:id="@id/imageview_align_horizontal" android:paddingLeft="@dimen/dp_5" android:paddingRight="@dimen/dp_5" android:visibility="visible" android:clickable="false" android:layout_width="@dimen/dp_34" android:layout_height="@dimen/dp_28" android:src="@drawable/iv_horizontaltext_selector" android:scaleType="fitCenter" android:layout_centerVertical="true" />
+            <ImageView android:id="@id/imageview_align_vertical" android:paddingLeft="@dimen/dp_5" android:paddingRight="@dimen/dp_5" android:visibility="visible" android:clickable="false" android:layout_width="@dimen/dp_34" android:layout_height="@dimen/dp_28" android:src="@drawable/iv_verticaltext_selector" android:scaleType="fitCenter" android:layout_centerVertical="true" />
+        </LinearLayout>
+        <EditText android:textColor="#ff868686" android:id="@id/addtext_ed" android:background="@drawable/edit_background" android:paddingLeft="@dimen/dp_10" android:layout_width="fill_parent" android:layout_height="@dimen/dp_32" android:singleLine="true" android:layout_toLeftOf="@id/layout_align" android:layout_centerVertical="true" android:inputType="text" android:imeOptions="actionSend" />
+    </RelativeLayout>
+    <androidx.recyclerview.widget.RecyclerView android:id="@id/text_color_recycle" android:scrollbars="none" android:layout_width="fill_parent" android:layout_height="@dimen/dp_35" android:layout_marginLeft="@dimen/dp_10" android:layout_marginTop="@dimen/dp_10" android:layout_marginRight="@dimen/dp_10" />
+    <androidx.recyclerview.widget.RecyclerView android:id="@id/text_font_recycle" android:scrollbars="none" android:layout_width="fill_parent" android:layout_height="@dimen/dp_35" android:layout_marginLeft="@dimen/dp_10" android:layout_marginRight="@dimen/dp_10" />
+</LinearLayout>

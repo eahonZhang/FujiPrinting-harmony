@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:tag="layout/activity_file_list_details_0" android:background="@color/main_bg" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <include android:id="@id/file_list_details_top" layout="@layout/activity_top" />
+    <GridView android:id="@id/file_list_details" android:background="@color/main_bg" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_margin="@dimen/dp_5" android:horizontalSpacing="@dimen/dp_2" android:verticalSpacing="@dimen/dp_2" android:numColumns="3" />
+</LinearLayout>

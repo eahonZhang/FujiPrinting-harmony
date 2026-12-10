@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:tag="layout/activity_dialog_edit_layout_0" android:background="@drawable/dialog_bg_white" android:layout_width="@dimen/dp_250" android:layout_height="wrap_content" android:layout_margin="@dimen/dp_60"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@id/dialog_msg" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_20" android:layout_marginBottom="@dimen/dp_20" android:minHeight="@dimen/dp_30">
+        <TextView android:textSize="@dimen/sp_14" android:textColor="@color/fuji_text_gray" android:gravity="center|left" android:layout_gravity="center" android:id="@id/dialog_title" android:background="@drawable/dialog_bg_white" android:padding="@dimen/dp_10" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="" android:lineSpacingExtra="@dimen/dp_3" android:lineSpacingMultiplier="1.2" />
+    </LinearLayout>
+    <CheckBox android:textSize="@dimen/sp_14" android:textColor="@color/black" android:id="@id/checkbox" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_10" android:layout_marginTop="@dimen/dp_5" android:layout_marginBottom="@dimen/dp_5" android:text="@string/dialog_not_to_show" />
+    <View android:background="@color/gray" android:layout_width="fill_parent" android:layout_height="@dimen/dp_1" android:layout_above="@id/dialog_but" />
+    <LinearLayout android:gravity="center" android:orientation="horizontal" android:id="@id/dialog_but" android:background="@drawable/dialog_bg_white" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_below="@id/dialog_title">
+        <Button android:textSize="@dimen/sp_16" android:textColor="@color/black" android:id="@id/dialog_cancle" android:background="@drawable/dialog_bg_white_bottomleft" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/cancel" android:layout_weight="1.0" />
+        <Button android:textSize="@dimen/sp_16" android:textColor="@color/black" android:id="@id/dialog_print_comfirm" android:background="@drawable/dialog_bg_white_bottom" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="@string/determine" />
+        <View android:id="@id/line" android:background="@color/gray" android:layout_width="@dimen/dp_1" android:layout_height="fill_parent" />
+        <Button android:textSize="@dimen/sp_16" android:textColor="@color/black" android:id="@id/dialog_comfirm" android:background="@drawable/dialog_bg_white_bottomright" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/determine" android:layout_weight="1.0" />
+    </LinearLayout>
+</LinearLayout>

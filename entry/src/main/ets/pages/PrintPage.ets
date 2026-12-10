@@ -9,6 +9,7 @@ import { NavBar } from '../components/NavBar';
 import { LiveViewHelper } from '../utils/LiveViewHelper';
 import { NotificationHelper } from '../utils/NotificationHelper';
 import { DebugLog } from '../utils/DebugLog';
+import { PrinterText } from '../utils/PrinterErrors';
 
 const TAG: string = 'PrintPage';
 const DOMAIN: number = 0x0000;
@@ -59,7 +60,7 @@ export struct PrintPage {
 
   @State copies: number = 1;
   @State phase: string = 'idle';        // idle | converting | printing | done | error
-  @State statusText: string = '请选择要打印的照片';
+  @State statusText: string = PrinterText.SELECT_PHOTO;
   @State progressPrinted: number = 0;
   @State progressTotal: number = 0;
   @State printerStatusText: string = '正在读取打印机状态…';
@@ -181,7 +182,7 @@ export struct PrintPage {
     const next: PrintPhoto[] = this.photos.slice();
     next.splice(index, 1);
     this.photos = next;
-    this.statusText = this.photos.length > 0 ? `已选择 ${this.photos.length} 张照片` : '请选择要打印的照片';
+    this.statusText = this.photos.length > 0 ? `已选择 ${this.photos.length} 张照片` : PrinterText.SELECT_PHOTO;
   }
 
   /** 读取打印机状态与信息（silent=轮询刷新，不覆盖已有文本避免闪烁） */
@@ -197,16 +198,21 @@ export struct PrintPage {
     try {
       const printer = this.currentPrinter();
       if (!(await this.discovery.openSession(printer))) {
-        this.printerStatusText = '无法连接打印机，请检查热点或 Wi-Fi';
+        // 源码 ERROR_PRINTER_CONNECT
+        this.printerStatusText = PrinterText.CONNECT;
         return;
       }
       const st: PrinterStatus = await this.discovery.getPrinterStatus();
       this.printerStatusCode = st.ok ? st.statusCode : -1;
-      // 对齐安卓：收到有效应答即视为在线可打印。状态码字节(resp[10])真机恒为 0，
-      // 若照字面显示“初始化中”会误导用户以为不能打印，故 code=0 时展示“已连接 · 可打印”。
+      // 状态文案严格取自安卓 strings.xml（经 PrinterErrors.ets），不臆造。
+      // code=1(空闲/就绪) → PRINT_WAITING "打印机待机中"；0=初始化；2=打印中；3=异常。
+      // 兜底空文案时用 STANDBY 而非 INITIALIZING：整帧[17] 已按源码偏移取真值，
+      // 空闲(1)不该再被误标为"初始化中"。无应答 → ERROR_PRINTER_CONNECT。
+      // 注意：是否拦截打印由 doPrint 的"仅在从未读到有效应答(-1)时才提示"策略决定，
+      // 与此处展示文案无关——展示遵循源码，打印门控遵循真机适配。
       this.printerStatusText = st.ok
-        ? (st.statusCode === 0 ? '状态：已连接 · 可打印' : `状态：${st.errorText}`)
-        : '状态读取失败';
+        ? (st.errorText.length > 0 ? st.errorText : PrinterText.STANDBY)
+        : PrinterText.CONNECT;
       if (DebugLog.diagVisible()) {
         this.diagRawHex = st.rawHex;
       }
@@ -251,10 +257,8 @@ export struct PrintPage {
   /**
    * 连接可用性确认（对齐安卓 MainActivity$34.onResponse）。
    * 反编译证实：安卓判定打印机是否在线只看“是否收到有效应答(success)”，
-   * 完全不读状态码——即使状态字节为 0（初始化中）也照常打印。
-   * 真机日志同样证明：状态响应 ok=true（有效应答），但 resp[10] 恒为 0，
-   * 若据此判“未就绪”会造成长期误报、挡住打印。因此这里不再以状态码拦截，
-   * 仅在完全读不到打印机（从未成功建立会话）时才提示。
+   * 完全不读状态码——状态只作展示，不参与"能否打印"的判定。
+   * 因此这里不再以状态码拦截，仅在完全读不到打印机（从未成功建立会话）时才提示。
    */
   private async confirmNotReady(stateDesc: string): Promise<boolean> {
     try {
@@ -280,16 +284,17 @@ export struct PrintPage {
     if (this.phase === 'printing' || this.phase === 'converting') {
       return;
     }
-    // 对齐安卓 MainActivity$34.onResponse：判定在线只看“是否收到有效应答”，不看状态码。
-    // 真机日志证明状态响应 ok=true 但状态码字节恒为 0（误报“初始化中”），
-    // 旧逻辑据此弹“未就绪”门挡住了打印。现仅在从未读到有效应答(-1)时才提示，
-    // 状态码 0/1/2/3 一律不拦截，确保可用打印机能正常打印。
+    // 对齐安卓 MainActivity$34.onResponse：判定在线只看"是否收到有效应答"，不看状态码。
+    // 0.0.11 已修正状态码偏移（整帧[17]=payload[10]，真机空闲=1）。此处仍只在从未读到
+    // 有效应答(-1)时才提示：状态仅作展示，不拦截打印，确保任何状态下可用打印机都能打印。
     if (this.printerStatusCode < 0) {
       const go: boolean = await this.confirmNotReady('未能确认在线');
       if (!go) {
         return;
       }
     }
+    const printer = this.currentPrinter();
+    DebugLog.log(TAG, `PRINT_TAP photos=${this.photos.length} copies=${this.copies} paper=${this.paperSize} quality=${this.printQuality} statusCode=${this.printerStatusCode} printer=${printer.address}:${printer.port}`);
     this.phase = 'converting';
     this.progressPrinted = 0;
     this.progressTotal = this.photos.length * this.copies;
@@ -312,9 +317,14 @@ export struct PrintPage {
 
     const opt = new PrintJobOptions();
     opt.copies = this.copies;
-    opt.bMSize = this.paperSize === '6英寸' ? 4 : 3;
-    opt.bQlty = this.printQuality === 'high' ? 3 : 2;
-    opt.bSharpen = this.printSharpen;
+    // ★0.0.13：参数值严格走源码映射（此前自造的 4/0/2 是 GetMediaSize/GetPrintLayout/
+    // GetSarpenValue 永不输出的非法值，打印机在 startJob 阶段以 0x42 拒绝）。
+    // 6英寸 = 纸张类型 2（PRINTER_FRAME_TYPE_4x6），对齐安卓 PrintSend.SetPrinterInfo(2,...)。
+    const paperType: number = this.paperSize === '6英寸' ? 2 : 3;
+    opt.bMSize = PrintJobOptions.mediaSize(paperType);        // 6寸→1
+    opt.bPrintLayout = PrintJobOptions.printLayout(paperType); // 6寸→1
+    opt.bQlty = this.printQuality === 'high' ? 2 : 1;          // 源码 isFine true→2 / false→1
+    opt.bSharpen = PrintJobOptions.sharpenCode(this.printSharpen); // UI 弱/中/强→0x88/0x90/0x98
 
     this.phase = 'printing';
     this.statusText = `正在发送到打印机（共 ${this.progressTotal} 张）…`;
@@ -337,14 +347,11 @@ export struct PrintPage {
 
     if (result.done) {
       this.phase = 'done';
-      this.statusText = `打印完成，共 ${result.total} 张。请取走照片。`;
+      this.statusText = `打印完成，共 ${result.total} 张`;
     } else {
       this.phase = 'error';
-      // printBatch 的"第 N 张发送失败"过于笼统，拼上 PrinterDiscovery 记录的具体阶段
-      const detail: string = this.discovery.lastPrintError;
-      this.statusText = result.error.length > 0
-        ? `打印中断：${result.error}${detail.length > 0 ? `（${detail}）` : ''}`
-        : '打印未完成';
+      // 错误文案直接取自源码错误码映射（PrinterErrors.ets / strings.xml），不臆造、不重复拼接
+      this.statusText = result.error.length > 0 ? result.error : this.discovery.lastPrintError;
     }
     // 实况窗：打印结束（完成/中断）
     LiveViewHelper.finish(result.done, result.printed, result.total);
@@ -498,7 +505,7 @@ export struct PrintPage {
           .onClick(() => {
             this.photos = [];
             this.phase = 'idle';
-            this.statusText = '请选择要打印的照片';
+            this.statusText = PrinterText.SELECT_PHOTO;
           })
       }
       .width('88%')

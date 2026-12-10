@@ -1,6 +1,7 @@
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { FujiLogo } from '../components/BrandLogo';
 import { FoundPrinter, PrinterDiscovery } from '../utils/PrinterDiscovery';
+import { PrinterText } from '../utils/PrinterErrors';
 import { NavBar } from '../components/NavBar';
 
 /**
@@ -45,7 +46,7 @@ export struct WifiPage {
     this.statusText = '正在读取打印机当前网络配置…';
     try {
       if (!(await this.discovery.openSession(this.printer()))) {
-        this.statusText = '无法连接打印机，请确认已连接打印机热点';
+        this.statusText = PrinterText.CONNECT;
         return;
       }
       const ssid = await this.discovery.getNetworkInfo();
@@ -68,14 +69,14 @@ export struct WifiPage {
     this.statusText = '正在下发配网信息，请勿断开…';
     try {
       if (!(await this.discovery.openSession(this.printer()))) {
-        this.statusText = '无法连接打印机，请确认已连接打印机热点';
+        this.statusText = PrinterText.CONNECT;
         return;
       }
       const ok = await this.discovery.configureNetwork(this.ssid, this.password);
       if (ok) {
         this.statusText = `配网信息已下发。打印机会尝试连接「${this.ssid}」，\n请把手机切回该 Wi-Fi 后重新搜索打印机。`;
       } else {
-        this.statusText = '配网失败：打印机未确认，请重试或检查密码';
+        this.statusText = PrinterText.CONNECT;
       }
     } finally {
       this.busy = false;

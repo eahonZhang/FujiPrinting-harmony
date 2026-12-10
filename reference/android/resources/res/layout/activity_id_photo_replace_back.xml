@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:tag="layout/activity_id_photo_replace_back_0" android:background="@color/main_bg" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <include android:id="@id/id_photo_re_top_layout" layout="@layout/activity_top" />
+    <ImageView android:id="@id/id_photo_re_image" android:background="@color/grab_green" android:layout_width="fill_parent" android:layout_height="@dimen/dp_300" android:layout_below="@id/id_photo_re_top_layout" />
+    <LinearLayout android:gravity="center" android:background="@color/white" android:layout_width="fill_parent" android:layout_height="@dimen/dp_60" android:layout_alignParentBottom="true">
+        <Button android:textSize="@dimen/sp_14" android:gravity="center" android:id="@id/original_photo_but" android:background="@drawable/dialog_bg_white" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="@string/original_photo" android:layout_weight="1.0" />
+        <Button android:textSize="@dimen/sp_14" android:gravity="center" android:id="@id/white_photo_but" android:background="@drawable/dialog_bg_white" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="@string/White" android:layout_weight="1.0" />
+        <Button android:textSize="@dimen/sp_14" android:gravity="center" android:id="@id/blue_photo_but" android:background="@drawable/dialog_bg_white" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="@string/blue" android:layout_weight="1.0" />
+        <Button android:textSize="@dimen/sp_14" android:gravity="center" android:id="@id/red_photo_but" android:background="@drawable/dialog_bg_white" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="@string/red_text" android:layout_weight="1.0" />
+    </LinearLayout>
+</RelativeLayout>

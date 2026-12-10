@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:tag="layout/activity_stencil_printing_0" android:background="@color/main_bg" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <include android:id="@id/stencil_printing_top" layout="@layout/activity_top" />
+    <RelativeLayout android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_above="@id/stencil_bottom_layout" android:layout_below="@id/stencil_printing_top">
+        <RelativeLayout android:layout_width="@dimen/dp_50" android:layout_height="fill_parent" android:layout_alignParentLeft="true">
+            <ImageView android:id="@id/edit_image_left" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_5" android:src="@mipmap/edit_back_gray" android:layout_centerInParent="true" />
+            <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@id/edit_cancel_text" android:layout_width="@dimen/dp_40" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_5" android:layout_alignParentLeft="true" android:layout_alignParentBottom="true">
+                <ImageView android:background="@drawable/btn_reset_selector" android:layout_width="@dimen/dp_30" android:layout_height="@dimen/dp_30" />
+                <TextView android:textSize="@dimen/sp_13" android:textColor="@color/balck_2" android:gravity="center" android:layout_gravity="center" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/reset" />
+            </LinearLayout>
+        </RelativeLayout>
+        <RelativeLayout android:layout_width="@dimen/dp_50" android:layout_height="fill_parent" android:layout_alignParentRight="true">
+            <ImageView android:id="@id/edit_image_right" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginRight="@dimen/dp_5" android:src="@mipmap/edit_more_gray" android:layout_centerInParent="true" />
+            <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@id/edit_save_text" android:layout_width="@dimen/dp_40" android:layout_height="wrap_content" android:layout_marginRight="@dimen/dp_5" android:layout_alignParentBottom="true" android:layout_centerHorizontal="true">
+                <ImageView android:background="@drawable/btn_save_selector" android:layout_width="@dimen/dp_30" android:layout_height="@dimen/dp_30" />
+                <TextView android:textSize="@dimen/sp_13" android:textColor="@color/balck_2" android:gravity="center" android:layout_gravity="center" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/save" />
+            </LinearLayout>
+            <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@id/edit_switch_text" android:layout_width="@dimen/dp_40" android:layout_height="wrap_content" android:layout_marginRight="@dimen/dp_5" android:layout_alignParentTop="true" android:layout_centerHorizontal="true">
+                <ImageView android:background="@drawable/btn_rotation_selector" android:layout_width="@dimen/dp_30" android:layout_height="@dimen/dp_30" />
+                <TextView android:textSize="@dimen/sp_13" android:textColor="@color/balck_2" android:gravity="center" android:layout_gravity="center" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/rotate" />
+            </LinearLayout>
+        </RelativeLayout>
+        <FrameLayout android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_margin="@dimen/dp_50">
+            <com.asdc.fushi.widget.MyImageView android:layout_gravity="center" android:id="@id/stencil_sticker_panel" android:visibility="visible" android:layout_width="fill_parent" android:layout_height="fill_parent" android:scaleType="matrix" />
+            <com.xinlan.imageeditlibrary.editimage.view.imagezoom.ImageViewTouch android:layout_gravity="center" android:id="@id/stencil_Custom_vp" android:visibility="visible" android:layout_width="fill_parent" android:layout_height="fill_parent" />
+        </FrameLayout>
+    </RelativeLayout>
+    <RelativeLayout android:gravity="center_vertical" android:id="@id/stencil_bottom_layout" android:background="@drawable/login_shape_normal" android:layout_width="fill_parent" android:layout_height="@dimen/dp_100" android:layout_marginTop="@dimen/dp_15" android:layout_marginBottom="@dimen/dp_15" android:layout_alignParentBottom="true" android:layout_marginStart="@dimen/dp_15" android:layout_marginEnd="@dimen/dp_15">
+        <TextView android:textSize="@dimen/sp_16" android:id="@id/stencil_text" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="@dimen/dp_20" android:layout_marginLeft="@dimen/dp_15" android:layout_marginTop="@dimen/dp_5" android:text="@string/template_layout" />
+        <androidx.recyclerview.widget.RecyclerView android:id="@id/stencil_printing_list" android:background="@color/bottom_bg" android:scrollbars="none" android:layout_width="wrap_content" android:layout_height="@dimen/dp_80" android:layout_marginLeft="@dimen/dp_10" android:layout_marginTop="@dimen/dp_5" android:layout_marginRight="@dimen/dp_10" android:layout_marginBottom="@dimen/dp_5" android:layout_below="@id/stencil_text" />
+        <LinearLayout android:orientation="horizontal" android:id="@id/preview_or_print" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="@dimen/dp_40" android:layout_marginLeft="@dimen/dp_15" android:layout_marginRight="@dimen/dp_15" android:layout_marginBottom="@dimen/dp_5" android:layout_alignParentBottom="true">
+            <ImageView android:id="@id/stencil_bt_preview" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginRight="@dimen/dp_10" android:src="@mipmap/documentpreview" android:layout_weight="1.0" />
+            <ImageView android:id="@id/stencil_bt_print" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_10" android:src="@mipmap/documentprint" android:layout_weight="1.0" />
+        </LinearLayout>
+    </RelativeLayout>
+</RelativeLayout>

@@ -62,6 +62,10 @@ struct Index {
    *  不再每 3 秒单独建连/认证/断开抢打印机唯一会话；方案2：socket 被动断链时立即复查。
    *  所有层只改 isConnected，首页/我的页通过 @StorageLink 自动刷新。 */
   private connGuard: PrinterDiscovery = PrinterDiscovery.getInstance();
+  /** 连接成功时记录的"打印机所在 WiFi"SSID，作为掉线判定基准。
+   *  对齐安卓 MainActivity.printssid / mSSID（打印机热点 SSID）。直连模式下手机连上打印机
+   *  热点后 openSession 才成功，故此刻当前 SSID 即打印机热点 SSID。 */
+  private printerSsid: string = '';
   private connTimer: number = -1;
   private connFailCount: number = 0;
   private connReconnecting: boolean = false;
@@ -140,9 +144,47 @@ struct Index {
     this.connGuard.close();
   }
 
-  /** 连接状态变化：重新连上打印机后恢复守护定时器（对齐安卓重连后重启状态轮询） */
+  /** 读取当前连接的 WiFi SSID，对齐安卓 MainActivity.getWifiName()：
+   *  ((WifiManager)getSystemService("wifi")).getConnectionInfo().getSSID().replaceAll("\"", "")。
+   *  鸿蒙用 wifiManager.getLinkedInfoSync()（API18+，本工程 SDK26 支持）。读不到返回空串。 */
+  private readCurrentSsid(): string {
+    try {
+      const info: wifiManager.WifiLinkedInfo = wifiManager.getLinkedInfoSync();
+      const raw: string = (info === undefined || info.ssid === undefined) ? '' : info.ssid;
+      return raw.split('"').join('').trim();
+    } catch (e) {
+      DebugLog.log('Index', `readCurrentSsid error ${JSON.stringify(e)}`);
+      return '';
+    }
+  }
+
+  /** 是否仍连着"打印机所在的那个 WiFi"：对齐安卓 MainActivity 用
+   *  getConnectWifi().getSSID().equals("\"" + printssid + "\"") 判掉线，而非"连着任意WiFi"。
+   *  - 基准已记录且当前 SSID 可读：以两者是否相等为准（断开打印机热点后手机自动连别的网 → 立即掉线）。
+   *  - 基准/当前 SSID 读不到：降级旧判断，避免因权限/系统波动误判，交由 3s 状态轮询兜底。 */
+  private isOnPrinterWifi(): boolean {
+    const current: string = this.readCurrentSsid();
+    if (this.printerSsid.length === 0 || current.length === 0) {
+      return wifiManager.isConnected();
+    }
+    return current === this.printerSsid;
+  }
+
+  /** 连接状态变化：重新连上打印机后记录热点 SSID 基准并恢复守护定时器
+   *  （对齐安卓 MainActivity.printssid/mSSID 记录 + 重连后重启状态轮询） */
   private onConnectedChanged(): void {
-    if (this.isConnected && this.connTimer < 0) {
+    if (!this.isConnected) {
+      return;
+    }
+    // 连接成功瞬间手机必然连着打印机热点：记录其 SSID 作为掉线判定基准
+    const ssid: string = this.readCurrentSsid();
+    if (ssid.length > 0) {
+      this.printerSsid = ssid;
+      DebugLog.log('Index', `record printerSsid="${ssid}"`);
+    } else {
+      DebugLog.log('Index', 'record printerSsid SKIP (empty), fallback to isConnected');
+    }
+    if (this.connTimer < 0) {
       this.connFailCount = 0;
       this.connReconnecting = false;
       this.connTimer = setInterval(() => {
@@ -173,10 +215,11 @@ struct Index {
     if (!this.isConnected) {
       return;
     }
-    const wifiActive: boolean = wifiManager.isConnected();
-    DebugLog.log('Index', `netChanged recheck wifiConnected=${wifiActive}`);
-    if (!wifiActive) {
-      this.markOffline('WiFi disconnected');
+    // 对齐安卓：判"是否还连着打印机热点SSID"，而非"连着任意WiFi"。
+    const onPrinterWifi: boolean = this.isOnPrinterWifi();
+    DebugLog.log('Index', `netChanged recheck onPrinterWifi=${onPrinterWifi} currentSsid="${this.readCurrentSsid()}" base="${this.printerSsid}"`);
+    if (!onPrinterWifi) {
+      this.markOffline('left printer WiFi (SSID changed)');
     } else {
       // WiFi 已连上，清失败计数，交给状态轮询确认打印机协议层是否在线
       this.connFailCount = 0;
@@ -205,6 +248,12 @@ struct Index {
     // 正在打印/转换时跳过：打印期间协议会话忙，守护查询会与打印事务争用同一打印机
     const page: string = AppStorage.get<string>('currentPage') ?? '';
     if (page === 'print' || page === 'compose' || page === 'printerAlbum') {
+      return;
+    }
+    // 对齐安卓：已离开打印机热点SSID → 立即掉线，不等两阶段轮询累计 60 秒。
+    // 覆盖 socket 静默断开（无 error 回调）时仅靠轮询发现的情况。
+    if (!this.isOnPrinterWifi()) {
+      this.markOffline('left printer WiFi on status poll');
       return;
     }
     const ok: boolean = await this.connGuard.queryStatusOnce(this.printerAddress, this.printerPort);
@@ -253,9 +302,9 @@ struct Index {
       if (!this.isConnected) {
         return;
       }
-      // WiFi 已断开：无需再建连探测，直接判定掉线（用户断开打印机热点场景）
-      if (!wifiManager.isConnected()) {
-        this.markOffline('WiFi disconnected on passive link lost');
+      // 已离开打印机热点（SSID 变了）：无需再建连探测，直接判定掉线（用户断开打印机热点场景）
+      if (!this.isOnPrinterWifi()) {
+        this.markOffline(`left printer WiFi on passive link lost (ssid="${this.readCurrentSsid()}" base="${this.printerSsid}")`);
         return;
       }
       // WiFi 仍在但 socket 断了：尝试重建共享会话，结果计入失败计数

@@ -123,10 +123,11 @@ check('A18 PrintPage.OptionChip 用对象字面量按引用传参',
 check('A19 PrintPage 空闲态定时轮询状态',
   /setInterval\(\(\) => \{[\s\S]{0,160}?this\.refreshStatus\(true\)/.test(printPageSrc)
   && /this\.phase === 'idle'/.test(printPageSrc));
-check('A20 sendPrintJob 分阶段记录失败原因',
-  /lastPrintError = '创建打印作业失败'/.test(discoverySrc)
-  && /lastPrintError = '启动打印作业失败/.test(discoverySrc)
-  && /lastPrintError = '图像数据发送失败/.test(discoverySrc));
+check('A20 sendPrintJob 失败文案统一用源码 ERROR_PRINTER_CONNECT',
+  /lastPrintError = PrinterText\.CONNECT/.test(discoverySrc)
+  && /PRINT abort: createJob failed/.test(discoverySrc)
+  && /PRINT abort: startJob failed/.test(discoverySrc)
+  && /PRINT abort: sendData failed/.test(discoverySrc));
 check('A21 主题页已删除当前生效/诊断文字（主题稳定后不再需要）',
   !/诊断 dark=/.test(themePageSrc) && !/当前生效：/.test(themePageSrc));
 check('A22 打印页对齐安卓：只在读不到有效应答时确认，状态码不再拦截打印',

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:id="@id/splash_root" android:tag="layout/activity_start_0" android:background="@color/main_bg" android:fitsSystemWindows="true" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <ImageView android:id="@id/iv_splash_logo" android:visibility="visible" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginBottom="@dimen/btn_min_height" android:src="@mipmap/logo2" android:layout_above="@id/tv_app_name" android:layout_centerHorizontal="true" />
+    <TextView android:id="@id/tv_app_name" android:visibility="invisible" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:layout_centerInParent="true" />
+    <RelativeLayout android:id="@id/splash_dialogt" android:tag="binding_1" android:background="@drawable/dialog_bg_white" android:visibility="visible" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_marginLeft="@dimen/dp_10" android:layout_marginTop="@dimen/dp_50" android:layout_marginRight="@dimen/dp_10" android:layout_marginBottom="@dimen/dp_50">
+        <include android:id="@id/splash_include" android:visibility="visible" layout="@layout/include_splash_web" />
+    </RelativeLayout>
+</RelativeLayout>

@@ -4,6 +4,7 @@ import { ThemeHelper } from '../utils/ThemeHelper';
 import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 import { HdsSceneController, HdsVisualComponent } from '@kit.UIDesignKit';
 import { NavBar } from '../components/NavBar';
+import { PrinterText } from '../utils/PrinterErrors';
 
 /**
  * 机型选择页：还原安卓版第一屏。
@@ -157,7 +158,7 @@ export struct ModelSelectPage {
             ['#E6E6E6', '#CFE0EA', '#EAC4CE', '#DCCFE4'], 0)
 
           Column({ space: 6 }) {
-            Text('请上下翻转产品').fontSize(13).fontColor(ThemeHelper.textHint(this.dark))
+            Text(PrinterText.FLIP_PRODUCT).fontSize(13).fontColor(ThemeHelper.textHint(this.dark))
             Text('查看底部标签确认型号').fontSize(13).fontColor(ThemeHelper.textHint(this.dark))
           }
           .margin({ top: 10 })

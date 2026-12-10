@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:orientation="vertical" android:tag="layout/activity_top_main3_0" android:layout_width="fill_parent" android:layout_height="@dimen/dp_110"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <ImageView android:id="@id/top_log" android:layout_width="@dimen/dp_150" android:layout_height="@dimen/dp_30" android:layout_marginLeft="@dimen/dp_10" android:layout_marginTop="@dimen/dp_20" android:src="@mipmap/fuji_img_logo" android:scaleType="fitStart" android:layout_centerHorizontal="true" />
+    <RelativeLayout android:gravity="center_vertical" android:id="@id/top_back_layout" android:layout_width="wrap_content" android:layout_height="@dimen/dp_40" android:layout_below="@id/top_log">
+        <ImageView android:id="@id/top_setting" android:padding="@dimen/dp_8" android:layout_width="@dimen/dp_45" android:layout_height="@dimen/dp_45" android:layout_marginLeft="@dimen/dp_10" android:src="@mipmap/topsettings2" android:layout_centerVertical="true" />
+        <TextView android:textSize="@dimen/sp_16" android:textColor="@color/black" android:gravity="center_vertical" android:id="@id/top_back_text" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="fill_parent" android:layout_marginLeft="@dimen/dp_28" android:text="@string/return_back" />
+    </RelativeLayout>
+</RelativeLayout>

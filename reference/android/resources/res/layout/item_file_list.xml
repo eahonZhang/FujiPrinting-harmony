@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <TextView android:textSize="@dimen/sp_18" android:textColor="@color/black" android:id="@id/file_time" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_20" android:layout_marginTop="@dimen/dp_20" />
+    <com.asdc.fushi.widget.MyGridview android:id="@id/photo_list" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_margin="@dimen/dp_2" android:horizontalSpacing="@dimen/dp_2" android:verticalSpacing="@dimen/dp_2" android:numColumns="3" />
+</LinearLayout>

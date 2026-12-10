@@ -3,6 +3,7 @@ import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 import { PickerHelper } from '../utils/PickerHelper';
 import { NavBar } from '../components/NavBar';
 import { FoundPrinter, PrinterDiscovery } from '../utils/PrinterDiscovery';
+import { PrinterText } from '../utils/PrinterErrors';
 
 const TAG: string = 'SettingsPage';
 
@@ -89,10 +90,10 @@ export struct SettingsPage {
         this.autoOffSec = seconds;
         ImmersiveHelper.showToast('自动关机已设置：' + label);
       } else {
-        ImmersiveHelper.showToast('设置失败：打印机未确认，请到维护页重试');
+        ImmersiveHelper.showToast(PrinterText.CONNECT);
       }
     } catch (_e) {
-      ImmersiveHelper.showToast('设置失败：连接异常，请到维护页重试');
+      ImmersiveHelper.showToast(PrinterText.CONNECT);
     }
   }
 

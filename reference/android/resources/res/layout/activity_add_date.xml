@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:tag="layout/activity_add_date_0" android:background="@color/main_bg" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <include android:id="@id/add_date_top" layout="@layout/activity_top" />
+    <LinearLayout android:orientation="vertical" android:id="@id/add_date_layout" android:visibility="visible" android:layout_width="wrap_content" android:layout_height="wrap_content">
+        <TextView android:textSize="@dimen/sp_18" android:textColor="@color/black" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_30" android:layout_marginTop="@dimen/dp_20" android:layout_marginRight="@dimen/dp_30" android:text="@string/add_date_content" android:lineSpacingExtra="@dimen/dp_5" />
+        <TextView android:textSize="@dimen/sp_18" android:textColor="@color/black" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_30" android:layout_marginTop="@dimen/dp_15" android:layout_marginRight="@dimen/dp_30" android:text="@string/add_date_warn" />
+        <LinearLayout android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_30" android:layout_marginTop="@dimen/dp_30" android:layout_marginRight="@dimen/dp_30">
+            <TextView android:textSize="@dimen/sp_20" android:textColor="@color/black" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/date_type" />
+            <EditText android:id="@id/date_type_text" android:background="@drawable/edit_background_font" android:paddingLeft="@dimen/dp_10" android:paddingRight="@dimen/dp_10" android:focusable="false" android:layout_width="@dimen/dp_150" android:layout_height="@dimen/dp_40" android:layout_marginLeft="@dimen/dp_10" android:text="dd/mm/yy" android:drawableRight="@mipmap/down_arrow" />
+        </LinearLayout>
+        <LinearLayout android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_30" android:layout_marginTop="@dimen/dp_15" android:layout_marginRight="@dimen/dp_30">
+            <TextView android:textSize="@dimen/sp_20" android:textColor="@color/black" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/display_position" />
+            <EditText android:id="@id/display_position" android:background="@drawable/edit_background_font" android:paddingLeft="@dimen/dp_10" android:paddingRight="@dimen/dp_10" android:focusable="false" android:layout_width="@dimen/dp_150" android:layout_height="@dimen/dp_40" android:layout_marginLeft="@dimen/dp_10" android:text="Bottom Left" android:drawableRight="@mipmap/down_arrow" />
+        </LinearLayout>
+        <LinearLayout android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_30" android:layout_marginTop="@dimen/dp_15" android:layout_marginRight="@dimen/dp_30">
+            <TextView android:textSize="@dimen/sp_20" android:textColor="@color/black" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/date_color" />
+            <EditText android:id="@id/date_color" android:background="@drawable/edit_background_font" android:paddingLeft="@dimen/dp_10" android:paddingRight="@dimen/dp_10" android:focusable="false" android:layout_width="@dimen/dp_150" android:layout_height="@dimen/dp_40" android:layout_marginLeft="@dimen/dp_10" android:text="White" android:drawableRight="@mipmap/down_arrow" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

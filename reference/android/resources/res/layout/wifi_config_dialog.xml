@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:gravity="center_horizontal" android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent" style="@style/WifiDialogStyle"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <EditText android:id="@id/wifiDialogPsw" android:layout_width="fill_parent" android:layout_height="wrap_content" android:password="true" android:singleLine="true" />
+    <LinearLayout android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_weight="2.0">
+        <Button android:layout_gravity="center_horizontal" android:id="@id/wifiDialogCancel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/cancel" android:layout_weight="1.0" />
+        <Button android:layout_gravity="center_horizontal" android:id="@id/wifiDialogCertain" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/determine" android:layout_weight="1.0" />" </LinearLayout>
+</LinearLayout>

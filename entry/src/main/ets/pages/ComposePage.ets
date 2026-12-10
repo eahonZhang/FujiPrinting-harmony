@@ -5,6 +5,7 @@ import { ImageUtil, TargetSize } from '../utils/ImageUtil';
 import { FoundPrinter, PrintJobOptions, PrintProgress, PrinterDiscovery } from '../utils/PrinterDiscovery';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { NavBar } from '../components/NavBar';
+import { PrinterText } from '../utils/PrinterErrors';
 
 const TAG: string = 'ComposePage';
 const DOMAIN: number = 0x0000;
@@ -241,8 +242,12 @@ export struct ComposePage {
 
     const opt = new PrintJobOptions();
     opt.copies = this.copies;
-    opt.bMSize = this.paperSize === '6英寸' ? 4 : 3;
-    opt.bQlty = this.printQuality === 'high' ? 3 : 2;
+    // 0.0.13：参数值严格走源码映射（对齐 PrintPage）
+    const paperType: number = this.paperSize === '6英寸' ? 2 : 3;
+    opt.bMSize = PrintJobOptions.mediaSize(paperType);
+    opt.bPrintLayout = PrintJobOptions.printLayout(paperType);
+    opt.bQlty = this.printQuality === 'high' ? 2 : 1;
+    // bSharpen 用 PrintJobOptions 默认 0xA0（源码 sharpenValue=4 → GetSarpenValue(4)）
 
     const printer: FoundPrinter = {
       name: this.selectedModel,
@@ -260,7 +265,7 @@ export struct ComposePage {
 
     if (result.done) {
       this.phase = 'done';
-      this.statusText = '打印完成，请取走照片。';
+      this.statusText = `${PrinterText.PRINT_COMPLETED}，${PrinterText.REMOVE_PHOTO}`;
     } else {
       this.phase = 'error';
       this.statusText = result.error.length > 0 ? `打印中断：${result.error}` : '打印未完成';

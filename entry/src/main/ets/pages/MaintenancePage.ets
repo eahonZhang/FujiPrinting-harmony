@@ -1,6 +1,7 @@
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { FujiLogo } from '../components/BrandLogo';
 import { FoundPrinter, PrinterDiscovery, PrinterInfo, PrinterStatus } from '../utils/PrinterDiscovery';
+import { PrinterText } from '../utils/PrinterErrors';
 import { NavBar } from '../components/NavBar';
 
 /**
@@ -42,7 +43,7 @@ export struct MaintenancePage {
 
   async ensureSession(): Promise<boolean> {
     if (!(await this.discovery.openSession(this.printer()))) {
-      this.statusText = '无法连接打印机，请检查热点或 Wi-Fi';
+      this.statusText = PrinterText.CONNECT;
       return false;
     }
     return true;
@@ -59,7 +60,7 @@ export struct MaintenancePage {
         return;
       }
       const st: PrinterStatus = await this.discovery.getPrinterStatus();
-      this.statusText = st.ok ? `状态：${st.errorText}` : '状态读取失败';
+      this.statusText = st.ok ? st.errorText : (st.errorText.length > 0 ? st.errorText : PrinterText.CONNECT);
       const info: PrinterInfo = await this.discovery.getPrinterInfo();
       if (info.ok) {
         const parts: string[] = [];
@@ -92,13 +93,13 @@ export struct MaintenancePage {
       return;
     }
     this.busy = true;
-    this.statusText = '正在执行清洁，请等待约 60 秒…';
+    this.statusText = PrinterText.CLEANING;
     try {
       if (!(await this.ensureSession())) {
         return;
       }
       const ok = await this.discovery.runCleanMode();
-      this.statusText = ok ? '清洁指令已执行，等待打印机完成' : '清洁失败：打印机未确认';
+      this.statusText = ok ? '清洁指令已执行，等待打印机完成' : PrinterText.CONNECT;
     } finally {
       this.busy = false;
     }
@@ -115,7 +116,7 @@ export struct MaintenancePage {
         return;
       }
       const ok = await this.discovery.recoverPaperJam();
-      this.statusText = ok ? '卡纸恢复指令已执行' : '卡纸恢复失败：打印机未确认';
+      this.statusText = ok ? '卡纸恢复指令已执行' : PrinterText.CONNECT;
     } finally {
       this.busy = false;
     }
@@ -132,7 +133,7 @@ export struct MaintenancePage {
         return;
       }
       const ok = await this.discovery.errorRecovery();
-      this.statusText = ok ? '打印机已复位' : '复位失败：打印机未确认';
+      this.statusText = ok ? '打印机已复位' : PrinterText.CONNECT;
     } finally {
       this.busy = false;
     }
@@ -153,7 +154,7 @@ export struct MaintenancePage {
         this.autoOffSec = seconds;
         this.statusText = seconds === 0xFFFF ? '已关闭自动关机' : `已设置 ${Math.round(seconds / 60)} 分钟自动关机`;
       } else {
-        this.statusText = '设置失败：打印机未确认';
+        this.statusText = PrinterText.CONNECT;
       }
     } finally {
       this.busy = false;

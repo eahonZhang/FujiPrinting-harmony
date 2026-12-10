@@ -183,7 +183,7 @@ console.log('\n=== D. mock 打印全流程（反编译状态机）===');
 const HEADER = [0x00, 0x09, 0x80, 0x00];
 const SUCCESS = [0x00, 0x09, 0x40, 0x00];
 const AUTH_KEY = 'hiti';
-const FRAMES_PER_PHOTO = 5;
+const FRAMES_PER_PHOTO = 4; // 小俏印 P462：每张 4 帧（对齐安卓 GetPrinterPageNumber）
 
 function authReq() {
   const r = [0x00, 0x09, 0x80, 0x00, 0x06, 0x01, 0x07, 0x01, 0x10, 0x04];
@@ -258,11 +258,11 @@ function progress(deltaFrames, total) {
   const printed = deltaFrames > 0 ? Math.min(total, Math.floor(deltaFrames / FRAMES_PER_PHOTO)) : 0;
   return { printed, total, done: printed >= total };
 }
-check('D6a 3张=15帧 已完成', (()=>{const p=progress(15,3); return p.printed===3 && p.done;})());
-check('D6b 14帧 只算2张', progress(14,3).printed === 2);
+check('D6a 3张=12帧 已完成', (()=>{const p=progress(12,3); return p.printed===3 && p.done;})());
+check('D6b 11帧 只算2张', progress(11,3).printed === 2);
 check('D6c 帧数停滞不倒退', progress(0,3).printed === 0);
 check('D6d 超发帧数被截断到 total', progress(99,3).printed === 3);
-check('D6e FRAMES_PER_PHOTO=5 与源码一致', discovery.includes('FRAMES_PER_PHOTO: number = 5'));
+check('D6e FRAMES_PER_PHOTO=4（P462）与源码一致', discovery.includes('FRAMES_PER_PHOTO: number = 4'));
 
 function mockPrintOnce(imageLen, opt) {
   const steps = [];
@@ -291,16 +291,73 @@ function mockBatch(n) {
 check('D8a 批量3张全部成功', mockBatch(3) === 3);
 check('D8b 批量进度=张数', mockBatch(5) === 5);
 
-// D9: 版本与包名
-check('D9a 版本升到 0.0.5',
-  /"versionName":\s*"0\.0\.5"/.test(app) && /"versionCode":\s*10000005/.test(app));
-check('D9b 通用设置页显示 0.0.5', generalSettings.includes('APP版本：0.0.5'));
-check('D9c 我的页显示 0.0.5', profile.includes('版本 0.0.5'));
-check('D9e 关于页版本同步 0.0.5',
-  about.includes('版本 0.0.5') && about.includes("InfoRow('应用版本', '0.0.5')"));
+// D9: 版本与包名 —— 界面改为运行时从 app.json5 读取（AppVersion），杜绝硬编码不同步
+const appVer = (app.match(/"versionName":\s*"([^"]+)"/) || [])[1];
+const appCode = (app.match(/"versionCode":\s*(\d+)/) || [])[1];
+check('D9a app.json5 版本/版本码格式合法且版本码随版本递增',
+  /^\d+\.\d+\.\d+$/.test(appVer || '') && Number(appCode) >= 10000014,
+  'versionName=' + appVer + ' versionCode=' + appCode);
+const appVersionUtil = read('entry/src/main/ets/utils/AppVersion.ets');
+check('D9z AppVersion 单一真源：getBundleInfoForSelfSync().versionName 读 app.json5',
+  /getBundleInfoForSelfSync/.test(appVersionUtil) && /\.versionName/.test(appVersionUtil)
+  && /static get\(\): string/.test(appVersionUtil));
+const fallbackVer = (appVersionUtil.match(/FALLBACK: string = '([^']+)'/) || [])[1];
+check('D9y AppVersion 兜底值与 app.json5 版本一致',
+  fallbackVer === appVer, 'fallback=' + fallbackVer + ' app=' + appVer);
+check('D9b 通用设置页版本走 AppVersion.get()（无硬编码）',
+  /\$\{AppVersion\.get\(\)\}/.test(generalSettings) && !/APP版本：0\.0\.\d+/.test(generalSettings)
+  && /AppVersion/.test(generalSettings));
+check('D9c 我的页版本走 AppVersion.get()（无硬编码）',
+  /\$\{AppVersion\.get\(\)\}/.test(profile) && !/版本 0\.0\.\d+/.test(profile)
+  && /AppVersion/.test(profile));
+check('D9e 关于页版本两处均走 AppVersion.get()（无硬编码）',
+  /\$\{AppVersion\.get\(\)\}/.test(about) && /InfoRow\('应用版本', AppVersion\.get\(\)\)/.test(about)
+  && !/0\.0\.\d+/.test(about));
 check('D9d 包名去掉 .demo',
   /"bundleName":\s*"com\.harmony\.fujiprint"/.test(app)
   && !/\.demo/.test(app.match(/"bundleName":\s*"[^"]+"/)[0]));
+
+// D9f~D9j: 断网掉线改用 SSID 比对（对齐安卓 MainActivity.getSSID().equals(printssid)）
+check('D9f 连接成功时记录打印机热点SSID基准(printerSsid)',
+  /private printerSsid: string = ''/.test(index)
+  && /this\.printerSsid = ssid/.test(index)
+  && /record printerSsid/.test(index));
+check('D9g 读取当前SSID用 getLinkedInfoSync 且去引号(对齐安卓getWifiName)',
+  /wifiManager\.getLinkedInfoSync\(\)/.test(index)
+  && /split\('"'\)\.join\(''\)/.test(index));
+check('D9h isOnPrinterWifi 以当前SSID与基准相等为准',
+  /private isOnPrinterWifi\(\): boolean/.test(index)
+  && /return current === this\.printerSsid/.test(index));
+check('D9i 三条掉线路径(wifiState/socket/轮询)均用SSID判定而非任意WiFi',
+  (index.match(/this\.isOnPrinterWifi\(\)/g) || []).length >= 3
+  && /if \(!onPrinterWifi\)/.test(index));
+check('D9j 旧"连着任意WiFi即在线"判断仅剩降级兜底分支',
+  (index.match(/wifiManager\.isConnected\(\)/g) || []).length === 1);
+
+// D9k~D9p: startJob 参数值按源码映射（0.0.13，修复 0x42 非法参数）
+const discoverySrc = read('entry/src/main/ets/utils/PrinterDiscovery.ets');
+const printPageSrc = read('entry/src/main/ets/pages/PrintPage.ets');
+const albumPageSrc = read('entry/src/main/ets/pages/PrintAlbumPage.ets');
+const composePageSrc = read('entry/src/main/ets/pages/ComposePage.ets');
+check('D9k mediaSize/printLayout/sharpenCode 源码映射方法存在',
+  /static mediaSize\(paperType: number\): number/.test(discoverySrc)
+  && /static printLayout\(paperType: number\): number/.test(discoverySrc)
+  && /static sharpenCode\(level: number\): number/.test(discoverySrc));
+check('D9l mediaSize 6寸(type2)=1、杜绝自造4',
+  /if \(paperType === 2\) \{ return 1; \}/.test(discoverySrc)
+  && !/bMSize: number = 4/.test(discoverySrc));
+check('D9m sharpenCode 用负补码表 0x80~0xC0，不再传等级值',
+  /\[0x80, 0x88, 0x90, 0x98, 0xA0, 0xA8, 0xB0, 0xB8, 0xC0\]/.test(discoverySrc)
+  && /bSharpen: number = 0xA0/.test(discoverySrc));
+check('D9n bQlty 按 isFine 语义 standard=1/high=2',
+  /this\.printQuality === 'high' \? 2 : 1/.test(printPageSrc));
+check('D9o 三个打印页均走源码映射（无残留 4=6寸硬编码）',
+  /PrintJobOptions\.mediaSize\(paperType\)/.test(printPageSrc)
+  && /PrintJobOptions\.mediaSize\(paperType\)/.test(albumPageSrc)
+  && /PrintJobOptions\.mediaSize\(paperType\)/.test(composePageSrc)
+  && !/=== '6英寸' \? 4 : 3/.test(printPageSrc + albumPageSrc + composePageSrc));
+check('D9p ImageUtil 6寸介质码同步为1',
+  /if \(bMSize === 1\)/.test(read('entry/src/main/ets/utils/ImageUtil.ets')));
 
 // D10: 三项修复（跟随系统 / 焦点框 / 系统返回）
 console.log('\n=== D10. 本次三项修复回归 ===');
@@ -354,27 +411,130 @@ check('D11-13 所有页面 dark 直接 @StorageLink(appDarkMode)（单一响应�
   && !/private get dark\(\)/.test(index)
   && /this\.dark = appliedDark/.test(themePage)
   && /AppStorage\.setOrCreate\('appDarkMode', appliedDark\)/.test(themePage));
-check('D11-12 关于页无逆向字眼、无文档区块、版本 0.0.5',
+check('D11-12 关于页无逆向字眼、无文档区块、版本走 AppVersion 动态读取',
   !/逆向|反编译/.test(about)
   && !/SectionTitle\('文档'\)/.test(about)
   && !/未经真机逐一验证/.test(about)
-  && about.includes('版本 0.0.5'));
+  && /\$\{AppVersion\.get\(\)\}/.test(about));
 check('D11-5 直连网关改为 probeDirectPrinter 真实探测（杜绝幽灵设备）',
   /async probeDirectPrinter/.test(discovery) && !/addDirectPrinter\s*\(/.test(connect));
 check('D11-6 探测用独立 socket + 1500ms 短超时',
   /private async probe\(/.test(discovery)
   && /socket\.constructTCPSocketInstance\(\)/.test(discovery)
   && /timeout:\s*1500/.test(discovery));
+check('D11-15 ★直连探测升级为协议握手（认证+状态PPR应答才认设备，杜绝网关幽灵设备）',
+  /await this\.probePrinterByProtocol\(PRINGO_PRINTER_IP, PRINGO_PRINTER_PORT\)/.test(discovery)
+  && /private async probePrinterByProtocol/.test(discovery)
+  && /this\.isSuccess\(authResp\)/.test(discovery)
+  && /this\.isSuccess\(stResp\)/.test(discovery));
+check('D11-16 ★每轮 startScan 前 resetDiscovery 清缓存（再次搜索设备不再消失）',
+  /this\.discovery\.resetDiscovery\(\)/.test(connect)
+  && /resetDiscovery\(\): void/.test(discovery)
+  && /this\.found\.clear\(\)/.test(discovery));
+check('D11-17 ★P1-1 createJob 读 15 字节应答并读回打印机分配 jobId（resp[10..13]）',
+  /transact\(\[0x00, 0x09, 0x80, 0x00, 0x02, 0x01, 0xFF\], 15, 3000\)/.test(discovery)
+  && /resp\[14\] & 0xFF\) === 0xFF/.test(discovery)
+  && /this\.jobId = this\.byteToInt\(resp, 10, 4\)/.test(discovery));
+check('D11-18 ★P1-1 sendPrintJob 不再本地自增 jobId（全程用打印机分配值）',
+  !/this\.jobId\+\+/.test(discovery)
+  && /jobId 由 createJob 应答读回并全程沿用，不在本地自增/.test(discovery));
+check('D11-19 ★P1-3 framesPerPhotoFor 按机型换算（P462=4 帧，P231/P232=1 帧）',
+  /private framesPerPhotoFor\(productId: string\): number/.test(discovery)
+  && /id\.includes\('P462'\)/.test(discovery)
+  && /return 1;/.test(discovery)
+  && /return 4;/.test(discovery));
+check('D11-20 ★P1-3 printBatch 读机型并传帧数给 waitForPrintComplete',
+  /const productId: string = await this\.getProductId\(\)/.test(discovery)
+  && /this\.framesPerPhotoFor\(productId\)/.test(discovery)
+  && /\}, framesPerPhoto\)/.test(discovery)
+  && /Math\.floor\(delta \/ framesPerPhoto\)/.test(discovery));
+check('D11-21 ★全链路日志 TX/RX 通用收发 + 耗时（transact 可 silent 静默帧轮询）',
+  /private async transact\(req: number\[\], minBytes: number, waitMs: number, silent: boolean = false\)/.test(discovery)
+  && /TX reqLen=/.test(discovery)
+  && /RX len=.*cost=.*ms raw=/.test(discovery)
+  && /REQ_PRINT_FRAME, 7, 1500, true/.test(discovery));
+check('D11-22 ★sendData 收发日志：start/jobId、mask、resp/ok/等待确认耗时',
+  /SEND_DATA start jobId=/.test(discovery)
+  && /SEND_DATA mask=/.test(discovery)
+  && /SEND_DATA resp ok=.*waitAck=.*ms cost=.*ms raw=/.test(discovery));
+check('D11-23 ★帧轮询 FRAME 日志（init/变化/stall）+ WAIT_PRINT 开始/完成/超时/中止',
+  /WAIT_PRINT start total=.*framesPerPhoto=/.test(discovery)
+  && /FRAME init=/.test(discovery)
+  && /FRAME frame=.*delta=.*printed=.*fpp=.*stall=/.test(discovery)
+  && /WAIT_PRINT done printed=/.test(discovery)
+  && /WAIT_PRINT timeout printed=/.test(discovery));
+check('D11-24 ★连接起点/搜索/mDNS/机型/打印入口日志补齐',
+  /connect CLICK/.test(connect)
+  && /startScan BEGIN/.test(connect)
+  && /FOUND \$\{printer.name\}/.test(connect)
+  && /MDNS found type=/.test(discovery)
+  && /MDNS resolved \$\{address\}/.test(discovery)
+  && /PRODUCT_ID ascii=/.test(discovery)
+  && /PRINT_TAP photos=/.test(read('entry/src/main/ets/pages/PrintPage.ets')));
 check('D11-7 点连接先 await openSession 验证，成功才置 isConnected',
   /await this\.discovery\.openSession\(printer\)/.test(connect)
   && /if \(ok\) \{[\s\S]{0,160}?this\.isConnected = true/.test(connect));
-check('D11-8 连接失败回滚 isConnected=false 并提示',
-  /this\.isConnected = false;[\s\S]{0,160}?无法连接/.test(connect));
-check('D11-14 状态码按 0-3 枚举，去掉 errorType 误报（代码 4）',
+check('D11-8 连接失败回滚 isConnected=false 且用源码 ERROR_PRINTER_CONNECT 文案',
+  /this\.isConnected = false;[\s\S]{0,160}?PrinterText\.CONNECT/.test(connect));
+check('D11-14 状态码用源码文案（初始化/打印中），去掉 errorType 误报',
   !/打印机异常（代码/.test(discovery)
-  && /code === 0[\s\S]{0,120}?初始化中/.test(discovery)
-  && /code === 3[\s\S]{0,120}?已暂停/.test(discovery)
+  && /PrinterText\.INITIALIZING/.test(discovery)
+  && /PrinterText\.PRINTING/.test(discovery)
   && !/errorType > 0/.test(discovery));
+check('D11-25 错误文案全部来自源码 strings.xml（PrinterErrors 表，无臆造）',
+  (() => {
+    const f = read('entry/src/main/ets/utils/PrinterErrors.ets');
+    return f.includes("'0401: 打印纸用尽，请更换.'")   // 缺纸
+      && f.includes("'0400: 请将打印纸放在正确的位置.'") // 纸未放好
+      && f.includes("'0500: 卡纸，请阅读用户使用手册，排除错误.'")
+      && f.includes('当前网络连接下无法打印，请检查您的WI-FI连接状态，打印时请勿切换到其他可用网络.')
+      && f.includes('请取走打印好的照片.')
+      && /export function getErrorMSG/.test(f);
+  })());
+check('D11-26 状态查询按源码错误码映射文案（findErrorCode + getErrorMSG）',
+  /private findErrorCode\(/.test(discovery)
+  && /getErrorMSG\(code\)/.test(discovery)
+  && /st\.errorDesc = code/.test(discovery)
+  && /mapped !== PrinterText\.UNKNOWN/.test(discovery));
+check('D11-27 所有失败文案用 PrinterText，无"参数未被打印机接受"等臆造文案',
+  !/参数未被打印机接受/.test(discovery)
+  && !/无法连接打印机，请检查热点/.test(read('entry/src/main/ets/pages/PrintPage.ets'))
+  && /lastPrintError = PrinterText\.CONNECT/.test(discovery)
+  && /error: PrinterText\.TIMEOUT/.test(discovery));
+check('D11-28 ★两段式状态查询：按 GetPSC payload 偏移(+7)读错误描述包，失败降级兜底',
+  /private parseErrorDescription\(resp: number\[\]\): string/.test(discovery)
+  && /resp\[23\] === 0xFF/.test(discovery)          // 前置：payload[16]=整帧[23]
+  && /const len: number = resp\[26\]/.test(discovery) // 长度包第2字节 payload[2]=整帧[26]
+  && /resp\[27 \+ i\]/.test(discovery)              // 描述串整帧[27]起
+  && /let code: string = this\.parseErrorDescription\(resp\)/.test(discovery)
+  && /code = this\.findErrorCode\(resp\)/.test(discovery)); // 兜底扫描
+check('D11-30 ★状态字节偏移+7：整帧[17]=状态/payload[10], [10]=忙/payload[3], [22]=错误类型',
+  /st\.statusCode = resp\[17\]/.test(discovery)
+  && /st\.busy = \(resp\[10\] & 0x80\)/.test(discovery)
+  && /st\.errorType = resp\[22\]/.test(discovery)
+  && !/st\.statusCode = resp\[10\]/.test(discovery)   // 旧误用（整帧[10]=忙标志）必须消失
+  && !/st\.busy = \(resp\[3\]/.test(discovery));
+check('D11-31 ★就绪文案：code=1 用源码 PRINT_WAITING "打印机待机中"，空文案兜底也用它',
+  /if \(code === 1\) \{\s*return PrinterText\.STANDBY;/.test(discovery)
+  && read('entry/src/main/ets/utils/PrinterErrors.ets').includes("STANDBY: string = '打印机待机中'")
+  && /errorText\.length > 0 \? st\.errorText : PrinterText\.STANDBY/.test(read('entry/src/main/ets/pages/PrintPage.ets'))
+  && !/errorText : PrinterText\.INITIALIZING/.test(read('entry/src/main/ets/pages/PrintPage.ets')));
+check('D11-32 状态偏移修复有源码依据注释（PrepareReadBuff(7,0) + (17,0) 覆盖）',
+  /PrepareReadBuff\(7, 0\)/.test(discovery)
+  && /PrepareReadBuff\(17, 0\)/.test(discovery)
+  && /offset=0 覆盖/.test(discovery)
+  && /整帧\[17\]/.test(discovery));
+check('D11-29 ★维护/配网/设置 5 处 NACK 文案对齐源码 PrinterText.CONNECT',
+  (() => {
+    const mtn = read('entry/src/main/ets/pages/MaintenancePage.ets');
+    const wifi = read('entry/src/main/ets/pages/WifiPage.ets');
+    const set = read('entry/src/main/ets/pages/SettingsPage.ets');
+    return !/打印机未确认/.test(mtn + wifi + set)
+      && (mtn.match(/PrinterText\.CONNECT/g) || []).length >= 4
+      && /PrinterText\.CONNECT/.test(wifi)
+      && (set.match(/PrinterText\.CONNECT/g) || []).length >= 2
+      && /PrinterErrors/.test(set);
+  })());
 
 console.log('\n=== E. 消息通知开关 + 打印状态推送（0.0.1）===');
 const notif = read('entry/src/main/ets/utils/NotificationHelper.ets');
@@ -412,6 +572,79 @@ check('E-N11 用户体验计划空开关已彻底删除（源码/测试/README �
   && !/userExperience|用户体验/.test(read('entry/src/main/ets/pages/Index.ets'))
   && !fs.existsSync(path.join(ROOT, 'entry/src/main/ets/components/SettingsDrawer.ets'))
   && !/userExperience|用户体验/.test(read('README.md')));
+
+console.log('\n=== F. 全量源码一致性 —— 7 处交互文案逐字取自 strings.xml（0.0.14）===');
+const printerErrors = read('entry/src/main/ets/utils/PrinterErrors.ets');
+const maintenance = read('entry/src/main/ets/pages/MaintenancePage.ets');
+const album = read('entry/src/main/ets/pages/PrintAlbumPage.ets');
+const compose = read('entry/src/main/ets/pages/ComposePage.ets');
+const cfgSrc = read('reference/android/resources/res/values-zh-rCN/strings.xml');
+const srcStr = (name) => {
+  const m = cfgSrc.match(new RegExp('name="' + name + '">([^<]*)</string>'));
+  return m ? m[1] : null;
+};
+// F1: PrinterText 常量值必须与 strings.xml 逐字一致（含标点）
+const textCases = [
+  ['NO_PRINTER_FOUND', 'toast39'],
+  ['CLEANING', 'clean_processing'],
+  ['GET_ALBUM_FAILED', 'GET_ALBUM_NAME_NUMBERS_FAILED'],
+  ['FLIP_PRODUCT', 'printer_type_tip_one'],
+  ['PRINT_COMPLETED', 'print_completed'],
+  ['SELECT_PHOTO', 'toast33'],
+  ['REMOVE_PHOTO', 'ERROR_PRINTER_0001']
+];
+for (const [constName, resName] of textCases) {
+  const constVal = (printerErrors.match(new RegExp("readonly " + constName + ": string = '([^']*)'")) || [])[1];
+  check('F1-' + constName + ' 逐字等于源码 ' + resName,
+    constVal !== undefined && constVal === srcStr(resName),
+    '常量=' + JSON.stringify(constVal) + ' 源码=' + JSON.stringify(srcStr(resName)));
+}
+// F2: 7 处页面引用源码常量，臆造文案无残留
+check('F2-1 连接页未发现设备用 NO_PRINTER_FOUND',
+  /this\.hint = PrinterText\.NO_PRINTER_FOUND/.test(connect)
+  && !/未发现设备，请确认/.test(connect));
+check('F2-2 维护页清洁用 CLEANING',
+  /this\.statusText = PrinterText\.CLEANING/.test(maintenance)
+  && !/正在执行清洁/.test(maintenance));
+check('F2-3 内置相册读取失败用 GET_ALBUM_FAILED',
+  /this\.hint = PrinterText\.GET_ALBUM_FAILED/.test(album)
+  && !/读取内置相册失败/.test(album));
+check('F2-4 机型提示用 FLIP_PRODUCT（反转产品）',
+  /Text\(PrinterText\.FLIP_PRODUCT\)/.test(model)
+  && !/请上下翻转产品/.test(model));
+check('F2-5 排版打印完成用 PRINT_COMPLETED + REMOVE_PHOTO',
+  /PrinterText\.PRINT_COMPLETED.*PrinterText\.REMOVE_PHOTO/.test(compose)
+  && !/打印完成，请取走照片。/.test(compose));
+check('F2-6 完成通知取走文案用 REMOVE_PHOTO',
+  /PrinterText\.REMOVE_PHOTO/.test(notif) && !/张，请取走照片/.test(notif));
+check('F2-7 选图提示 3 处全用 SELECT_PHOTO',
+  (printPage.match(/PrinterText\.SELECT_PHOTO/g) || []).length >= 3
+  && !/请选择要打印的照片/.test(printPage));
+// F3: 第 8 处空相册源码无精确对应，保留原样并在报告中说明（不臆造套用错误文案）
+check('F3 空相册提示保留（源码无对应，不做臆造替换）',
+  /打印机内置存储中没有照片/.test(album));
+
+console.log('\n=== G. 调试日志导出：剪贴板 + 另存为 txt 文件（0.0.15）===');
+check('G1 import 含 picker（CoreFileKit 导出，SDK 已核实）',
+  /import \{ fileIo, picker \} from '@kit\.CoreFileKit'/.test(generalSettings));
+check('G2 saveLogToFile 用 DocumentViewPicker.save 保存到用户指定位置',
+  /new picker\.DocumentViewPicker\(this\.context\)/.test(generalSettings)
+  && /docPicker\.save\(opts\)/.test(generalSettings)
+  && /newFileNames/.test(generalSettings));
+check('G3 文件名为 fuji-log-时间戳.txt，后缀 txt',
+  /fuji-log-\$\{ts\}\.txt/.test(generalSettings)
+  && /fileSuffixChoices:\s*\['文本文件\|txt'\]/.test(generalSettings));
+check('G4 写入走 fileIo.openSync(WRITE_ONLY|TRUNC) + writeSync + closeSync',
+  /fileIo\.openSync\(uris\[0\], fileIo\.OpenMode\.WRITE_ONLY \| fileIo\.OpenMode\.TRUNC\)/.test(generalSettings)
+  && /fileIo\.writeSync\(file\.fd, text\)/.test(generalSettings)
+  && /fileIo\.closeSync\(file\.fd\)/.test(generalSettings));
+check('G5 用户取消选择器（code=1）静默返回，不误报失败',
+  /e\.code === 1[\s\S]{0,40}?return/.test(generalSettings));
+check('G6 保留剪贴板入口 + 新增另存文件入口，两条路都在',
+  /this\.RowItem\('导出调试日志'[\s\S]{0,200}?this\.exportLog\(\)/.test(generalSettings)
+  && /this\.RowItem\('保存日志为文件'[\s\S]{0,200}?this\.saveLogToFile\(\)/.test(generalSettings));
+check('G7 空日志无可写内容时阻止（沿用 readAll 判空）',
+  /const text: string = DebugLog\.readAll\(\);[\s\S]{0,120}?text\.length === 0/.test(generalSettings));
 
 console.log(`\n=== 结果：${pass} 通过，${fail} 失败 ===\n`);
 process.exit(fail === 0 ? 0 : 1);

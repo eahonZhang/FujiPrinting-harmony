@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:paddingLeft="@dimen/dp_5" android:paddingRight="@dimen/dp_5" android:layout_width="wrap_content" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <com.asdc.fushi.operate.colorpicker.ColorPickerView android:id="@id/color_picker_view" android:tag="portrait" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layerType="software" />
+    <LinearLayout android:id="@id/text_hex_wrapper" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_6" android:layout_marginRight="@dimen/dp_6" android:layout_marginBottom="@dimen/dp_5">
+        <TextView android:textAppearance="?android:textAppearanceSmall" android:gravity="left" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="press_color_to_apply" />
+        <EditText android:id="@id/hex_val" android:visibility="gone" android:layout_width="0.0dip" android:layout_height="wrap_content" android:hint="HEX" android:singleLine="true" android:maxLength="7" android:layout_weight="1.0" android:inputType="textCapCharacters" android:imeOptions="actionDone" />
+    </LinearLayout>
+    <LinearLayout android:orientation="horizontal" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="@dimen/dp_40" android:layout_marginBottom="@dimen/dp_10">
+        <com.asdc.fushi.operate.colorpicker.ColorPickerPanelView android:id="@id/old_color_panel" android:layout_width="0.0px" android:layout_height="fill_parent" android:layout_weight="0.5" />
+        <TextView android:textSize="@dimen/sp_20" android:gravity="center" android:layout_width="wrap_content" android:layout_height="fill_parent" android:layout_marginLeft="@dimen/dp_10" android:layout_marginRight="@dimen/dp_10" android:text="→" />
+        <com.asdc.fushi.operate.colorpicker.ColorPickerPanelView android:id="@id/new_color_panel" android:layout_width="0.0px" android:layout_height="wrap_content" android:layout_weight="0.5" />
+    </LinearLayout>
+</LinearLayout>

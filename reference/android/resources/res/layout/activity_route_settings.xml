@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:tag="layout/activity_route_settings_0" android:background="@color/main_bg" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <include android:id="@id/route_top" layout="@layout/activity_top" />
+    <FrameLayout android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <RelativeLayout android:id="@id/wifi_settings" android:background="@color/main_bg" android:layout_width="fill_parent" android:layout_height="fill_parent">
+            <RelativeLayout android:id="@id/layout_route_setting" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_20">
+                <TextView android:textSize="@dimen/sp_18" android:textColor="@color/black" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_30" android:text="@string/open_router_mode" android:layout_toLeftOf="@id/route_setting" />
+                <com.asdc.fushi.widget.switchbutton.SwitchButton android:layout_gravity="center" android:id="@id/route_setting" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginRight="@dimen/dp_20" android:layout_alignParentEnd="true" app:kswBackColor="@color/switch_back_color" app:kswThumbColor="@color/switch_thumb_color" />
+            </RelativeLayout>
+            <LinearLayout android:orientation="vertical" android:id="@id/input_box_layout" android:visibility="visible" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_24" android:layout_below="@id/layout_route_setting">
+                <TextView android:textSize="@dimen/sp_18" android:textColor="@color/black" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_35" android:text="Wi-Fi SSID" />
+                <EditText android:textColor="@color/line_color" android:id="@id/wifi_ssid_edit" android:background="@drawable/edit_background" android:paddingLeft="@dimen/dp_5" android:layout_width="fill_parent" android:layout_height="@dimen/dp_40" android:layout_marginLeft="@dimen/dp_30" android:layout_marginTop="@dimen/dp_10" android:layout_marginRight="@dimen/dp_30" android:hint="@string/please_enter" />
+                <TextView android:textSize="@dimen/sp_18" android:textColor="@color/black" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_35" android:layout_marginTop="@dimen/dp_10" android:text="@string/password_wifi" />
+                <EditText android:textColor="@color/line_color" android:id="@id/wifi_pwd_edit" android:background="@drawable/edit_background" android:paddingLeft="@dimen/dp_5" android:layout_width="fill_parent" android:layout_height="@dimen/dp_40" android:layout_marginLeft="@dimen/dp_30" android:layout_marginTop="@dimen/dp_10" android:layout_marginRight="@dimen/dp_30" android:hint="@string/please_input_a_password" />
+            </LinearLayout>
+            <Button android:textSize="@dimen/sp_20" android:textColor="@color/white" android:id="@id/save" android:background="@drawable/btn_print_selector" android:layout_width="@dimen/dp_200" android:layout_height="@dimen/dp_45" android:layout_marginBottom="@dimen/dp_24" android:text="@string/config_network" android:layout_alignParentBottom="true" android:layout_centerHorizontal="true" />
+        </RelativeLayout>
+        <LinearLayout android:gravity="center" android:id="@id/progress_layout" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="fill_parent">
+            <ImageView android:layout_gravity="center" android:id="@id/progress_bar" android:visibility="visible" android:layout_width="@dimen/dp_200" android:layout_height="@dimen/dp_200" android:src="@drawable/progress_icon" android:scaleType="center" />
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>

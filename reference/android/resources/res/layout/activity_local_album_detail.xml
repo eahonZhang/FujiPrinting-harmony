@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:orientation="vertical" android:tag="layout/activity_local_album_detail_0" android:background="@color/main_bg" android:clickable="true" android:descendantFocusability="blocksDescendants" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <include android:id="@id/local_album_detail_top" layout="@layout/activity_top" />
+    <GridView android:id="@id/album_detail_gridview" android:background="@color/main_bg" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_margin="@dimen/dp_2" android:horizontalSpacing="@dimen/dp_2" android:verticalSpacing="@dimen/dp_2" android:numColumns="3" android:layout_below="@id/local_album_detail_top" />
+    <LinearLayout android:gravity="center" android:layout_gravity="center" android:orientation="horizontal" android:id="@id/pic_progress" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_centerInParent="true">
+        <ImageView android:id="@id/progress_bar" android:visibility="visible" android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/progress_icon" android:scaleType="center" />
+        <TextView android:textSize="@dimen/sp_18" android:textColor="#ff666666" android:gravity="center_vertical" android:id="@id/progress_text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_8" android:text="@string/sd_pic_loading" />
+    </LinearLayout>
+</RelativeLayout>

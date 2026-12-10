@@ -3,6 +3,7 @@ import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { DebugLog } from './DebugLog';
+import { PrinterText, getErrorMSG } from './PrinterErrors';
 
 const TAG: string = 'PrinterDiscovery';
 const DOMAIN: number = 0x0000;
@@ -13,8 +14,11 @@ const PRINGO_PRINTER_PORT: number = 54321;          // PPR 协议端口
 const SOCKET_TIMEOUT_MS: number = 5000;
 const AUTH_KEY: string = 'hiti';                    // 认证秘钥
 
-// 每张照片占用的打印帧数 = HaveSilver(1) + 4。小俏印带银色膜，取 5 帧。
-const FRAMES_PER_PHOTO: number = 5;
+// 每张照片占用的打印帧数（默认按小俏印 P462）。
+// 依据安卓 GetPrinterPageNumber()（PrinterCommand.java:1181-1202）：P462/P310W/P461 每张 4 帧，
+// P231/P232/P520L/P750L 每张 1 帧。本应用绑定机型为小俏印 P462（PHPrinterManager.java:80、
+// PrintActivity.java:686 均硬编码 TYPE_P462），故默认 4 帧；按机型换算见 framesPerPhotoFor()。
+const FRAMES_PER_PHOTO: number = 4;
 
 // mDNS/NSD 服务类型（HiTi 机型 = 小俏印一代）
 const SERVICE_TYPES: string[] = [
@@ -65,17 +69,47 @@ export interface FoundPrinter {
 export class PrintJobOptions {
   copies: number = 1;
   bFrmt: number = 1;        // SEND_JPEG = 1
-  bQlty: number = 2;
+  bQlty: number = 1;        // 源码 isFine=false → 1（standard）；true → 2（high）
   // 对齐安卓 HitiPPR_SendPhotoPrinbiz / HitiPPR_QuickPrint：
   // 两条打印流程构造 JobInfo 时都把 bType 设为 1（QuickPrint 里 bType=bFrmt=1）。
-  // 旧值 2 无源码依据，真机开始作业时返回“参数未被打印机接受”，故改为 1。
   bType: number = 1;
-  bMSize: number = 4;       // 4=6寸
-  bPrintLayout: number = 0;
+  // ★0.0.13：介质码必须用源码 GetMediaSize(纸张类型) 的输出，不再自造 4=6寸。
+  // 源码手机打印链路 PrintSend.SetPrinterInfo(2,...) → GetMediaSize(2)=1（4x6/6寸）。
+  bMSize: number = 1;
+  bPrintLayout: number = 1; // 源码 GetPrintLayout(2)=1（4x6/6寸）
   bTxtr: number = 0;
   boDuplex: number = 0;
   boMaskColor: number = 0;
-  bSharpen: number = 4;
+  bSharpen: number = 0xA0;  // 源码 sharpenValue=4 → GetSarpenValue(4)=-96=0xA0
+
+  /** 纸张类型 → 介质码 bMSize，逐字对齐安卓 PrinterInfo.GetMediaSize(int)（utility/PrinterInfo.java:34）。
+   *  合法输出仅 {1:5, 2:1, 3:2, 4/6/8:3, 其他:-1}；杜绝自造 4=6寸。 */
+  static mediaSize(paperType: number): number {
+    if (paperType === 1) { return 5; }
+    if (paperType === 2) { return 1; }
+    if (paperType === 3) { return 2; }
+    if (paperType === 4 || paperType === 6 || paperType === 8) { return 3; }
+    return -1;
+  }
+
+  /** 纸张类型 → 打印布局 bPrintLayout，对齐安卓 PrinterInfo.GetPrintLayout(int)（utility/PrinterInfo.java:47）。 */
+  static printLayout(paperType: number): number {
+    if (paperType === 1) { return 5; }
+    if (paperType === 2) { return 1; }
+    if (paperType === 3) { return 2; }
+    if (paperType === 4) { return 3; }
+    if (paperType === 6) { return 0x0C; }
+    if (paperType === 8) { return 8; }
+    return -1;
+  }
+
+  /** 锐化等级 → 协议码，逐字对齐安卓 BasicCommand.GetSarpenValue(int)（printercommand/BasicCommand.java:60）。
+   *  合法输出为负补码 0x80/0x88/.../0xC0，绝不可直接传等级值（如 2）当协议码。 */
+  static sharpenCode(level: number): number {
+    const table: number[] = [0x80, 0x88, 0x90, 0x98, 0xA0, 0xA8, 0xB0, 0xB8, 0xC0];
+    if (level >= 0 && level <= 8) { return table[level]; }
+    return 0x88; // 源码 default=-120=0x88
+  }
 }
 
 /** 打印机状态（来自 Get_Printer_Status 响应） */
@@ -88,6 +122,8 @@ export interface PrinterStatus {
   battery: number;         // -1 未知
   /** 状态响应原始字节（十六进制，诊断用：定位状态码究竟在哪个字节） */
   rawHex: string;
+  /** 安卓下发的错误描述串（ASCII 错误码，如 "0401"），来自两段式状态查询的错误描述包 */
+  errorDesc: string;
 }
 
 /** 打印机信息（来自 Get_Printer_Info 响应） */
@@ -179,10 +215,12 @@ export class PrinterDiscovery {
       try {
         const svc: mdns.DiscoveryService = mdns.createDiscoveryService(context, type);
         svc.on('serviceFound', (info: mdns.LocalServiceInfo) => {
+          DebugLog.log(TAG, `MDNS found type=${type} name=${info.serviceName}`);
           mdns.resolveLocalService(context, info).then((resolved: mdns.LocalServiceInfo) => {
             const host: socket.NetAddress | undefined = resolved.host;
             const address: string = host?.address ?? '';
             if (address.length === 0) {
+              DebugLog.log(TAG, `MDNS resolved no address name=${resolved.serviceName}`);
               return;
             }
             const printer: FoundPrinter = {
@@ -193,31 +231,40 @@ export class PrinterDiscovery {
               source: 'mdns',
               connType: 'Infra'
             };
+            DebugLog.log(TAG, `MDNS resolved ${address}:${printer.port} name=${printer.name}`);
             this.addPrinter(printer, onFound);
           }).catch((err: BusinessError) => {
+            DebugLog.log(TAG, `MDNS resolve FAIL name=${info.serviceName} ${JSON.stringify(err)}`);
             hilog.error(DOMAIN, TAG, 'resolve failed: %{public}s', JSON.stringify(err));
           });
         });
         svc.on('serviceLost', (info: mdns.LocalServiceInfo) => {
+          DebugLog.log(TAG, `MDNS lost name=${info.serviceName}`);
           hilog.info(DOMAIN, TAG, 'service lost: %{public}s', info.serviceName);
         });
         svc.startSearchingMDNS();
+        DebugLog.log(TAG, `MDNS startSearching type=${type}`);
         this.mdnsServices.push(svc);
       } catch (err) {
+        DebugLog.log(TAG, `MDNS start FAIL type=${type} ${JSON.stringify(err)}`);
         hilog.error(DOMAIN, TAG, 'mdns start failed: %{public}s', JSON.stringify(err));
       }
     }
   }
 
   /** 直连热点模式：网关固定 192.168.5.1:54321。
-   *  必须先真实 TCP 探测可达才加入列表——之前无条件加入会显示一个根本不存在的
-   *  "幽灵打印机"，点了连不上却把全局 isConnected 置成 true。现改为探测后上报。 */
+   *  必须做【协议级握手】才加入列表——纯 TCP connect 只能证明该 IP:端口有服务监听，
+   *  无法区分真打印机与路由网关/其他开放端口的设备。真实反馈：手机连普通 Wi-Fi 时
+   *  192.168.5.1 恰好可达（网关），却显示一台根本不存在的"FUJIFILM 小俏印 (直连)"
+   *  幽灵设备。现改为建连+认证+状态查询三项都按 PPR 协议正确应答才认定为真打印机。 */
   async probeDirectPrinter(onFound: (printer: FoundPrinter) => void): Promise<boolean> {
-    const reachable: boolean = await this.probe(PRINGO_PRINTER_IP, PRINGO_PRINTER_PORT);
+    const reachable: boolean = await this.probePrinterByProtocol(PRINGO_PRINTER_IP, PRINGO_PRINTER_PORT);
     if (!reachable) {
-      hilog.info(DOMAIN, TAG, 'probeDirectPrinter: 192.168.5.1 not reachable, skip');
+      DebugLog.log(TAG, `PROBE direct ${PRINGO_PRINTER_IP}:${PRINGO_PRINTER_PORT} handshake FAIL, skip`);
+      hilog.info(DOMAIN, TAG, 'probeDirectPrinter: 192.168.5.1 protocol handshake failed, skip');
       return false;
     }
+    DebugLog.log(TAG, `PROBE direct ${PRINGO_PRINTER_IP}:${PRINGO_PRINTER_PORT} handshake OK`);
     this.addPrinter({
       name: 'FUJIFILM 小俏印 (直连)',
       address: PRINGO_PRINTER_IP,
@@ -227,6 +274,94 @@ export class PrinterDiscovery {
       connType: 'AP'
     }, onFound);
     return true;
+  }
+
+  /**
+   * 协议级可达性探测（搜索设备专用）：独立 socket 完成 建连 + 认证 + 状态查询，
+   * 只有对端按富士 PPR 协议正确应答（isSuccess）才认定为真打印机。
+   *
+   * 与 probe() 的区别：probe() 只做 TCP connect，用于守护掉线快速探测；
+   * 本方法用于"这台设备是不是打印机"的身份判定，杜绝把网关误报成打印机。
+   *
+   * 全程使用局部 socket / buffer，绝不触碰共享会话单例状态（tcpClient/txLock/
+   * responseBuffer），因此不会干扰已建立的打印会话或被守护轮询串台。
+   */
+  private async probePrinterByProtocol(host: string, port: number): Promise<boolean> {
+    let client: socket.TCPSocket | undefined = undefined;
+    let buffer: number[] = [];
+    try {
+      client = socket.constructTCPSocketInstance();
+      const sock: socket.TCPSocket = client;
+      sock.on('message', (msg: socket.SocketMessageInfo) => {
+        const bytes = new Uint8Array(msg.message);
+        for (let i = 0; i < bytes.length; i++) {
+          buffer.push(bytes[i]);
+        }
+      });
+      const netAddr: socket.NetAddress = { address: host, port: port, family: 1 };
+      const opts: socket.TCPConnectOptions = { address: netAddr, timeout: 1500 };
+      await sock.connect(opts);
+
+      const sendRaw = async (data: number[]): Promise<void> => {
+        const buf = new ArrayBuffer(data.length);
+        const view = new Uint8Array(buf);
+        for (let i = 0; i < data.length; i++) {
+          view[i] = data[i] & 0xFF;
+        }
+        await sock.send({ data: buf });
+      };
+      const waitFor = async (minBytes: number, waitMs: number): Promise<number[]> => {
+        const deadline = Date.now() + waitMs;
+        while (buffer.length < minBytes && Date.now() < deadline) {
+          await sleep(40);
+        }
+        const r: number[] = buffer.slice();
+        buffer = [];
+        return r;
+      };
+      const toHex = (r: number[]): string =>
+        r.map((b: number) => (b & 0xFF).toString(16).padStart(2, '0')).join(' ');
+
+      // 第 1 步：认证帧，字节与 authenticate() 完全一致（hiti/hiti）
+      const keyBytes: number[] = [];
+      for (let i = 0; i < AUTH_KEY.length; i++) {
+        keyBytes.push(AUTH_KEY.charCodeAt(i));
+      }
+      const authReq: number[] = [0x00, 0x09, 0x80, 0x00, 0x06, 0x01, 0x07, 0x01, 0x10, 0x04];
+      for (const b of keyBytes) {
+        authReq.push(b);
+      }
+      authReq.push(0x07, 0x01, 0x11, 0x04);
+      for (const b of keyBytes) {
+        authReq.push(b);
+      }
+      authReq.push(0xFF);
+
+      buffer = [];
+      await sendRaw(authReq);
+      const authResp: number[] = await waitFor(4, 2500);
+      if (!this.isSuccess(authResp)) {
+        DebugLog.log(TAG, `probeProtocol AUTH invalid ${host}:${port} raw=${toHex(authResp)}`);
+        return false;
+      }
+
+      // 第 2 步：状态查询帧，确认对端真的按 PPR 协议应答
+      buffer = [];
+      await sendRaw(REQ_PRINTER_STATUS);
+      const stResp: number[] = await waitFor(7, 2000);
+      const ok: boolean = this.isSuccess(stResp);
+      DebugLog.log(TAG, `probeProtocol ${host}:${port} ok=${ok} authRaw=${toHex(authResp)} statusRaw=${toHex(stResp)}`);
+      return ok;
+    } catch (err) {
+      DebugLog.log(TAG, `probeProtocol FAIL ${host}:${port} ${JSON.stringify(err)}`);
+      return false;
+    } finally {
+      try {
+        client?.close();
+      } catch (_e) {
+        /* ignore */
+      }
+    }
   }
 
   /** 对外暴露的可达性探测，供连接守护（Index）做掉线检测。
@@ -297,6 +432,8 @@ export class PrinterDiscovery {
   private socketGeneration: number = 0;
 
   private async connect(host: string, port: number): Promise<boolean> {
+    const t0: number = Date.now();
+    DebugLog.log(TAG, `connect start ${host}:${port} gen=${this.socketGeneration + 1}`);
     try {
       this.tcpClient = socket.constructTCPSocketInstance();
       const gen: number = ++this.socketGeneration;
@@ -326,7 +463,7 @@ export class PrinterDiscovery {
       const netAddr: socket.NetAddress = { address: host, port: port, family: 1 };
       const opts: socket.TCPConnectOptions = { address: netAddr, timeout: SOCKET_TIMEOUT_MS };
       await this.tcpClient.connect(opts);
-      DebugLog.log(TAG, `connect OK ${host}:${port}`);
+      DebugLog.log(TAG, `connect OK ${host}:${port} cost=${Date.now() - t0}ms`);
       return true;
     } catch (err) {
       hilog.error(DOMAIN, TAG, 'connect failed: %{public}s', JSON.stringify(err));
@@ -414,10 +551,14 @@ export class PrinterDiscovery {
    * 先等到最少 minBytes，再等数据静默（120ms 无新增）以确保分片收齐。
    * 整体在事务锁内执行，避免与其他事务（状态轮询 / 打印）交错。
    */
-  private async transact(req: number[], minBytes: number, waitMs: number): Promise<number[]> {
+  private async transact(req: number[], minBytes: number, waitMs: number, silent: boolean = false): Promise<number[]> {
     return await this.withLock(async (): Promise<number[]> => {
+      const t0: number = Date.now();
       this.responseBuffer = [];
       await this.send(req);
+      if (!silent) {
+        DebugLog.log(TAG, `TX reqLen=${req.length} req=${this.toHex(req, 32)}`);
+      }
       const deadline = Date.now() + waitMs;
       while (this.responseBuffer.length < minBytes && Date.now() < deadline) {
         await sleep(40);
@@ -436,6 +577,9 @@ export class PrinterDiscovery {
       }
       const result: number[] = this.responseBuffer.slice();
       this.responseBuffer = [];
+      if (!silent) {
+        DebugLog.log(TAG, `RX len=${result.length} cost=${Date.now() - t0}ms raw=${this.toHex(result)}`);
+      }
       return result;
     });
   }
@@ -451,6 +595,17 @@ export class PrinterDiscovery {
       v = v * 256 + (data[offset + i] & 0xFF);
     }
     return v;
+  }
+
+  /** 字节数组转十六进制串，供日志用。maxBytes>0 时只取前 N 字节并标注省略总数，避免长报文刷屏 */
+  private toHex(data: number[], maxBytes: number = 0): string {
+    const n: number = maxBytes > 0 ? Math.min(data.length, maxBytes) : data.length;
+    let s: string = '';
+    for (let i = 0; i < n; i++) {
+      s += (data[i] & 0xFF).toString(16).padStart(2, '0') + ' ';
+    }
+    const hex: string = s.trim();
+    return (maxBytes > 0 && data.length > maxBytes) ? `${hex}...(+${data.length - maxBytes}B)` : hex;
   }
 
   // ---------------- 打印作业 ----------------
@@ -485,10 +640,29 @@ export class PrinterDiscovery {
     });
   }
 
-  /** 创建作业: 00 09 80 00 02 01 FF */
+  /** 创建作业: 00 09 80 00 02 01 FF
+   *  对齐安卓 SendPhotoPrinbiz.java:331-358：createJob 应答分两段——
+   *   1) 7 字节通用 ACK：resp[2]=0x40, resp[3]=0x00（isSuccess 判据）；
+   *   2) 8 字节作业号包：末字节 0xFF 才算成功，jobId=ByteToInt(pkg,3,4)。
+   *  安卓分两次 ReadResponse(7)/ReadResponse(8) 读；鸿蒙单次事务会把两段收进
+   *  同一 buffer（共 15 字节），第二段从偏移 7 起，故 jobId 在 resp[10..13]、标志在 resp[14]。
+   */
   private async createJob(): Promise<boolean> {
-    const resp = await this.transact([0x00, 0x09, 0x80, 0x00, 0x02, 0x01, 0xFF], 4, 3000);
-    return this.isSuccess(resp);
+    const resp = await this.transact([0x00, 0x09, 0x80, 0x00, 0x02, 0x01, 0xFF], 15, 3000);
+    const ok: boolean = this.isSuccess(resp);
+    DebugLog.log(TAG, `CREATE_JOB resp ok=${ok} len=${resp.length} raw=${resp.map((b: number) => (b & 0xFF).toString(16).padStart(2, '0')).join(' ')}`);
+    if (!ok) {
+      return false;
+    }
+    // 读回打印机分配的作业号（安卓 ByteToInt(readData,3,4)），后续 startJob/sendData 统一使用。
+    if (resp.length >= 15 && (resp[14] & 0xFF) === 0xFF) {
+      this.jobId = this.byteToInt(resp, 10, 4);
+      DebugLog.log(TAG, `CREATE_JOB jobId=${this.jobId} (打印机分配)`);
+    } else {
+      // 真机兼容：若固件只回 ACK 未单独下发作业号包，沿用当前值（首次为 0，历史行为）。
+      DebugLog.log(TAG, `CREATE_JOB 无作业号包，沿用 jobId=${this.jobId}`);
+    }
+    return true;
   }
 
   /** 开始作业（74 字节，TLV 参数） */
@@ -516,8 +690,9 @@ export class PrinterDiscovery {
     DebugLog.log(TAG, `START_JOB req jobId=${this.jobId} size=${imageSize} bType=${opt.bType} bFrmt=${opt.bFrmt} bQlty=${opt.bQlty} bMSize=${opt.bMSize} copies=${opt.copies}`);
     const resp = await this.transact(req, 4, 5000);
     const ok: boolean = this.isSuccess(resp);
-    // 关键诊断：startJob 失败时记录打印机返回的原始字节（错误码在 resp[2]/resp[3]），
-    // 便于定位“参数未被打印机接受”究竟是哪个参数不被接受。
+    // 关键诊断：startJob 应答记录原始字节（resp[2]/resp[3]）。
+    // 安卓 CheckCommandSuccess 要求 resp[2]==0x40 && resp[3]==0x00；0x42 为否定应答
+    // （resp[3]==2 表示作业已完成，其余走 Step_Error → ERROR_PRINTER_CONNECT）。
     DebugLog.log(TAG, `START_JOB resp ok=${ok} len=${resp.length} raw=${resp.map((b: number) => (b & 0xFF).toString(16).padStart(2, '0')).join(' ')}`);
     return ok;
   }
@@ -525,6 +700,7 @@ export class PrinterDiscovery {
   /** 发送数据头（28 字节）+ MaskHeader + 图像数据 */
   private async sendData(imageData: Uint8Array): Promise<boolean> {
     return await this.withLock(async (): Promise<boolean> => {
+      const t0: number = Date.now();
       const len = imageData.length;
       const req: number[] = [
         0x00, 0x09, 0x80, 0x00, 0x04, 0x03, 0x03, 0x02, 0x01, 0x04,
@@ -533,11 +709,13 @@ export class PrinterDiscovery {
         0x01, 0x04, 0x01, 0x01, 0x00, 0x03, 0x04, 0x02, 0x04,
         (len >>> 24) & 0xFF, (len >>> 16) & 0xFF, (len >>> 8) & 0xFF, len & 0xFF, 0xFF
       ];
+      DebugLog.log(TAG, `SEND_DATA start jobId=${this.jobId} len=${len} header=${this.toHex(req)}`);
       this.responseBuffer = [];
       await this.send(req);
       const segLen = len + 9;
       const mask: number[] = [0x01, 0x00, 0x00, 0x00, 0x01,
         (segLen >>> 24) & 0xFF, (segLen >>> 16) & 0xFF, (segLen >>> 8) & 0xFF, segLen & 0xFF];
+      DebugLog.log(TAG, `SEND_DATA mask=${this.toHex(mask)}`);
       await this.send(mask);
       await this.send(Array.from(imageData));
       const start = Date.now();
@@ -546,7 +724,9 @@ export class PrinterDiscovery {
       }
       const resp: number[] = this.responseBuffer.slice();
       this.responseBuffer = [];
-      return this.isSuccess(resp);
+      const ok: boolean = this.isSuccess(resp);
+      DebugLog.log(TAG, `SEND_DATA resp ok=${ok} len=${resp.length} waitAck=${Date.now() - start}ms cost=${Date.now() - t0}ms raw=${this.toHex(resp)}`);
+      return ok;
     });
   }
 
@@ -558,31 +738,33 @@ export class PrinterDiscovery {
     hilog.info(DOMAIN, TAG, `sendPrintJob -> ${printer.address}:${printer.port}, ${imageData.length}B`);
     DebugLog.log(TAG, `PRINT job start ${printer.address}:${printer.port} bytes=${imageData.length} copies=${opt.copies}`);
     this.lastPrintError = '';
+    // 所有失败文案均取自安卓原版 strings.xml（经 PrinterErrors.ets），不臆造。
+    // 安卓各命令失败统一进 Step_Error → GetErrorMSGConnectFail() = ERROR_PRINTER_CONNECT。
     if (!(await this.openSession(printer))) {
-      this.lastPrintError = '无法连接打印机';
+      this.lastPrintError = PrinterText.CONNECT;
       DebugLog.log(TAG, `PRINT abort: openSession failed`);
       return false;
     }
     if (!(await this.createJob())) {
-      this.lastPrintError = '创建打印作业失败';
+      this.lastPrintError = PrinterText.CONNECT;
       hilog.error(DOMAIN, TAG, 'createJob failed');
       DebugLog.log(TAG, `PRINT abort: createJob failed`);
       return false;
     }
     if (!(await this.startJob(imageData.length, opt))) {
-      this.lastPrintError = '启动打印作业失败（参数未被打印机接受）';
+      this.lastPrintError = PrinterText.CONNECT;
       hilog.error(DOMAIN, TAG, 'startJob failed');
       DebugLog.log(TAG, `PRINT abort: startJob failed`);
       return false;
     }
     if (!(await this.sendData(imageData))) {
-      this.lastPrintError = '图像数据发送失败（连接中断或未收到确认）';
+      this.lastPrintError = PrinterText.CONNECT;
       hilog.error(DOMAIN, TAG, 'sendData failed');
       DebugLog.log(TAG, `PRINT abort: sendData failed`);
       return false;
     }
+    // 对齐安卓：jobId 由 createJob 应答读回并全程沿用，不在本地自增。
     DebugLog.log(TAG, `PRINT job sent OK jobId=${this.jobId}`);
-    this.jobId++;
     return true;
   }
 
@@ -590,7 +772,8 @@ export class PrinterDiscovery {
 
   /** 查询累计打印帧数（对应 Get_Print_Frame_Request） */
   async getPrintFrame(): Promise<number> {
-    const resp = await this.transact(REQ_PRINT_FRAME, 7, 1500);
+    // 帧轮询每 1.5s 一次，底层 TX/RX 静默；帧值由 waitForPrintComplete 按变化记录，避免刷屏。
+    const resp = await this.transact(REQ_PRINT_FRAME, 7, 1500, true);
     if (resp.length < 7) {
       return -1;
     }
@@ -599,62 +782,104 @@ export class PrinterDiscovery {
 
   /**
    * 查询打印机状态（对应 Get_Printer_Status_Request）。
-   * 17 字节响应: [3..5]=状态标志, [10]=状态码(1=空闲), [15]=错误类型, [16]=0xFF 结束。
+   *
+   * 【字节偏移基准 —— 0.0.11 关键修复】
+   * 安卓 HitiPPR_PrinterCommand.java:826 DecideNextStepAndPrepareReadBuff(i, i2, ...)
+   * 设置 m_iNeedRead=i、m_offsetRead=i2；ReadResponse(L518) 从 m_lpReadData[m_offsetRead]
+   * 读 i 字节。GetPSC/L216 状态查询分两段读：
+   *   ① PrepareReadBuff(7, 0) 读 7 字节协议头 → CheckCommandSuccess() 校验 [2]=40 [3]=00；
+   *   ② PrepareReadBuff(17, 0) 读 17 字节状态 payload，offset=0 覆盖缓冲开头。
+   * 因此源码里 `readData[10]` 等下标是相对「17 字节 payload」的，不是相对整帧。
+   * 鸿蒙 transact 一次收满整帧（7 字节头 + 17 字节 payload = 24 字节），
+   * 故源码下标需 +7 才是整帧下标：
+   *   busy   = payload[3]  = 整帧[10] 的 bit7
+   *   status = payload[10] = 整帧[17]   （1=空闲/就绪, 0=初始化, 2=打印中, 3=暂停）
+   *   errType= payload[15] = 整帧[22]
+   *   descFlag=payload[16] = 整帧[23]   （!=0xFF 表示后续有错误描述包）
+   * 0.0.6~0.0.10 误用整帧[10]（=payload[3] 忙标志=0）当状态码，导致恒报"初始化中"。
+   * 真机 status 整帧[17]=0x01=IDLE 且能 createJob/startJob，证明此修复正确。
+   *
+   * 文案来源：全部取自安卓原版 APK 的 values-zh-rCN/strings.xml（见 PrinterErrors.ets）。
+   * 状态码按安卓 GetPrinterStatus(byte) 映射：0=初始化, 1=空闲, 2=打印中, 3=暂停。
    */
   async getPrinterStatus(): Promise<PrinterStatus> {
-    const st: PrinterStatus = { ok: false, busy: false, statusCode: -1, errorType: -1, errorText: '', battery: -1, rawHex: '' };
+    const st: PrinterStatus = {
+      ok: false, busy: false, statusCode: -1, errorType: -1,
+      errorText: '', battery: -1, rawHex: '', errorDesc: ''
+    };
     const resp = await this.transact(REQ_PRINTER_STATUS, 7, 1500);
-    // 原始响应字节转成十六进制串，供诊断：确认状态码/errorType 的实际字节位置
+    // 原始响应字节转成十六进制串，供诊断
     st.rawHex = resp.map((b: number) => (b & 0xFF).toString(16).padStart(2, '0')).join(' ');
     if (resp.length < 7) {
-      st.errorText = '打印机无响应';
+      // 安卓 GetErrorMSGConnectFail() = ERROR_PRINTER_CONNECT（无应答视作链路不可达）
+      st.errorText = PrinterText.CONNECT;
       return st;
     }
     st.ok = this.isSuccess(resp);
-    // 关键诊断：把状态响应的全部原始字节 + 成功判定结果落盘。
-    // resp[10] 作为状态码是从安卓源码推断的字节位置，反编译里未保留取值调用点；
-    // 若真机长期显示"初始化中"，此日志可直接证明原始字节里状态码究竟在哪一位。
     DebugLog.log(TAG, `STATUS resp len=${resp.length} ok=${st.ok} raw=${st.rawHex}`);
     if (!st.ok) {
-      st.errorText = '状态查询失败';
+      // 否定应答 0x42 → 安卓 Step_Error → GetErrorMSGConnectFail()
+      st.errorText = PrinterText.CONNECT;
       DebugLog.log(TAG, `STATUS not success (期望 resp[2]=40 resp[3]=00)`);
       return st;
     }
-    if (resp.length >= 11) {
-      st.busy = (resp[3] & 0x80) !== 0;
-      st.statusCode = resp[10];
+    // 状态码等字段相对 17 字节 payload，整帧需 +7（见方法头注释）。
+    // 真机整帧 24 字节：status=payload[10]=整帧[17], busy=payload[3]=整帧[10],
+    // errType=payload[15]=整帧[22], descFlag=payload[16]=整帧[23]。
+    if (resp.length >= 18) {
+      st.busy = (resp[10] & 0x80) !== 0;
+      st.statusCode = resp[17];
     }
-    if (resp.length >= 16) {
-      st.errorType = resp[15];
+    if (resp.length >= 23) {
+      st.errorType = resp[22];
     }
     st.errorText = this.describeStatus(st);
+    // 对齐安卓 GetPSC Step10-12：优先按源码偏移读两段式错误描述串；
+    // 若真机未按该格式下发（如本次无纸时仅回 24 字节 TLV），降级为全 buffer 扫描兜底。
+    // 两段式是"缺纸/卡纸/色带"具体文案的源码来源；均无错误码时保持状态码文案。
+    let code: string = this.parseErrorDescription(resp);
+    if (code.length !== 4) {
+      code = this.findErrorCode(resp);
+    }
+    if (code.length === 4) {
+      const mapped: string = getErrorMSG(code);
+      if (mapped !== PrinterText.UNKNOWN) {
+        st.errorDesc = code;
+        st.errorText = mapped;
+        DebugLog.log(TAG, `STATUS errorCode=${code} -> ${mapped}`);
+      }
+    }
     DebugLog.log(TAG, `STATUS parsed code=${st.statusCode} busy=${st.busy} errorType=${st.errorType} text=${st.errorText}`);
     return st;
   }
 
   /**
    * 状态描述。
-   * 参考安卓版源码 DECOMPILED_SOURCE.txt 的 GetPrinterStatus(byte) 确认状态码只取 0/1/2/3：
-   *   0=初始化中, 1=空闲, 2=打印中, 3=已暂停。
-   * 早期版本把响应 resp[15] 误当作错误类型(errorType)，正常连接时会误报异常，
-   * 但该字节并非错误码（状态枚举里不存在该值），会造成误报。现仅用已确认的状态码判定。
+   * 参考安卓 GetPrinterStatus(byte)(PrinterCommand.java:866) 状态码只取 0/1/2/3：
+   *   0=初始化中, 1=空闲/就绪, 2=打印中, 3=已暂停。
+   * 状态码来自整帧[17]（payload[10]，见 getPrinterStatus 偏移注释）——真机空闲时为 1。
    */
   private describeStatus(st: PrinterStatus): string {
     const code: number = st.statusCode;
+    // 状态码文案逐字取自安卓 strings.xml（经 PrinterText）：
+    //   GetPrinterStatus(0)=ERROR_PRINTER_INITIALIZING, 2=PRINT_BUSY
     if (code === 0) {
-      return '初始化中';
+      return PrinterText.INITIALIZING;
     }
+    // code===1(空闲/就绪)：源码 PRINTER_STATUS_IDLE 无中文资源，
+    // 用 PRINT_WAITING "打印机待机中"（values-zh-rCN:129）展示，绝不臆造。
     if (code === 1) {
-      return '就绪';
+      return PrinterText.STANDBY;
     }
     if (code === 2 || st.busy) {
-      return '打印中';
+      return PrinterText.PRINTING;
     }
+    // 3=已暂停：strings.xml 无独立 PAUSED 中文文案，不臆造，回落 STATE_UNUSUAL。
     if (code === 3) {
-      return '已暂停';
+      return PrinterText.STATE_UNUSUAL;
     }
-    // 非 0-3 的未知值：如实标为未知，不再误报为"异常代码"
-    return '状态未知';
+    // 非 0-3：无源码文案，返回空串由页面层兜底。
+    return '';
   }
 
   /**
@@ -683,6 +908,71 @@ export class PrinterDiscovery {
       }
     }
     return info;
+  }
+
+  /**
+   * 按安卓 GetPSC Step10/11/12 的偏移，从状态应答里读 ASCII 错误描述串。
+   *
+   * 源码链路（HitiPPR_GetPSC.java:238-297）：
+   *   17 字节 payload → payload[16]!=0xFF 表示"还有错误描述包"；
+   *   → PrepareReadBuff(3) 读长度包，长度 = 该包第 2 字节 payload[2]；
+   *   → PrepareReadBuff(len+1) 读描述串，ByteToString(buf,0,len) 取前 len 字节。
+   * 鸿蒙 transact 把 7 字节头 + 17 字节 payload + 后续分片收进同一整帧，
+   * 源码 payload 下标需 +7 换算为整帧下标（同 getPrinterStatus 的偏移修复）：
+   *   descFlag = payload[16] = 整帧[23]
+   *   长度包起点 = 整帧[24]，长度 = 整帧[26]
+   *   描述串起点 = 整帧[27]
+   * 读不到合法 4 位错误码返回空串，由调用方降级到全 buffer 兜底扫描。
+   */
+  private parseErrorDescription(resp: number[]): string {
+    // 前置：整帧至少 24 字节，且整帧[23]!=0xFF（payload[16]，安卓判"有错误描述包"）
+    if (resp.length < 24 || resp[23] === 0xFF) {
+      return '';
+    }
+    // 长度包：从整帧[24] 起 3 字节，长度 = 该包第 2 字节（整帧[26]）
+    if (resp.length < 27) {
+      return '';
+    }
+    const len: number = resp[26] & 0xFF;
+    // 错误码为 4 位数字（如 "0401"）；异常长度直接降级，避免误读 TLV 数据
+    if (len < 4 || len > 16) {
+      return '';
+    }
+    if (resp.length < 27 + len) {
+      return '';
+    }
+    let desc: string = '';
+    for (let i = 0; i < len; i++) {
+      const b: number = resp[27 + i] & 0xFF;
+      if (b >= 0x30 && b <= 0x39) {
+        desc += String.fromCharCode(b);
+      } else {
+        break;
+      }
+    }
+    DebugLog.log(TAG, `STATUS ERROR_DESC offset=27 len=${len} desc=${desc}`);
+    return desc.length === 4 ? desc : '';
+  }
+
+  /**
+   * 从应答字节里找安卓错误描述串里的 4 位数字错误码（如 "0401"）。
+   * 对齐安卓 GetErrorMSG()：打印机下发的错误描述形如 "0401:xxx"，取冒号前的错误码。
+   * 未找到返回空串。此读取不额外发请求，仅扫描已收到的字节，零时序风险。
+   */
+  private findErrorCode(data: number[]): string {
+    let cur: string = '';
+    for (let i = 0; i < data.length; i++) {
+      const b: number = data[i] & 0xFF;
+      if (b >= 0x30 && b <= 0x39) {
+        cur += String.fromCharCode(b);
+        if (cur.length === 4) {
+          return cur;
+        }
+      } else {
+        cur = '';
+      }
+    }
+    return '';
   }
 
   /** 提取长度 >= 3 的连续可打印 ASCII 字符串 */
@@ -798,27 +1088,57 @@ export class PrinterDiscovery {
   // ---------------- 打印完成检测 ----------------
 
   /**
+   * 按机型换算"每张照片占几帧"，对齐安卓 GetPrinterPageNumber()
+   * (HitiPPR_PrinterCommand.java:1181-1202)：
+   *   - P310W(050a) / P461(0509) / P462(5013)：每张 4 帧（帧数/4 = 页数）
+   *   - P231(0504) / P232(0507) / P520L(0502) / P750L(0501)：每张 1 帧（帧数即页数）
+   *   - 未知机型：本应用绑定小俏印 P462（PHPrinterManager.java:80、PrintActivity.java:686），
+   *     回退 4 帧。
+   * 兼容机型名字符串（含 "P462"）与数字码（"5013"/"050a"）两种返回格式。
+   */
+  private framesPerPhotoFor(productId: string): number {
+    const id: string = (productId || '').toUpperCase();
+    // 每张 1 帧的机型
+    if (id.includes('P231') || id.includes('P232') || id.includes('P520L') || id.includes('P750L') ||
+        id.includes('0504') || id.includes('0507') || id.includes('0502') || id.includes('0501')) {
+      return 1;
+    }
+    // 每张 4 帧的机型（P462 小俏印为本机默认）
+    if (id.includes('P310W') || id.includes('P461') || id.includes('P462') ||
+        id.includes('050A') || id.includes('0509') || id.includes('5013')) {
+      return 4;
+    }
+    return FRAMES_PER_PHOTO; // 未知机型回退 4
+  }
+
+  /**
    * 轮询打印帧数直到达到目标张数。
-   * 帧数机制：每张照片占 FRAMES_PER_PHOTO 帧，已打印 = (当前帧 - 起始帧) / 每张帧数。
+   * 帧数机制：已打印 = (当前帧 - 起始帧) / 每张帧数，每张帧数由机型决定（见 framesPerPhotoFor）。
    * 连续多次无进展时查一次状态，判断是否缺纸/卡纸/故障。
    *
    * @param total 期望打印张数
    * @param onProgress 进度回调
+   * @param framesPerPhoto 每张照片帧数（按机型换算；默认 FRAMES_PER_PHOTO）
    */
-  async waitForPrintComplete(total: number, onProgress: (p: PrintProgress) => void): Promise<PrintProgress> {
+  async waitForPrintComplete(total: number, onProgress: (p: PrintProgress) => void,
+                             framesPerPhoto: number = FRAMES_PER_PHOTO): Promise<PrintProgress> {
     const maxWaitMs = 1000 * 60 * 10;
     const start = Date.now();
     let initFrame = -1;
     let lastFrame = -1;
     let stall = 0;
     let printed = 0;
+    DebugLog.log(TAG, `WAIT_PRINT start total=${total} framesPerPhoto=${framesPerPhoto}`);
+    let frameNoRespLogged: boolean = false;
 
     while (Date.now() - start < maxWaitMs) {
       const frame = await this.getPrintFrame();
       if (frame >= 0) {
+        frameNoRespLogged = false;
         if (initFrame < 0) {
           initFrame = frame;
           lastFrame = frame;
+          DebugLog.log(TAG, `FRAME init=${frame} framesPerPhoto=${framesPerPhoto}`);
         }
         if (frame === lastFrame) {
           stall++;
@@ -827,27 +1147,41 @@ export class PrinterDiscovery {
           lastFrame = frame;
         }
         const delta = frame - initFrame;
-        printed = delta > 0 ? Math.floor(delta / FRAMES_PER_PHOTO) : 0;
+        printed = delta > 0 ? Math.floor(delta / framesPerPhoto) : 0;
         if (printed > total) {
           printed = total;
+        }
+        // 只在帧变化 / 每 8 轮（约 12s）打一次，既能看进度又不刷屏
+        if (stall === 0 || stall % 8 === 0) {
+          DebugLog.log(TAG, `FRAME frame=${frame} delta=${delta} printed=${printed}/${total} fpp=${framesPerPhoto} stall=${stall}`);
         }
         const p: PrintProgress = { printed: printed, total: total, done: printed >= total, error: '' };
         onProgress(p);
         if (p.done) {
+          DebugLog.log(TAG, `WAIT_PRINT done printed=${printed}/${total} cost=${Date.now() - start}ms`);
           return p;
         }
         // 长时间无新帧：查状态，失去响应则中止（不再用臆造的 errorType 误判中止）
         if (stall >= 12) {
           const st = await this.getPrinterStatus();
+          DebugLog.log(TAG, `WAIT_PRINT stall=${stall} status ok=${st.ok} code=${st.statusCode}`);
           if (!st.ok) {
-            return { printed: printed, total: total, done: false, error: '打印机失去响应' };
+            // 失去响应：文案取源码 ERROR_PRINTER_CONNECT
+            DebugLog.log(TAG, `WAIT_PRINT abort: printer no response`);
+            return { printed: printed, total: total, done: false, error: st.errorText.length > 0 ? st.errorText : PrinterText.CONNECT };
           }
           stall = 0;
         }
+      } else if (!frameNoRespLogged) {
+        // getPrintFrame 返回 -1：记录一次，避免完全静默
+        DebugLog.log(TAG, `FRAME no response (frame=-1)`);
+        frameNoRespLogged = true;
       }
       await sleep(1500);
     }
-    return { printed: printed, total: total, done: printed >= total, error: '等待打印完成超时' };
+    DebugLog.log(TAG, `WAIT_PRINT timeout printed=${printed}/${total} cost=${Date.now() - start}ms`);
+    // 超时：安卓 GetErrorMSGTimeOut() = ERROR_PRINTER_TIMEOUT
+    return { printed: printed, total: total, done: printed >= total, error: PrinterText.TIMEOUT };
   }
 
   /**
@@ -858,8 +1192,12 @@ export class PrinterDiscovery {
                    onProgress: (p: PrintProgress) => void): Promise<PrintProgress> {
     const total = images.length;
     if (!(await this.openSession(printer))) {
-      return { printed: 0, total: total, done: false, error: '无法连接打印机' };
+      return { printed: 0, total: total, done: false, error: PrinterText.CONNECT };
     }
+    // 对齐安卓：机型在初始化阶段读一次并缓存，按机型换算每张帧数（GetPrinterPageNumber）。
+    const productId: string = await this.getProductId();
+    const framesPerPhoto: number = this.framesPerPhotoFor(productId);
+    DebugLog.log(TAG, `PRINT productId=${productId} framesPerPhoto=${framesPerPhoto}`);
     let doneCount = 0;
     for (let i = 0; i < images.length; i++) {
       const opt = new PrintJobOptions();
@@ -876,7 +1214,9 @@ export class PrinterDiscovery {
 
       const ok = await this.sendPrintJob(printer, images[i], opt);
       if (!ok) {
-        return { printed: doneCount, total: total * baseOpt.copies, done: false, error: `第 ${i + 1} 张发送失败` };
+        // 失败原因透传 sendPrintJob 记录的源码文案（lastPrintError），不臆造"第 N 张失败"
+        return { printed: doneCount, total: total * baseOpt.copies, done: false,
+          error: this.lastPrintError.length > 0 ? this.lastPrintError : PrinterText.CONNECT };
       }
       const result = await this.waitForPrintComplete(baseOpt.copies, (p: PrintProgress) => {
         const overall: PrintProgress = {
@@ -886,7 +1226,7 @@ export class PrinterDiscovery {
           error: ''
         };
         onProgress(overall);
-      });
+      }, framesPerPhoto);
       if (result.error.length > 0 && !result.done) {
         return { printed: doneCount + result.printed, total: total * baseOpt.copies, done: false, error: result.error };
       }
@@ -903,19 +1243,23 @@ export class PrinterDiscovery {
   async getProductId(): Promise<string> {
     const resp = await this.transact(REQ_PRODUCT_ID, 7, 2000);
     if (resp.length < 7 || !this.isSuccess(resp)) {
+      DebugLog.log(TAG, `PRODUCT_ID fail len=${resp.length} raw=${this.toHex(resp)}`);
       return '';
     }
     const strings = this.extractAsciiStrings(resp);
     if (strings.length > 0) {
+      DebugLog.log(TAG, `PRODUCT_ID ascii=${strings[0]} raw=${this.toHex(resp)}`);
       return strings[0];
     }
     // 纯数值机型码：取响应前 4 字节后的第一个非零值
     if (resp.length >= 10) {
       const v: number = this.byteToInt(resp, 6, 2);
       if (v > 0) {
+        DebugLog.log(TAG, `PRODUCT_ID code=${v} raw=${this.toHex(resp)}`);
         return `${v}`;
       }
     }
+    DebugLog.log(TAG, `PRODUCT_ID empty raw=${this.toHex(resp)}`);
     return '';
   }
 
@@ -1115,6 +1459,17 @@ export class PrinterDiscovery {
    *  不能随某个页面销毁而断开，否则守护查询会因无会话而误判掉线。
    *  会话只在 App 真正退出（Index.aboutToDisappear）或守护判定掉线时关闭。 */
   stop(): void {
+    this.resetDiscovery();
+  }
+
+  /**
+   * 重置发现结果：停止旧 mDNS 服务并清空去重缓存。
+   * 每次发起新一轮搜索前必须调用——曾发现：页面 startScan 只清空 UI 的 printers，
+   * 单例 found 仍保留上轮 key，导致第二次搜索时 addPrinter 被去重跳过回调，
+   * 已发现设备"再次搜索就消失"。这里让每轮搜索都从干净的缓存重新开始。
+   * 注意：不触碰 TCP 会话（方案1 全局共享会话不受页面搜索影响）。
+   */
+  resetDiscovery(): void {
     for (const svc of this.mdnsServices) {
       try {
         svc.stopSearchingMDNS();

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:orientation="vertical" android:tag="layout/activity_local_album_0" android:background="@color/main_bg" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <include android:id="@id/local_album_top" layout="@layout/activity_top" />
+    <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@id/camera_sd" android:background="@color/bottom_bg" android:layout_width="fill_parent" android:layout_height="@dimen/dp_90" android:layout_alignParentBottom="true">
+        <LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_5" android:layout_marginBottom="@dimen/dp_5" android:layout_weight="1.0">
+            <ImageView android:layout_gravity="center_horizontal" android:id="@id/camera" android:layout_width="@dimen/dp_50" android:layout_height="@dimen/dp_50" android:src="@mipmap/photograph2" android:contentDescription="@null" />
+            <TextView android:textSize="@dimen/sp_16" android:layout_gravity="center_horizontal" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_2" android:text="@string/camera_camera" />
+        </LinearLayout>
+        <LinearLayout android:orientation="vertical" android:id="@id/memory_card_layout" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_5" android:layout_marginBottom="@dimen/dp_5" android:layout_weight="1.0">
+            <ImageView android:layout_gravity="center_horizontal" android:id="@id/memory_card" android:layout_width="@dimen/dp_50" android:layout_height="@dimen/dp_50" android:src="@mipmap/memorycard2" android:contentDescription="@null" />
+            <TextView android:textSize="@dimen/sp_16" android:layout_gravity="center_horizontal" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_2" android:text="@string/printer_memory_card" />
+        </LinearLayout>
+    </LinearLayout>
+    <RelativeLayout android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_above="@id/camera_sd" android:layout_below="@id/local_album_top">
+        <LinearLayout android:orientation="horizontal" android:id="@id/top_list_layout" android:layout_width="wrap_content" android:layout_height="@dimen/dp_30" android:layout_marginTop="@dimen/dp_10" android:layout_marginRight="@dimen/dp_10" android:layout_marginBottom="@dimen/dp_5" android:layout_alignParentRight="true">
+            <com.asdc.fushi.widget.CustomTextView android:textSize="@dimen/sp_14" android:gravity="center" android:id="@id/top_file_list" android:paddingLeft="@dimen/dp_10" android:paddingTop="@dimen/dp_5" android:paddingRight="@dimen/dp_10" android:paddingBottom="@dimen/dp_5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginRight="@dimen/dp_12" android:text="@string/file_list" android:fontFamily="@font/dfliheisc24_w5" app:isSelected="true" />
+            <TextView android:textSize="@dimen/sp_14" android:textColor="@color/line_color" android:gravity="center" android:id="@id/top_time_list" android:background="@drawable/main_but_bg_gray" android:paddingLeft="@dimen/dp_10" android:paddingTop="@dimen/dp_5" android:paddingRight="@dimen/dp_10" android:paddingBottom="@dimen/dp_5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginRight="@dimen/dp_16" android:text="@string/time_list" android:fontFamily="@font/dfliheisc24_w5" />
+        </LinearLayout>
+        <androidx.recyclerview.widget.RecyclerView android:id="@id/local_album_list" android:background="@color/main_bg" android:visibility="visible" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_below="@id/top_list_layout" android:layout_alignParentEnd="true" />
+        <LinearLayout android:gravity="center" android:layout_gravity="center" android:orientation="horizontal" android:id="@id/pic_progress" android:background="@color/white" android:visibility="visible" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_alignParentBottom="true">
+            <ProgressBar android:id="@id/progress_bar" android:visibility="visible" android:layout_width="@dimen/btn_min_height" android:layout_height="@dimen/btn_min_height" android:indeterminateDrawable="@drawable/progress_round" />
+            <TextView android:textSize="@dimen/sp_14" android:textColor="#ff666666" android:gravity="center_vertical" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_8" android:text="@string/Album_initialization" />
+        </LinearLayout>
+    </RelativeLayout>
+</RelativeLayout>

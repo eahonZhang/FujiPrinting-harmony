@@ -1,6 +1,7 @@
 import { FujiLogo } from '../components/BrandLogo';
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { NavBar } from '../components/NavBar';
+import { AppVersion } from '../utils/AppVersion';
 
 /** 关于页：项目说明、版本、能力边界 */
 @Component
@@ -49,7 +50,7 @@ export struct AboutPage {
             FujiLogo({ logoSize: 30 })
             Text('富士小俏印 · 鸿蒙版').fontSize(17).fontWeight(FontWeight.Bold)
               .fontColor(ThemeHelper.textPrimary(this.dark))
-            Text('版本 0.0.5（HarmonyOS NEXT）').fontSize(12)
+            Text(`版本 ${AppVersion.get()}（HarmonyOS NEXT）`).fontSize(12)
               .fontColor(ThemeHelper.textHint(this.dark))
           }
           .width('100%')
@@ -72,7 +73,7 @@ export struct AboutPage {
             .width('100%')
 
           this.SectionTitle('信息')
-          this.InfoRow('应用版本', '0.0.5')
+          this.InfoRow('应用版本', AppVersion.get())
           this.InfoRow('目标平台', 'HarmonyOS NEXT · API 26')
           this.InfoRow('协议', 'HiTi PPR（TCP 54321）')
 

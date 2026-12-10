@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:layout_width="@dimen/dp_120" android:layout_height="@dimen/dp_120"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <ImageView android:id="@id/photo" android:layout_width="@dimen/dp_110" android:layout_height="@dimen/dp_110" android:layout_margin="@dimen/dp_5" android:src="@drawable/defaultimg" android:scaleType="centerCrop" />
+    <ImageView android:id="@id/photo_pixel_small" android:visibility="gone" android:layout_width="@dimen/dp_20" android:layout_height="@dimen/dp_20" android:src="@mipmap/pixel_small" android:contentDescription="@null" />
+    <CheckBox android:id="@id/photo_checkbox_image" android:background="@drawable/picture_album_checkbox" android:focusable="false" android:clickable="false" android:layout_width="@dimen/dp_20" android:layout_height="@dimen/dp_20" android:checked="false" android:button="@null" android:layout_alignParentRight="true" android:layout_alignParentBottom="true" />
+    <TextView android:textColor="@color/white" android:gravity="center" android:id="@id/photo_sheets" android:background="@drawable/circle_background" android:visibility="gone" android:layout_width="@dimen/dp_20" android:layout_height="@dimen/dp_20" android:text="1" android:layout_alignParentRight="true" />
+</RelativeLayout>

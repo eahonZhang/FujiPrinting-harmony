@@ -2,6 +2,7 @@ import { FujiLogo } from '../components/BrandLogo';
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 import { HdsSceneController, HdsVisualComponent } from '@kit.UIDesignKit';
+import { AppVersion } from '../utils/AppVersion';
 
 /**
  * 我的页：原首页左上角汉堡菜单迁到这里。
@@ -123,7 +124,7 @@ export struct ProfilePage {
                 .fontColor(ThemeHelper.textPrimary(this.dark))
               Text(this.isConnected ? `${this.selectedModel} · 已连接` : `${this.selectedModel} · 未连接`)
                 .fontSize(12).fontColor(ThemeHelper.textSecondary(this.dark))
-              Text('版本 0.0.5').fontSize(11).fontColor(ThemeHelper.textHint(this.dark))
+              Text(`版本 ${AppVersion.get()}`).fontSize(11).fontColor(ThemeHelper.textHint(this.dark))
             }
             .alignItems(HorizontalAlign.Start)
           }

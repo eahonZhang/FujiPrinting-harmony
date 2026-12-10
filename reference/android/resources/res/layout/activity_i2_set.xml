@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:tag="layout/activity_i2_set_0" android:background="@color/main_bg" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <include android:id="@id/add_date_top" layout="@layout/activity_top" />
+    <LinearLayout android:orientation="vertical" android:id="@id/add_date_layout" android:visibility="visible" android:layout_width="fill_parent" android:layout_height="wrap_content">
+        <TextView android:textSize="@dimen/sp_18" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_15" android:layout_marginTop="@dimen/dp_20" android:layout_marginRight="@dimen/dp_15" android:text="@string/i2_setting_content" />
+        <LinearLayout android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_20" android:layout_marginTop="@dimen/dp_20" android:layout_marginRight="@dimen/dp_20">
+            <TextView android:textSize="@dimen/sp_16" android:gravity="center_vertical" android:id="@id/undetermined_photos_top_text" android:layout_width="wrap_content" android:layout_height="fill_parent" android:layout_marginLeft="@dimen/dp_10" android:text="@string/correction" android:layout_weight="8.0" />
+            <com.asdc.fushi.widget.switchbutton.SwitchButton android:id="@id/meiji" android:layout_width="wrap_content" android:layout_height="fill_parent" android:checked="true" android:layout_toRightOf="@id/undetermined_photos_top_text" android:layout_centerInParent="true" app:kswBackColor="@color/switch_back_color" app:kswThumbColor="@color/switch_thumb_color" style="@style/SwitchButtonStyleMD" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

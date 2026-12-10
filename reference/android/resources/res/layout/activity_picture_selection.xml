@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:tag="layout/activity_picture_selection_0" android:background="@color/main_bg" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <include android:id="@id/picture_selection_top" layout="@layout/activity_top" />
+    <ImageView android:layout_gravity="center_horizontal" android:id="@id/camera" android:layout_width="@dimen/dp_90" android:layout_height="@dimen/dp_90" android:layout_marginTop="@dimen/dp_20" android:src="@mipmap/photograph" />
+    <TextView android:textSize="@dimen/sp_16" android:layout_gravity="center_horizontal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_2" android:text="@string/camera_camera" />
+    <ImageView android:layout_gravity="center_horizontal" android:id="@id/mobile_album" android:layout_width="@dimen/dp_90" android:layout_height="@dimen/dp_90" android:layout_marginTop="@dimen/dp_20" android:src="@mipmap/mobilealbum" />
+    <TextView android:textSize="@dimen/sp_16" android:layout_gravity="center_horizontal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_2" android:text="@string/mobile_album" />
+    <ImageView android:layout_gravity="center_horizontal" android:id="@id/memory_card" android:layout_width="@dimen/dp_90" android:layout_height="@dimen/dp_90" android:layout_marginTop="@dimen/dp_20" android:src="@mipmap/memorycard" />
+    <TextView android:textSize="@dimen/sp_16" android:layout_gravity="center_horizontal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_2" android:text="@string/printer_memory_card" />
+</LinearLayout>

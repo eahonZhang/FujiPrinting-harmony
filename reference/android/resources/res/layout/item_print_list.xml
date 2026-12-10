@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:layout_width="@dimen/dp_96" android:layout_height="@dimen/dp_96"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <ImageView android:id="@id/print_image" android:layout_width="@dimen/dp_90" android:layout_height="@dimen/dp_90" android:src="@drawable/defaultimg" android:scaleType="centerCrop" android:layout_centerInParent="true" />
+    <ImageView android:id="@id/uncheck" android:layout_width="@dimen/dp_20" android:layout_height="@dimen/dp_20" android:layout_marginRight="@dimen/dp_5" android:src="@mipmap/close" android:layout_alignParentRight="true" />
+    <TextView android:textColor="@color/white" android:gravity="center" android:id="@id/photo_sheets" android:background="@drawable/circle_background" android:visibility="gone" android:layout_width="@dimen/dp_20" android:layout_height="@dimen/dp_20" android:layout_marginTop="@dimen/dp_5" android:layout_marginRight="@dimen/dp_10" android:text="1" android:layout_alignParentRight="true" android:layout_alignParentBottom="true" />
+</RelativeLayout>

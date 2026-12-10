@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:tag="layout/activity_preview_0" android:background="@color/main_bg" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <include android:id="@id/preview_top" layout="@layout/activity_top" />
+    <LinearLayout android:orientation="horizontal" android:id="@id/document_edit_layout" android:layout_width="fill_parent" android:layout_height="@dimen/dp_40" android:layout_below="@id/preview_top">
+        <TextView android:textSize="@dimen/sp_16" android:textColor="@color/white" android:gravity="center" android:id="@id/document_pre_fang" android:background="@color/btn_gray_bg" android:layout_width="0.0dip" android:layout_height="fill_parent" android:layout_marginLeft="@dimen/dp_1" android:layout_marginRight="@dimen/dp_1" android:text="@string/enlarge" android:layout_weight="1.0" />
+        <TextView android:textSize="@dimen/sp_16" android:textColor="@color/white" android:gravity="center" android:id="@id/document_pre_suo" android:background="@color/btn_gray_bg" android:layout_width="0.0dip" android:layout_height="fill_parent" android:layout_marginLeft="@dimen/dp_1" android:layout_marginRight="@dimen/dp_1" android:text="@string/narrow" android:layout_weight="1.0" />
+        <TextView android:textSize="@dimen/sp_16" android:textColor="@color/white" android:gravity="center" android:id="@id/document_pre_replace" android:background="@color/btn_gray_bg" android:layout_width="0.0dip" android:layout_height="fill_parent" android:layout_marginLeft="@dimen/dp_1" android:layout_marginRight="@dimen/dp_1" android:text="@string/replace" android:layout_weight="1.0" />
+        <TextView android:textSize="@dimen/sp_16" android:textColor="@color/white" android:gravity="center" android:id="@id/document_pre_xuan" android:background="@color/btn_gray_bg" android:layout_width="0.0dip" android:layout_height="fill_parent" android:layout_marginLeft="@dimen/dp_1" android:layout_marginRight="@dimen/dp_1" android:text="@string/rotate" android:layout_weight="1.0" />
+    </LinearLayout>
+    <RelativeLayout android:id="@id/preview_view_layout" android:background="@color/main_bg" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_below="@id/document_edit_layout">
+        <com.xiaopo.flying.puzzle.SquarePuzzleView android:id="@id/preview_view" android:background="@color/white" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_marginTop="@dimen/dp_20" android:layout_marginBottom="@dimen/dp_20" android:layout_centerHorizontal="true" android:layout_marginStart="@dimen/dp_20" android:layout_marginEnd="@dimen/dp_20" />
+    </RelativeLayout>
+</RelativeLayout>

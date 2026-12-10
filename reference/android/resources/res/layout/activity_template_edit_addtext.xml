@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:gravity="center" android:orientation="vertical" android:background="@color/balck_2" android:layout_width="fill_parent" android:layout_height="@dimen/dp_120"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <RelativeLayout android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_10" android:layout_marginTop="@dimen/dp_2" android:layout_marginRight="@dimen/dp_10">
+        <TextView android:textColor="@color/white" android:id="@id/contentinfo_tv" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginRight="@dimen/dp_4" android:text="@string/toast743" android:layout_alignParentLeft="true" android:layout_centerVertical="true" />
+        <Button android:id="@id/add_text_btn" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/toast37" android:layout_alignParentRight="true" android:layout_centerVertical="true" />
+        <EditText android:textColor="#ff868686" android:id="@id/addtext_ed" android:background="@drawable/edit_background" android:paddingLeft="@dimen/dp_10" android:layout_width="fill_parent" android:layout_height="@dimen/dp_35" android:layout_marginLeft="@dimen/dp_8" android:layout_toLeftOf="@id/add_text_btn" android:layout_toRightOf="@id/contentinfo_tv" android:layout_centerVertical="true" />
+    </RelativeLayout>
+    <RelativeLayout android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_10" android:layout_marginTop="@dimen/dp_4" android:layout_marginRight="@dimen/dp_10">
+        <TextView android:textColor="@color/white" android:id="@id/contentinfo_tv1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginRight="@dimen/dp_4" android:text="@string/toast744" android:layout_alignParentLeft="true" android:layout_centerVertical="true" />
+        <EditText android:textColor="#ff868686" android:id="@id/addtext_ed1" android:background="@drawable/edit_background_font" android:paddingLeft="@dimen/dp_10" android:paddingRight="@dimen/dp_10" android:layout_width="fill_parent" android:layout_height="@dimen/dp_35" android:layout_marginLeft="@dimen/dp_8" android:drawableRight="@mipmap/down" android:layout_toRightOf="@id/contentinfo_tv1" android:layout_centerVertical="true" />
+    </RelativeLayout>
+    <RelativeLayout android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_10" android:layout_marginTop="@dimen/dp_4" android:layout_marginRight="@dimen/dp_10" android:layout_marginBottom="@dimen/dp_2">
+        <TextView android:textColor="@color/white" android:id="@id/contentinfo_tv2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginRight="@dimen/dp_4" android:text="@string/toast746" android:layout_alignParentLeft="true" android:layout_centerVertical="true" />
+        <ImageButton android:id="@id/add_text_btn1" android:background="@color/blue" android:layout_width="@dimen/dp_120" android:layout_height="@dimen/dp_28" android:layout_marginLeft="@dimen/dp_8" android:layout_toRightOf="@id/contentinfo_tv2" android:layout_centerVertical="true" />
+    </RelativeLayout>
+</LinearLayout>

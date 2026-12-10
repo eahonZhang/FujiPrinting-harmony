@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:tag="layout/activity_add_printer_0" android:background="@color/main_bg" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <include android:id="@id/add_printer_top" layout="@layout/activity_top" />
+    <LinearLayout android:orientation="vertical" android:id="@id/current_wifi" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_margin="@dimen/dp_10">
+        <TextView android:textSize="@dimen/sp_16" android:textColor="#ffababab" android:gravity="center_vertical" android:id="@id/current_wifi_title" android:layout_width="fill_parent" android:layout_height="@dimen/dp_45" android:text="@string/current_wifi" />
+        <TextView android:textSize="@dimen/sp_16" android:textColor="@color/blue" android:gravity="center_vertical" android:id="@id/current_wifi_name" android:clickable="true" android:layout_width="fill_parent" android:layout_height="@dimen/dp_45" />
+        <View android:background="@color/dark_grey" android:layout_width="fill_parent" android:layout_height="@dimen/dp_0_5" />
+    </LinearLayout>
+    <FrameLayout android:layout_width="fill_parent" android:layout_height="wrap_content">
+        <LinearLayout android:gravity="center" android:layout_gravity="center" android:orientation="horizontal" android:id="@id/progress_layout" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content">
+            <ImageView android:id="@id/progress_bar" android:visibility="visible" android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/progress_icon" android:scaleType="center" />
+            <TextView android:textSize="@dimen/sp_13" android:textColor="#ff666666" android:gravity="center_vertical" android:id="@id/progress_text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_8" android:text="@string/scanning_printer" />
+        </LinearLayout>
+        <LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="wrap_content">
+            <TextView android:textSize="@dimen/sp_16" android:textColor="#ffababab" android:gravity="center_vertical" android:layout_width="fill_parent" android:layout_height="@dimen/dp_45" android:layout_marginLeft="@dimen/dp_10" android:text="@string/wifi_list" />
+            <ListView android:id="@id/wifi_list" android:layout_width="fill_parent" android:layout_height="fill_parent" />
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>

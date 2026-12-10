@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_selected="true">
+        <vector android:height="36.0dip" android:width="36.0dip" android:viewportWidth="36.0" android:viewportHeight="36.0"
+          xmlns:android="http://schemas.android.com/apk/res/android">
+            <path android:fillColor="#ff231815" android:pathData="M32,18.75c-0.41,0 -0.75,-0.34 -0.75,-0.75V4.75h-10.56c-0.41,0 -0.75,-0.34 -0.75,-0.75s0.34,-0.75 0.75,-0.75h12.06v14.75c0,0.41 -0.34,0.75 -0.75,0.75Z" />
+            <path android:fillColor="#ff231815" android:pathData="M21.24,2.13l-3.24,1.87l3.24,1.87l0,-3.74z" />
+            <path android:fillColor="#ff231815" android:pathData="M15.31,32.75H3.25v-14.75c0,-0.41 0.34,-0.75 0.75,-0.75s0.75,0.34 0.75,0.75v13.25H15.31c0.41,0 0.75,0.34 0.75,0.75s-0.34,0.75 -0.75,0.75Z" />
+            <path android:fillColor="#ff231815" android:pathData="M14.76,33.87l3.24,-1.87l-3.24,-1.87l0,3.74z" />
+            <path android:fillColor="#ff231815" android:pathData="M9,9h18v18h-18z" />
+        </vector>
+    </item>
+    <item>
+        <vector android:height="36.0dip" android:width="36.0dip" android:viewportWidth="36.0" android:viewportHeight="36.0"
+          xmlns:android="http://schemas.android.com/apk/res/android">
+            <path android:fillColor="#ff9fa0a0" android:pathData="M32,18.75c-0.41,0 -0.75,-0.34 -0.75,-0.75V4.75h-10.56c-0.41,0 -0.75,-0.34 -0.75,-0.75s0.34,-0.75 0.75,-0.75h12.06v14.75c0,0.41 -0.34,0.75 -0.75,0.75Z" />
+            <path android:fillColor="#ff9fa0a0" android:pathData="M21.24,2.13l-3.24,1.87l3.24,1.87l0,-3.74z" />
+            <path android:fillColor="#ff9fa0a0" android:pathData="M15.31,32.75H3.25v-14.75c0,-0.41 0.34,-0.75 0.75,-0.75s0.75,0.34 0.75,0.75v13.25H15.31c0.41,0 0.75,0.34 0.75,0.75s-0.34,0.75 -0.75,0.75Z" />
+            <path android:fillColor="#ff9fa0a0" android:pathData="M14.76,33.87l3.24,-1.87l-3.24,-1.87l0,3.74z" />
+            <path android:fillColor="#ff9fa0a0" android:pathData="M9,9h18v18h-18z" />
+        </vector>
+    </item>
+</selector>

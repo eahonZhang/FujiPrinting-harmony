@@ -1,6 +1,7 @@
 import { notificationManager } from '@kit.NotificationKit';
 import { common, wantAgent, WantAgent } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { PrinterText } from './PrinterErrors';
 
 const TAG: string = 'NotificationHelper';
 const DOMAIN: number = 0x0000;
@@ -128,7 +129,7 @@ export class NotificationHelper {
   static async notifyFinish(done: boolean, printed: number, total: number, detail: string): Promise<void> {
     const title: string = done ? '富士小俏印 · 打印完成' : '富士小俏印 · 打印中断';
     const text: string = done
-      ? `已完成 ${printed}/${total} 张，请取走照片`
+      ? `已完成 ${printed}/${total} 张，${PrinterText.REMOVE_PHOTO}`
       : `已完成 ${printed}/${total} 张${detail.length > 0 ? `：${detail}` : ''}`;
     await NotificationHelper.publish(title, text);
   }

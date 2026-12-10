@@ -13,8 +13,18 @@ reference/android/
 │   ├── com/bumptech/glide/   # 图片加载库
 │   ├── androidx/ kotlin/ ... # 第三方依赖（仅在与官方行为有差异时才需参考）
 │   └── AndroidManifest / R / BuildConfig 等
+├── resources/                # apktool 解码出的资源（约 19 MB，v0.0.9 补入）
+│   ├── res/                  # ★ 全部资源：values*/strings.xml 文案、layout、drawable 等
+│   │   └── values-zh-rCN/strings.xml  # ★ 中文文案真源：ERROR_PRINTER_0401 等错误码文案
+│   ├── assets/               # 帮助/说明 HTML、CSS、JS（含 ERROR_PRINGO 缺纸指引页）
+│   ├── AndroidManifest.xml   # 反编译后的清单
+│   ├── apktool.yml           # apktool 解码配置（记录 APK 包名/版本/SDK）
+│   ├── unknown/              # 第三方库版本标记
+│   └── original/             # 原始 AndroidManifest
 └── README.md                 # 本说明
 ```
+
+> **为什么 `sources/` 早期没有文案资源**：当初反编译用的是 `jadx -r`（`-r` = 跳过资源解码），只产出 Java 源码，而全部文案在 APK 的 `res/values-*/strings.xml` 里，从未被解出。v0.0.9 为"提示/报错按源码错误码文案"改用 apktool 解码资源，才补入 `resources/`。鸿蒙侧文案表 `entry/src/main/ets/utils/PrinterErrors.ets` 即逐字摘自 `resources/res/values-zh-rCN/strings.xml`。
 
 ## 关键类速查
 
@@ -31,16 +41,33 @@ reference/android/
 
 ## 重新生成
 
-原始 APK 位于 `/tmp/fushi.apk`（若环境重建丢失，需重新提供）。使用 jadx 1.5.0 全量反编译：
+原始 APK 位于 `/tmp/fushi.apk`（若环境重建丢失，需重新提供）。
+
+**1) Java 源码**（jadx 1.5.0）：
 
 ```bash
 export JAVA_HOME=/opt/jdk21
 /opt/jadx/bin/jadx -j 4 --show-bad-code -r -d reference/android /tmp/fushi.apk
 ```
 
-- `-r`：跳过资源解码（只反编译代码，速度快）；如需 layout/字符串资源，去掉该参数。
+- `-r`：跳过资源解码（只反编译代码，速度快）；资源走下面的 apktool。
 - `--show-bad-code`：保留反编译不完整的方法（带 `/* JADX WARN */` 注释），便于人工核对。
 - 输出 6175 个类，日志末尾 `finished with errors, count: 2` 为 2 个无关类的反编译告警，核心业务类均完整。
+
+**2) 资源（含文案 strings.xml）**（apktool 2.11.1）：
+
+```bash
+export JAVA_HOME=/opt/jdk21
+java -jar /tmp/apktool.jar decode -f -s -o /tmp/fushi-apktool /tmp/fushi.apk
+# 把文本资源拷入仓库（排除 dex/so/签名等二进制）
+cp /tmp/fushi-apktool/AndroidManifest.xml /tmp/fushi-apktool/apktool.yml reference/android/resources/
+cp -r /tmp/fushi-apktool/res /tmp/fushi-apktool/unknown reference/android/resources/
+mkdir -p reference/android/resources/original
+cp /tmp/fushi-apktool/original/AndroidManifest.xml reference/android/resources/original/
+cd /tmp/fushi-apktool/assets && find . -type f \( -name '*.html' -o -name '*.css' -o -name '*.js' -o -name '*.json' -o -name '*.txt' -o -name '*.xml' \) -print0 | tar --null -T - -cf - | (cd /workspace/fuji-print-harmony/reference/android/resources/assets && tar xf -)
+```
+
+> 未入库的纯二进制：`classes*.dex`（与 `sources/` 的 Java 等价）、`lib/*.so`（native 库，约 60 MB）、`assets/` 图片/字体/template（约 140 MB）、`original/META-INF/` 签名材料（证书，绝不入库）。这些对源码参考无文本价值 / 有合规风险。
 
 ## 说明
 

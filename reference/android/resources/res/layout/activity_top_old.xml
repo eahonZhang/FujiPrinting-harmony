@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:tag="layout/activity_top_old_0" android:background="@color/fuji_black" android:layout_width="fill_parent" android:layout_height="@dimen/dp_110"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <RelativeLayout android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <ImageView android:id="@id/top_log" android:layout_width="@dimen/dp_200" android:layout_height="@dimen/dp_40" android:layout_marginLeft="@dimen/dp_10" android:layout_marginTop="@dimen/dp_20" android:src="@mipmap/logo" android:scaleType="fitStart" />
+        <TextView android:textSize="@dimen/sp_20" android:textColor="@color/white" android:id="@id/top_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_5" android:layout_toRightOf="@id/top_log" android:layout_alignBottom="@id/top_log" />
+        <RelativeLayout android:gravity="center_vertical" android:id="@id/top_back_layout" android:layout_width="wrap_content" android:layout_height="@dimen/dp_40" android:layout_marginTop="@dimen/dp_10" android:layout_below="@id/top_log" android:onClick="mBackClick">
+            <ImageView android:id="@id/top_back" android:layout_width="@dimen/dp_20" android:layout_height="@dimen/dp_20" android:layout_marginLeft="@dimen/dp_10" android:src="@mipmap/left" android:layout_centerVertical="true" />
+            <TextView android:textSize="@dimen/sp_16" android:textColor="@color/white" android:gravity="center_vertical" android:id="@id/top_back_text" android:layout_width="wrap_content" android:layout_height="fill_parent" android:layout_marginLeft="@dimen/dp_28" android:text="@string/return_back" />
+        </RelativeLayout>
+        <TextView android:textSize="@dimen/sp_16" android:textColor="@color/white" android:gravity="center" android:id="@id/top_next" android:background="@drawable/top_text_back" android:paddingLeft="@dimen/dp_10" android:paddingRight="@dimen/dp_10" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="@dimen/dp_40" android:layout_marginTop="@dimen/dp_10" android:layout_marginRight="@dimen/dp_10" android:text="@string/next_step" android:layout_below="@id/top_log" android:layout_alignParentRight="true" />
+        <LinearLayout android:orientation="horizontal" android:id="@id/top_list_layout" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="@dimen/dp_30" android:layout_marginRight="@dimen/dp_10" android:layout_marginBottom="@dimen/dp_5" android:layout_alignParentRight="true" android:layout_alignParentBottom="true">
+            <TextView android:textSize="@dimen/sp_16" android:textColor="@color/fuji_black" android:gravity="center" android:id="@id/top_file_list" android:background="@drawable/ellipse_background_leftalbum_white" android:paddingLeft="@dimen/dp_5" android:paddingRight="@dimen/dp_5" android:layout_width="wrap_content" android:layout_height="fill_parent" android:text="@string/file_list" />
+            <TextView android:textSize="@dimen/sp_16" android:textColor="@color/white" android:gravity="center" android:id="@id/top_time_list" android:background="@drawable/ellipse_background_right_black" android:paddingLeft="@dimen/dp_5" android:paddingRight="@dimen/dp_5" android:layout_width="wrap_content" android:layout_height="fill_parent" android:text="@string/time_list" />
+        </LinearLayout>
+    </RelativeLayout>
+</LinearLayout>

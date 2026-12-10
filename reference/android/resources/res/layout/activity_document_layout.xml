@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:tag="layout/activity_document_layout_0" android:background="@color/main_bg" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <include android:id="@id/document_top_layout" layout="@layout/activity_top" />
+    <HorizontalScrollView android:id="@id/document_scrollView_layout" android:scrollbars="none" android:layout_width="fill_parent" android:layout_height="@dimen/dp_180" android:layout_margin="@dimen/dp_10" android:layout_below="@id/document_top_layout">
+        <LinearLayout android:gravity="center_vertical" android:layout_width="wrap_content" android:layout_height="fill_parent">
+            <GridView android:id="@id/selected_pictures" android:layout_width="fill_parent" android:layout_height="fill_parent" android:stretchMode="spacingWidthUniform" android:numColumns="auto_fit" />
+        </LinearLayout>
+    </HorizontalScrollView>
+    <RelativeLayout android:background="@drawable/login_shape_normal" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_margin="@dimen/dp_15" android:layout_below="@id/document_scrollView_layout" android:layout_alignParentBottom="true">
+        <TextView android:textSize="@dimen/sp_16" android:id="@id/document_text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_15" android:layout_marginTop="@dimen/dp_10" android:text="@string/printing_plate" />
+        <TextView android:textSize="@dimen/sp_19" android:textColor="@color/recycle_bg" android:textColorHint="@color/hint_grey" android:gravity="center_vertical" android:id="@id/format_selection_1" android:background="@color/main_bg" android:paddingLeft="@dimen/dp_2" android:paddingRight="@dimen/dp_10" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_15" android:layout_marginTop="@dimen/dp_10" android:layout_marginRight="@dimen/dp_15" android:minHeight="@dimen/dp_40" android:hint="@string/idCard_pri" android:drawableRight="@mipmap/card_xiala" android:layout_below="@id/document_text" />
+        <TextView android:textSize="@dimen/sp_19" android:textColor="@color/recycle_bg" android:textColorHint="@color/hint_grey" android:gravity="center_vertical" android:id="@id/format_selection_2" android:background="@color/main_bg" android:paddingLeft="@dimen/dp_2" android:paddingRight="@dimen/dp_10" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="@dimen/dp_40" android:layout_marginLeft="@dimen/dp_15" android:layout_marginTop="@dimen/dp_10" android:layout_marginRight="@dimen/dp_15" android:hint="@string/idCard_qianzheng" android:drawableRight="@mipmap/card_xiala" android:layout_below="@id/format_selection_1" />
+        <LinearLayout android:orientation="horizontal" android:id="@id/format_selection_3" android:background="@color/main_bg" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="@dimen/dp_40" android:layout_marginLeft="@dimen/dp_15" android:layout_marginTop="@dimen/dp_10" android:layout_marginRight="@dimen/dp_15" android:layout_below="@id/format_selection_1">
+            <TextView android:textSize="@dimen/sp_19" android:gravity="center" android:layout_width="wrap_content" android:layout_height="fill_parent" android:text="@string/number_of_copies_in_width_and_height" />
+            <EditText android:textSize="@dimen/sp_19" android:background="@drawable/edit_background" android:layout_width="@dimen/dp_40" android:layout_height="fill_parent" android:layout_marginLeft="@dimen/dp_20" />
+            <TextView android:textSize="@dimen/sp_19" android:gravity="center" android:layout_width="wrap_content" android:layout_height="fill_parent" android:layout_marginLeft="@dimen/dp_20" android:text="X" />
+            <EditText android:textSize="@dimen/sp_19" android:background="@drawable/edit_background" android:layout_width="@dimen/dp_40" android:layout_height="fill_parent" android:layout_marginLeft="@dimen/dp_20" />
+        </LinearLayout>
+        <LinearLayout android:orientation="horizontal" android:id="@id/preview_or_print" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_15" android:layout_marginRight="@dimen/dp_15" android:layout_alignParentBottom="true">
+            <LinearLayout android:gravity="center_horizontal" android:orientation="vertical" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginRight="@dimen/dp_10" android:layout_weight="1.0">
+                <ImageView android:id="@id/bt_preview" android:layout_width="@dimen/dp_50" android:layout_height="@dimen/dp_50" android:src="@mipmap/documentpreview" />
+                <TextView android:textSize="@dimen/sp_18" android:textColor="@color/dark_grey98" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/preview" />
+            </LinearLayout>
+            <LinearLayout android:gravity="center_horizontal" android:orientation="vertical" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_10" android:layout_weight="1.0">
+                <ImageView android:id="@id/bt_print" android:layout_width="@dimen/dp_50" android:layout_height="@dimen/dp_50" android:src="@mipmap/documentprint" />
+                <TextView android:textSize="@dimen/sp_18" android:textColor="@color/dark_grey98" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/print" />
+            </LinearLayout>
+        </LinearLayout>
+    </RelativeLayout>
+</RelativeLayout>

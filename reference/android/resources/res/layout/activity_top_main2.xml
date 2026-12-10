@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:tag="layout/activity_top_main2_0" android:background="@color/fuji_black" android:layout_width="fill_parent" android:layout_height="@dimen/dp_110"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <RelativeLayout android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <ImageView android:id="@id/top_log" android:layout_width="@dimen/dp_200" android:layout_height="@dimen/dp_40" android:layout_marginLeft="@dimen/dp_10" android:layout_marginTop="@dimen/dp_20" android:src="@mipmap/logo" android:scaleType="fitStart" />
+        <TextView android:textSize="@dimen/sp_20" android:textColor="@color/white" android:id="@id/top_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_5" android:layout_toRightOf="@id/top_log" android:layout_alignBottom="@id/top_log" />
+        <RelativeLayout android:gravity="center_vertical" android:layout_width="wrap_content" android:layout_height="@dimen/dp_40" android:layout_marginTop="@dimen/dp_10" android:layout_below="@id/top_log">
+            <ImageView android:id="@id/top_setting" android:layout_width="@dimen/dp_40" android:layout_height="@dimen/dp_40" android:layout_marginLeft="@dimen/dp_10" android:layout_marginRight="@dimen/dp_10" android:src="@mipmap/topsettings" android:contentDescription="@null" />
+            <ImageView android:id="@id/top_help" android:layout_width="@dimen/dp_40" android:layout_height="@dimen/dp_40" android:layout_marginLeft="@dimen/dp_10" android:layout_marginRight="@dimen/dp_10" android:src="@mipmap/print_help" android:layout_alignParentRight="true" android:contentDescription="@null" />
+        </RelativeLayout>
+    </RelativeLayout>
+</LinearLayout>

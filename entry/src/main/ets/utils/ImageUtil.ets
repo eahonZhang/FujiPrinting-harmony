@@ -295,9 +295,10 @@ export class ImageUtil {
     return { width: 1200, height: 1800 };
   }
 
-  /** 根据 bMSize 介质码返回目标像素（协议字段 4=6寸） */
+  /** 根据 bMSize 介质码返回目标像素。
+   *  0.0.13：6寸介质码已按源码 GetMediaSize(2)=1 修正（旧值 4 无源码依据）。 */
   static targetSizeForMSize(bMSize: number): TargetSize {
-    if (bMSize === 4) {
+    if (bMSize === 1) {
       return { width: 1200, height: 1800 };
     }
     return { width: 720, height: 1080 };

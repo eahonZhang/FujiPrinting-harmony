@@ -5,6 +5,7 @@ import { NearbyPermissionDialog } from '../dialogs/NearbyPermissionDialog';
 import { FoundPrinter, PrinterDiscovery } from '../utils/PrinterDiscovery';
 import { PermissionHelper } from '../utils/PermissionHelper';
 import { DebugLog } from '../utils/DebugLog';
+import { PrinterText } from '../utils/PrinterErrors';
 import { NavBar } from '../components/NavBar';
 
 /**
@@ -86,6 +87,10 @@ export struct ConnectPrinterPage {
   }
 
   startScan(): void {
+    DebugLog.log('ConnectPrinter', 'startScan BEGIN (mDNS + direct probe)');
+    // 每轮搜索前重置单例发现缓存：否则 found 保留上轮 key，第二次搜索时
+    // addPrinter 去重跳过回调，页面 printers 已被清空 → 已发现设备"再次搜索就消失"。
+    this.discovery.resetDiscovery();
     this.scanning = true;
     this.printers = [];
     this.hint = '正在搜索附近的打印机…';
@@ -104,10 +109,11 @@ export struct ConnectPrinterPage {
     setTimeout(() => {
       this.scanning = false;
       if (this.printers.length === 0) {
-        this.hint = '未发现设备，请确认打印机已开机并处于直连/配网模式';
+        this.hint = PrinterText.NO_PRINTER_FOUND;
       } else {
         this.hint = `已发现 ${this.printers.length} 台设备`;
       }
+      DebugLog.log('ConnectPrinter', `startScan END found=${this.printers.length} hint=${this.hint}`);
     }, 3500);
   }
 
@@ -115,6 +121,7 @@ export struct ConnectPrinterPage {
     if (!this.printers.some((p: FoundPrinter) => p.address === printer.address)) {
       this.printers.push(printer);
       this.hint = `已发现 ${this.printers.length} 台设备`;
+      DebugLog.log('ConnectPrinter', `FOUND ${printer.name} ${printer.address}:${printer.port} source=${printer.source}`);
     }
   }
 
@@ -168,6 +175,7 @@ export struct ConnectPrinterPage {
                       return;
                     }
                     this.connectingAddress = printer.address;
+                    DebugLog.log('ConnectPrinter', `connect CLICK ${printer.name} ${printer.address}:${printer.port} source=${printer.source}`);
                     // 必须先真实建连+认证成功，才认定为已连接。原实现直接置 true 导致
                     // "连不上却显示已连接"的假状态。
                     const ok: boolean = await this.discovery.openSession(printer);
@@ -180,7 +188,8 @@ export struct ConnectPrinterPage {
                       this.afterConnected();
                     } else {
                       this.isConnected = false;
-                      this.hint = `无法连接 ${printer.name}，请确认打印机已开机且在同一网络`;
+                      // 源码 ERROR_PRINTER_CONNECT（不臆造设备名相关的引导语）
+                      this.hint = PrinterText.CONNECT;
                       DebugLog.log('ConnectPrinter', `connect FAILED ${printer.name} ${printer.address}:${printer.port} -> isConnected=false`);
                     }
                   })

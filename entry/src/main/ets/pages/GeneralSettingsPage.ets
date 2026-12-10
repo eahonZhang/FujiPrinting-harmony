@@ -1,11 +1,12 @@
 import { common } from '@kit.AbilityKit';
-import { fileIo } from '@kit.CoreFileKit';
+import { fileIo, picker } from '@kit.CoreFileKit';
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 import { PickerHelper } from '../utils/PickerHelper';
 import { NotificationHelper } from '../utils/NotificationHelper';
+import { AppVersion } from '../utils/AppVersion';
 import { DebugLog } from '../utils/DebugLog';
 import { NavBar } from '../components/NavBar';
 
@@ -89,6 +90,44 @@ export struct GeneralSettingsPage {
       const e = err as BusinessError;
       hilog.error(DOMAIN, TAG, `exportLog failed: ${JSON.stringify(e)}`);
       ImmersiveHelper.showToast('日志导出失败，请重试');
+    }
+  }
+
+  /** 另存日志为 txt 文件：日志较大时剪贴板不便，用文件选择器保存到用户指定位置 */
+  async saveLogToFile(): Promise<void> {
+    const text: string = DebugLog.readAll();
+    if (text.length === 0) {
+      ImmersiveHelper.showToast('暂无调试日志，请先打开调试开关并复现问题');
+      return;
+    }
+    try {
+      // 时间戳文件名，避免多次导出互相覆盖
+      const ts: string = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+      const docPicker = new picker.DocumentViewPicker(this.context);
+      const opts: picker.DocumentSaveOptions = {
+        newFileNames: [`fuji-log-${ts}.txt`],
+        fileSuffixChoices: ['文本文件|txt']
+      };
+      const uris: string[] = await docPicker.save(opts);
+      if (uris.length === 0) {
+        return; // 用户取消，不提示失败
+      }
+      const file = fileIo.openSync(uris[0], fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC);
+      try {
+        fileIo.writeSync(file.fd, text);
+      } finally {
+        fileIo.closeSync(file.fd);
+      }
+      ImmersiveHelper.showToast(`日志已保存为文件（${text.length} 字符）`);
+      hilog.info(DOMAIN, TAG, `debug log saved to file, ${text.length} chars`);
+    } catch (err) {
+      const e = err as BusinessError;
+      // 用户主动取消选择器（code=1）属正常操作，静默返回
+      if (e.code === 1) {
+        return;
+      }
+      hilog.error(DOMAIN, TAG, `saveLogToFile failed: ${JSON.stringify(e)}`);
+      ImmersiveHelper.showToast('日志保存失败，请重试');
     }
   }
 
@@ -274,10 +313,16 @@ export struct GeneralSettingsPage {
 
           if (this.debugEnabled) {
             Row() {
-              this.RowItem('导出调试日志', '复制到剪贴板，可直接粘贴发送', true, `${this.logLines} 行`)
+              this.RowItem('导出调试日志', '复制到剪贴板，适合短日志直接粘贴发送', true, `${this.logLines} 行`)
             }
             .width('100%')
             .onClick(() => { this.exportLog(); })
+
+            Row() {
+              this.RowItem('保存日志为文件', '长日志另存为 txt，便于发送与留存', true)
+            }
+            .width('100%')
+            .onClick(() => { this.saveLogToFile(); })
 
             Row() {
               this.RowItem('清空调试日志', '删除已记录的日志内容', true)
@@ -301,7 +346,7 @@ export struct GeneralSettingsPage {
           .onClick(() => { this.openDoc('license'); })
 
           Column({ space: 6 }) {
-            Text('APP版本：0.0.5（鸿蒙版）')
+            Text(`APP版本：${AppVersion.get()}（鸿蒙版）`)
               .fontSize(12)
               .fontColor(ThemeHelper.textHint(this.dark))
             Text('参考安卓版实现，与富士胶片无隶属关系')

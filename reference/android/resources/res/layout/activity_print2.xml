@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:tag="layout/activity_print2_0" android:background="@color/main_bg" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <include android:id="@id/print_top" layout="@layout/activity_top" />
+    <HorizontalScrollView android:id="@id/scrollView_layout" android:scrollbars="none" android:layout_width="fill_parent" android:layout_height="@dimen/dp_100" android:layout_margin="@dimen/dp_5">
+        <LinearLayout android:gravity="center_vertical" android:layout_width="wrap_content" android:layout_height="fill_parent">
+            <GridView android:id="@id/print_list" android:layout_width="fill_parent" android:layout_height="fill_parent" android:stretchMode="spacingWidthUniform" android:numColumns="auto_fit" />
+        </LinearLayout>
+    </HorizontalScrollView>
+    <LinearLayout android:layout_gravity="end" android:id="@id/add_date_layout" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginRight="@dimen/dp_30">
+        <TextView android:textSize="@dimen/sp_16" android:gravity="center" android:layout_gravity="center" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/watermark_photos" android:fontFamily="@font/dfliheisc24_w5" />
+        <com.asdc.fushi.widget.switchbutton.SwitchButton android:layout_gravity="center" android:id="@id/add_date_button" android:layout_width="wrap_content" android:layout_height="wrap_content" app:kswBackColor="@color/switch_back_color" app:kswThumbColor="@color/switch_thumb_color" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_marginBottom="@dimen/dp_10">
+        <ScrollView android:layout_width="fill_parent" android:layout_height="fill_parent">
+            <LinearLayout android:orientation="vertical" android:background="@drawable/ellipse_background" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_20" android:layout_marginTop="@dimen/dp_10" android:layout_marginRight="@dimen/dp_20">
+                <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content">
+                    <TextView android:textSize="@dimen/sp_16" android:textColor="@color/dark_grey" android:gravity="center" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_20" android:text="@string/print_size" android:ems="2" />
+                    <View android:background="@color/dark_grey" android:layout_width="@dimen/dp_0_5" android:layout_height="fill_parent" android:layout_marginLeft="@dimen/dp_20" />
+                    <TextView android:textSize="@dimen/sp_48" android:textColor="@color/fuji_black" android:gravity="center" android:layout_gravity="center_vertical" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_40" android:text="4x6" />
+                </LinearLayout>
+                <View android:background="@color/dark_grey" android:layout_width="fill_parent" android:layout_height="@dimen/dp_0_5" />
+                <LinearLayout android:orientation="horizontal" android:id="@id/layout_photo_coloring" android:layout_width="fill_parent" android:layout_height="@dimen/dp_40">
+                    <RadioGroup android:gravity="center" android:orientation="horizontal" android:id="@id/photo_coloring" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_weight="1.0">
+                        <RadioButton android:textSize="@dimen/sp_20" android:id="@id/scenery" android:layout_width="0.0dip" android:layout_height="wrap_content" android:checked="true" android:text="@string/print_scenery" android:layout_weight="1.0" />
+                        <RadioButton android:textSize="@dimen/sp_20" android:id="@id/figure" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="@string/print_figure" android:layout_weight="1.0" />
+                    </RadioGroup>
+                </LinearLayout>
+                <View android:background="@color/dark_grey" android:layout_width="fill_parent" android:layout_height="@dimen/dp_0_5" />
+                <LinearLayout android:orientation="horizontal" android:id="@id/layout_photo_surface" android:layout_width="fill_parent" android:layout_height="@dimen/dp_40">
+                    <RadioGroup android:gravity="center" android:orientation="horizontal" android:id="@id/photo_surface" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_weight="1.0">
+                        <RadioButton android:textSize="@dimen/sp_20" android:id="@id/smooth" android:layout_width="0.0dip" android:layout_height="wrap_content" android:checked="true" android:text="@string/smooth" android:layout_weight="1.0" />
+                        <RadioButton android:textSize="@dimen/sp_20" android:id="@id/suede" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="@string/suede" android:layout_weight="1.0" />
+                    </RadioGroup>
+                </LinearLayout>
+                <View android:id="@id/layout_photo_surface_split" android:background="@color/dark_grey" android:layout_width="fill_parent" android:layout_height="@dimen/dp_0_5" />
+                <LinearLayout android:orientation="horizontal" android:id="@id/layout_photo_quality" android:layout_width="fill_parent" android:layout_height="@dimen/dp_40">
+                    <RelativeLayout android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_weight="1.0">
+                        <LinearLayout android:gravity="center" android:orientation="horizontal" android:id="@id/photo_quality" android:layout_width="fill_parent" android:layout_height="fill_parent">
+                            <RadioButton android:textSize="@dimen/sp_20" android:id="@id/normal" android:layout_width="0.0dip" android:layout_height="wrap_content" android:checked="true" android:text="@string/normal_quality" android:layout_weight="1.0" />
+                            <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
+                                <RadioButton android:textSize="@dimen/sp_20" android:id="@id/fine" android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="false" android:text="@string/fine_quality" />
+                                <ImageView android:id="@id/fine_quality_explain_image" android:layout_width="@dimen/dp_20" android:layout_height="@dimen/dp_20" android:layout_marginLeft="@dimen/dp_5" android:src="@mipmap/fine_quality_explain" android:layout_centerVertical="true" android:contentDescription="@string/operating_instructions" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </RelativeLayout>
+                </LinearLayout>
+                <View android:id="@id/layout_photo_quality_split" android:background="@color/dark_grey" android:layout_width="fill_parent" android:layout_height="@dimen/dp_0_5" />
+                <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@id/quick_print_settings" android:layout_width="fill_parent" android:layout_height="wrap_content">
+                    <LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_weight="9.0">
+                        <TextView android:textSize="@dimen/sp_16" android:textColor="@color/dark_grey" android:gravity="center" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_10" android:text="@string/print_sheets" />
+                        <TextView android:textSize="@dimen/sp_30" android:textColor="@color/fuji_black" android:gravity="center" android:id="@id/print_sheets_text" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_10" android:minHeight="@dimen/dp_45" android:text="2" />
+                    </LinearLayout>
+                    <View android:background="@color/dark_grey" android:layout_width="@dimen/dp_0_5" android:layout_height="fill_parent" />
+                    <LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_weight="5.0">
+                        <TextView android:textSize="@dimen/sp_16" android:textColor="@color/dark_grey" android:gravity="center" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_10" android:text="@string/print_copies" />
+                        <LinearLayout android:gravity="center" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_10" android:minHeight="@dimen/dp_45">
+                            <ImageView android:id="@id/reduce" android:padding="@dimen/dp_10" android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@mipmap/reduce" />
+                            <TextView android:textSize="@dimen/sp_30" android:textColor="@color/fuji_black" android:id="@id/print_copies_text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_20" android:text="1" />
+                            <ImageView android:id="@id/add" android:padding="@dimen/dp_10" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_20" android:src="@mipmap/edit_add" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+                <View android:background="@color/dark_grey" android:layout_width="fill_parent" android:layout_height="@dimen/dp_0_5" />
+                <LinearLayout android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content">
+                    <LinearLayout android:gravity="center_vertical" android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_weight="1.0">
+                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@id/general_files" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_20">
+                            <TextView android:textSize="@dimen/sp_16" android:textColor="@color/dark_grey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/print_sheets_2" />
+                            <TextView android:textSize="@dimen/sp_18" android:textColor="@color/fuji_black" android:id="@id/total_files" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="4" />
+                        </LinearLayout>
+                        <LinearLayout android:orientation="horizontal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_20">
+                            <TextView android:textSize="@dimen/sp_16" android:textColor="@color/dark_grey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/total" />
+                            <TextView android:textSize="@dimen/sp_18" android:textColor="@color/fuji_black" android:id="@id/total_sheets" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="4" />
+                            <TextView android:textSize="@dimen/sp_16" android:textColor="@color/dark_grey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_4" android:text="@string/photos" />
+                        </LinearLayout>
+                        <LinearLayout android:orientation="horizontal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_20">
+                            <TextView android:textSize="@dimen/sp_16" android:textColor="@color/dark_grey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/print_status" />
+                            <TextView android:textSize="@dimen/sp_16" android:textColor="@color/dark_grey" android:id="@id/print_state" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_4" android:text="@string/ready" />
+                        </LinearLayout>
+                        <LinearLayout android:orientation="horizontal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_20">
+                            <TextView android:textSize="@dimen/sp_16" android:textColor="@color/dark_grey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/send" />
+                            <TextView android:textSize="@dimen/sp_16" android:textColor="@color/dark_grey" android:id="@id/send_sheets" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_4" android:text="0/0" />
+                        </LinearLayout>
+                    </LinearLayout>
+                    <LinearLayout android:id="@id/progress_layout" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_weight="4.0">
+                        <ImageView android:layout_gravity="center" android:id="@id/progress_bar" android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/progress_icon" android:scaleType="center" />
+                    </LinearLayout>
+                </LinearLayout>
+                <View android:background="@color/dark_grey" android:layout_width="fill_parent" android:layout_height="@dimen/dp_0_5" />
+                <LinearLayout android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="@dimen/dp_50">
+                    <LinearLayout android:gravity="center" android:background="@drawable/button_back" android:layout_width="0.0dip" android:layout_height="fill_parent" android:layout_weight="1.0">
+                        <ImageView android:id="@id/cancel" android:layout_width="@dimen/dp_30" android:layout_height="@dimen/dp_30" android:src="@mipmap/cancel_red" />
+                    </LinearLayout>
+                    <View android:background="@color/dark_grey" android:layout_width="@dimen/dp_0_5" android:layout_height="fill_parent" />
+                    <LinearLayout android:gravity="center" android:id="@id/print" android:background="@drawable/button_back" android:clickable="true" android:layout_width="0.0dip" android:layout_height="fill_parent" android:layout_weight="1.0">
+                        <ImageView android:id="@id/print_image" android:layout_width="@dimen/dp_30" android:layout_height="@dimen/dp_30" android:src="@mipmap/documentprint" />
+                    </LinearLayout>
+                </LinearLayout>
+                <View android:background="@color/dark_grey" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="@dimen/dp_0_5" />
+                <LinearLayout android:layout_gravity="end" android:id="@id/is_save_picture_layout" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_20" android:layout_marginRight="@dimen/dp_10" android:layout_marginBottom="@dimen/dp_20">
+                    <TextView android:textSize="@dimen/sp_16" android:gravity="center" android:layout_gravity="center" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/is_save_photos" />
+                    <com.asdc.fushi.widget.switchbutton.SwitchButton android:layout_gravity="center" android:id="@id/is_save_picture_button" android:layout_width="wrap_content" android:layout_height="fill_parent" app:kswBackColor="@color/switch_back_color" app:kswThumbColor="@color/switch_thumb_color" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+    </LinearLayout>
+</LinearLayout>

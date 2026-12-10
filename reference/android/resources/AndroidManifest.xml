@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:compileSdkVersion="33" android:compileSdkVersionCodename="13" package="com.asdc.fushi" platformBuildVersionCode="33" platformBuildVersionName="13">
+    <supports-screens android:anyDensity="true" android:largeScreens="true" android:normalScreens="true" android:resizeable="false" android:smallScreens="false" android:xlargeScreens="true"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation"/>
+    <uses-permission android:name="com.miui.storage.permission.READ_MEDIA"/>
+    <uses-permission android:maxSdkVersion="32" android:name="android.permission.READ_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:maxSdkVersion="29" android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.MOUNT_UNMOUNT_FILESYSTEMS"/>
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
+    <uses-permission android:maxSdkVersion="30" android:name="android.permission.BLUETOOTH"/>
+    <uses-permission android:maxSdkVersion="30" android:name="android.permission.BLUETOOTH_ADMIN"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <uses-permission android:name="android.permission.NFC"/>
+    <uses-permission android:name="android.permission.MANAGE_LOCATION_POLICY"/>
+    <uses-feature android:name="android.hardware.nfc" android:required="true"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <meta-data android:name="hwQoSLevel" android:value="1"/>
+    <meta-data android:name="hwBoosterPriority" android:value="high"/>
+    <uses-feature android:name="android.hardware.wifi.direct" android:required="true"/>
+    <permission-group android:name="com.asdc.fushi.andpermission"/>
+    <application android:allowBackup="true" android:appComponentFactory="androidx.core.app.CoreComponentFactory" android:enableOnBackInvokedCallback="false" android:icon="@mipmap/ic_launcher" android:label="@string/app_name" android:largeHeap="true" android:localeConfig="@xml/locales_config" android:name="com.asdc.fushi.MyApplication" android:requestLegacyExternalStorage="true" android:supportsRtl="true" android:theme="@style/MyAppTheme">
+        <meta-data android:name="ScopedStorage" android:value="true"/>
+        <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="true"/>
+        <activity android:configChanges="locale" android:exported="true" android:name="com.asdc.fushi.ui.SplashActivity" android:screenOrientation="portrait" android:theme="@style/Theme.AppCompat.Light.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <meta-data android:name="android.max_aspect" android:value="2.4"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.StartActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:exported="true" android:launchMode="singleTask" android:name="com.asdc.fushi.ui.MainActivity" android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/asdc.fushi"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.nfc.action.TAG_DISCOVERED"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.nfc.action.TECH_DISCOVERED"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+            <meta-data android:name="android.nfc.action.TECH_DISCOVERED" android:resource="@xml/nfc_tech_filter"/>
+        </activity>
+        <activity android:configChanges="locale" android:launchMode="singleTop" android:name="com.asdc.fushi.ui.setting.PrinterWifiJumpActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.puzzleprint.AlbumEditActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.puzzleprint.PuzzleSelectActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:launchMode="standard" android:name="com.asdc.fushi.ui.idcard.IDPhotoEditActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:launchMode="standard" android:name="com.asdc.fushi.ui.idcard.IdPhotoReplaceBackActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:launchMode="standard" android:name="com.asdc.fushi.ui.idcard.LayoutPreviewActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:launchMode="standard" android:name="com.asdc.fushi.ui.idcard.HalfLayoutPreviewActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:launchMode="standard" android:name="com.asdc.fushi.ui.idcard.IDPhotoPreViewActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.idcard.DocumentLayoutActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.template.StencilPrintingActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.majorfunction.UndeterminedPhotosActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.majorfunction.PhotoPreviewActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.albumtime.FileListActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.majorfunction.PrintPreViewActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.majorfunction.PrintActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.majorfunction.Print2Activity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.majorfunction.Print2ProActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:launchMode="singleTop" android:name="com.asdc.fushi.ui.setting.PrinterTypeActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.setting.WifiSettingsActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.setting.WifiSettings2Activity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.setting.RouteSettingsActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:excludeFromRecents="false" android:exported="true" android:launchMode="standard" android:name="com.asdc.fushi.ui.setting.RouteSettings2Activity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.setting.AddDateActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.setting.CleanModeActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.albumtime.FileListDetailsActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.album.LocalAlbumActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.album.LocalAlbumDetailActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.edit.LocalAlbumEditActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.template.TemplateAlbumEditActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.edit.LayoutPuzzlueActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.puzzleprint.PuzzlueActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.puzzleprint.PuzzlueHalfActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.puzzleprint.PuzzlePreViewActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.sdcardprint.SDAlbumActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.sdcardprint.SDAlbumDetail" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.template.StencilPreViewActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.setting.WebviewActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.setting.AutoPoweroffSetting" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.setting.AutoPoweroffSetting2" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.printer.AddPrinterActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.idcard.DocumentReplaceActivity" android:screenOrientation="portrait"/>
+        <activity android:configChanges="locale" android:name="com.asdc.fushi.ui.setting.ColorBandRemindActivity" android:screenOrientation="portrait"/>
+        <provider android:authorities="com.asdc.fushi.fileprovider" android:exported="false" android:grantUriPermissions="true" android:name="androidx.core.content.FileProvider">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/provider_paths"/>
+        </provider>
+    </application>
+</manifest>

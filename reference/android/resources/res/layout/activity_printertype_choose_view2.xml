@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView android:tag="layout/activity_printertype_choose_view2_0" android:layout_width="fill_parent" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <RelativeLayout android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <ImageView android:id="@id/imageview_arrow_left" android:layout_width="@dimen/dp_44" android:layout_height="@dimen/dp_44" android:layout_marginTop="@dimen/dp_180" android:layout_marginRight="@dimen/dp_3" android:src="@mipmap/fuji_arrow_left" android:layout_alignParentLeft="true" android:contentDescription="@null" />
+        <ImageView android:id="@id/imageview_arrow_right" android:visibility="invisible" android:layout_width="@dimen/dp_44" android:layout_height="@dimen/dp_44" android:layout_marginLeft="@dimen/dp_3" android:layout_marginTop="@dimen/dp_180" android:src="@mipmap/fuji_arrow_right" android:layout_alignParentRight="true" android:contentDescription="@null" />
+        <LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_toLeftOf="@id/imageview_arrow_right" android:layout_toRightOf="@id/imageview_arrow_left">
+            <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@id/layout_first_printer" android:layout_width="fill_parent" android:layout_height="wrap_content">
+                <ImageView android:padding="@dimen/dp_12" android:layout_width="@dimen/dp_240" android:layout_height="@dimen/dp_120" android:layout_marginTop="@dimen/dp_36" android:src="@mipmap/fuji_printer_1" android:scaleType="fitCenter" android:adjustViewBounds="true" android:contentDescription="@null" />
+                <TextView android:textSize="@dimen/sp_12" android:textColor="@color/black" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_5" android:text="@string/printer_first_info" android:fontFamily="@font/dfliheisc24_w5" />
+            </LinearLayout>
+        </LinearLayout>
+    </RelativeLayout>
+</androidx.core.widget.NestedScrollView>

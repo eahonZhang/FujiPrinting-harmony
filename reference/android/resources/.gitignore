@@ -1,0 +1,8 @@
+# 反编译资源中的图片不入库（体积大，按需不上传）
+# 文本资源（strings.xml / xml / properties 等）正常追踪
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.bmp
+*.webp

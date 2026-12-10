@@ -2,6 +2,7 @@ import { ThemeHelper } from '../utils/ThemeHelper';
 import { image } from '@kit.ImageKit';
 import { FujiLogo } from '../components/BrandLogo';
 import { AlbumImage, FoundPrinter, PrintJobOptions, PrintProgress, PrinterDiscovery } from '../utils/PrinterDiscovery';
+import { PrinterText } from '../utils/PrinterErrors';
 import { ImageEditor } from '../utils/ImageEditor';
 import { ImageUtil, TargetSize } from '../utils/ImageUtil';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -97,7 +98,7 @@ export struct PrintAlbumPage {
     try {
       if (!(await this.discovery.openSession(this.printer()))) {
         this.phase = 'error';
-        this.hint = '无法连接打印机，请先连接打印机热点';
+        this.hint = PrinterText.CONNECT;
         return;
       }
       this.isConnected = true;
@@ -134,7 +135,7 @@ export struct PrintAlbumPage {
       const e = err as BusinessErrorLike;
       hilog.error(DOMAIN, TAG, `load failed: ${JSON.stringify(e)}`);
       this.phase = 'error';
-      this.hint = '读取内置相册失败';
+      this.hint = PrinterText.GET_ALBUM_FAILED;
     }
   }
 
@@ -231,7 +232,10 @@ export struct PrintAlbumPage {
       this.printText = '正在发送到打印机…';
       const opt = new PrintJobOptions();
       opt.copies = 1;
-      opt.bMSize = this.paperSize === '6英寸' ? 4 : 3;
+      // 0.0.13：介质码走源码映射（6英寸=纸张类型2→bMSize=1），不再自造 4=6寸
+      const paperType: number = this.paperSize === '6英寸' ? 2 : 3;
+      opt.bMSize = PrintJobOptions.mediaSize(paperType);
+      opt.bPrintLayout = PrintJobOptions.printLayout(paperType);
       const result: PrintProgress = await this.discovery.printBatch(this.printer(), [jpeg], opt, (p: PrintProgress) => {
         this.printText = `正在打印 ${p.printed}/${p.total}`;
       });

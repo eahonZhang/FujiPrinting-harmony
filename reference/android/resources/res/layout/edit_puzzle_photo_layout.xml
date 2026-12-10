@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:orientation="vertical" android:background="#ffd0d0d0" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <include android:id="@id/puzzle_top_view" layout="@layout/activity_top" />
+    <LinearLayout android:orientation="vertical" android:id="@id/puzzle_ll" android:background="#ffffffff" android:padding="@dimen/dp_5" android:layout_width="@dimen/dp_320" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_10" android:layout_below="@id/puzzle_top_view" android:layout_centerHorizontal="true">
+        <com.asdc.fushi.widget.puzzleView.PuzzleEditView android:id="@id/puzzle_view" android:layout_width="fill_parent" android:layout_height="wrap_content" />
+    </LinearLayout>
+    <androidx.recyclerview.widget.RecyclerView android:id="@id/puzzle_recycle" android:scrollbars="none" android:layout_width="fill_parent" android:layout_height="@dimen/dp_80" android:layout_marginLeft="@dimen/dp_10" android:layout_marginTop="@dimen/dp_10" android:layout_alignParentBottom="true" />
+</RelativeLayout>

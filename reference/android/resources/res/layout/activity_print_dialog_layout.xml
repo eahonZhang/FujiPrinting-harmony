@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:background="@drawable/dialog_bg_white" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_margin="@dimen/dp_60"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <RelativeLayout android:orientation="vertical" android:background="@drawable/dialog_bg_white" android:layout_width="@dimen/dp_250" android:layout_height="wrap_content">
+        <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@id/dialog_msg" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/dp_20" android:layout_marginBottom="@dimen/dp_20" android:minHeight="@dimen/dp_30">
+            <TextView android:textSize="@dimen/sp_15" android:gravity="center" android:id="@id/dialog_title" android:background="@drawable/dialog_bg_white" android:padding="@dimen/dp_10" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="1111" android:lineSpacingExtra="@dimen/dp_3" android:lineSpacingMultiplier="1.2" />
+        </LinearLayout>
+        <ImageView android:id="@id/dialog_close" android:layout_width="@dimen/dp_20" android:layout_height="@dimen/dp_20" android:layout_marginTop="@dimen/dp_5" android:layout_marginRight="@dimen/dp_5" android:src="@mipmap/dialog_close" android:layout_alignParentTop="true" android:layout_alignParentRight="true" />
+        <View android:id="@id/dialog_split" android:background="@color/gray" android:layout_width="fill_parent" android:layout_height="@dimen/dp_1" android:layout_below="@id/dialog_msg" />
+        <LinearLayout android:gravity="center" android:orientation="horizontal" android:id="@id/dialog_but" android:background="@drawable/dialog_bg_white" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_below="@id/dialog_split">
+            <Button android:textSize="@dimen/sp_16" android:textColor="@color/blue" android:id="@id/dialog_comfirm" android:background="@color/transparent" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/determine" android:layout_weight="1.0" />
+            <View android:id="@id/line" android:background="@color/gray" android:layout_width="@dimen/dp_1" android:layout_height="fill_parent" />
+            <Button android:textSize="@dimen/sp_16" android:textColor="@color/blue" android:id="@id/dialog_cancle" android:background="@color/transparent" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/cancel" android:layout_weight="1.0" />
+        </LinearLayout>
+    </RelativeLayout>
+</RelativeLayout>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:tag="layout/activity_album_edit_0" android:background="@color/main_bg" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <include android:id="@id/edit_layout" layout="@layout/activity_top" />
+    <RelativeLayout android:background="@color/main_bg" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_above="@id/loacl_edit_bottom" android:layout_below="@id/edit_layout">
+        <RelativeLayout android:id="@id/edit_image_layout" android:layout_width="@dimen/dp_50" android:layout_height="fill_parent">
+            <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@id/edit_cancel_text" android:layout_width="@dimen/dp_40" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_5" android:layout_alignParentLeft="true" android:layout_alignParentBottom="true">
+                <ImageView android:layout_gravity="center" android:background="@drawable/btn_reset_selector" android:layout_width="@dimen/dp_30" android:layout_height="@dimen/dp_30" />
+                <TextView android:textSize="@dimen/sp_13" android:textColor="@color/balck_2" android:gravity="center" android:layout_gravity="center" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/reset" />
+            </LinearLayout>
+            <ImageView android:id="@id/edit_image_left" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_5" android:src="@mipmap/edit_back_gray" android:layout_centerInParent="true" />
+        </RelativeLayout>
+        <FrameLayout android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_marginLeft="@dimen/dp_50" android:layout_marginRight="@dimen/dp_50">
+            <com.xinlan.imageeditlibrary.editimage.view.imagezoom.ImageViewTouch android:id="@id/edit_Custom_vp" android:layout_width="fill_parent" android:layout_height="fill_parent" android:src="@mipmap/ic_launcher" android:scaleType="fitCenter" />
+            <com.xinlan.imageeditlibrary.editimage.view.StickerView android:layout_gravity="center" android:id="@id/sticker_panel" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="fill_parent" />
+            <com.xinlan.imageeditlibrary.editimage.view.CropImageView android:layout_gravity="center" android:id="@id/crop_panel" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="fill_parent" />
+        </FrameLayout>
+        <RelativeLayout android:layout_width="@dimen/dp_50" android:layout_height="fill_parent" android:layout_alignParentRight="true">
+            <ImageView android:id="@id/edit_image_right" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginRight="@dimen/dp_5" android:src="@mipmap/edit_more_gray" android:layout_centerInParent="true" />
+            <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@id/edit_image_revoleTest" android:layout_width="@dimen/dp_40" android:layout_height="wrap_content" android:layout_marginRight="@dimen/dp_5" android:layout_alignParentTop="true" android:layout_centerHorizontal="true">
+                <ImageView android:layout_gravity="center" android:background="@drawable/btn_rotation_selector" android:layout_width="@dimen/dp_30" android:layout_height="@dimen/dp_30" />
+                <TextView android:textSize="@dimen/sp_13" android:textColor="@color/balck_2" android:gravity="center" android:layout_gravity="center" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/rotate" />
+            </LinearLayout>
+            <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@id/edit_save_text" android:layout_width="@dimen/dp_40" android:layout_height="wrap_content" android:layout_marginRight="@dimen/dp_5" android:layout_alignParentBottom="true" android:layout_centerHorizontal="true">
+                <ImageView android:layout_gravity="center" android:background="@drawable/btn_save_selector" android:layout_width="@dimen/dp_30" android:layout_height="@dimen/dp_30" />
+                <TextView android:textSize="@dimen/sp_13" android:textColor="@color/balck_2" android:gravity="center" android:layout_gravity="center" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/save" />
+            </LinearLayout>
+        </RelativeLayout>
+    </RelativeLayout>
+    <RelativeLayout android:id="@id/loacl_edit_bottom" android:layout_width="fill_parent" android:layout_height="@dimen/dp_160" android:layout_alignParentBottom="true">
+        <com.asdc.fushi.widget.CustomViewPager android:id="@id/edit_list_vp" android:background="@color/white" android:scrollbars="none" android:layout_width="fill_parent" android:layout_height="@dimen/dp_100" android:layout_above="@id/button_bottom" />
+        <LinearLayout android:gravity="center" android:id="@id/button_bottom" android:background="@color/white" android:layout_width="fill_parent" android:layout_height="@dimen/dp_60" android:layout_alignParentBottom="true" android:layout_centerInParent="true" android:layout_centerHorizontal="true">
+            <TextView android:textSize="@dimen/sp_14" android:gravity="center" android:layout_gravity="center" android:id="@id/edit_text_lv" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="@string/shear" android:drawableTop="@mipmap/edit_unselect_zhuan" android:layout_weight="1.0" />
+            <TextView android:textSize="@dimen/sp_14" android:gravity="center" android:layout_gravity="center" android:id="@id/edit_text_bian" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="@string/filter" android:drawableTop="@mipmap/edit_unselete_filter" android:layout_weight="1.0" />
+            <TextView android:textSize="@dimen/sp_14" android:gravity="center" android:layout_gravity="center" android:id="@id/edit_text_pan" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="@string/Coloring" android:drawableTop="@mipmap/edit_unselect_light" android:layout_weight="1.0" />
+        </LinearLayout>
+    </RelativeLayout>
+</RelativeLayout>

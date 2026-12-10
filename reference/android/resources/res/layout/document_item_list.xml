@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:layout_width="@dimen/dp_110" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <ImageView android:id="@id/cocument_item_image" android:layout_width="@dimen/dp_100" android:layout_height="@dimen/dp_100" android:src="@drawable/defaultimg" android:scaleType="centerInside" />
+    <ImageView android:id="@id/uncheck" android:visibility="gone" android:layout_width="@dimen/dp_20" android:layout_height="@dimen/dp_20" android:layout_marginRight="@dimen/dp_10" android:src="@mipmap/close" android:layout_alignParentRight="true" />
+</RelativeLayout>

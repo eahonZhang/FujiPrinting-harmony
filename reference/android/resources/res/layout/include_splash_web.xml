@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:orientation="vertical" android:tag="layout/include_splash_web_0" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <WebView android:id="@id/splash_webview" android:background="@color/gray_dividing" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_margin="@dimen/dp_5" android:layout_above="@id/linearLayout" android:layout_alignParentTop="true" />
+    <LinearLayout android:orientation="vertical" android:id="@id/linearLayout" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_alignParentBottom="true">
+        <LinearLayout android:orientation="vertical" android:visibility="visible" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_5" android:layout_marginTop="@dimen/dp_10" android:layout_marginBottom="@dimen/dp_5">
+            <TextView android:textSize="@dimen/sp_12" android:textColor="@color/black" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_5" android:layout_marginRight="@dimen/dp_5" android:text="@string/activity_start_1" />
+            <TextView android:textSize="@dimen/sp_12" android:textColor="@color/black" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dp_5" android:layout_marginRight="@dimen/dp_5" android:text="@string/activity_start_2" />
+            <TextView android:textAppearance="?android:textAppearanceSmall" android:textSize="@dimen/sp_14" android:textColor="@color/red" android:id="@id/textview_service" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/service" />
+            <TextView android:textSize="@dimen/sp_12" android:textColor="@color/black" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/split_and" />
+            <TextView android:textAppearance="?android:textAppearanceSmall" android:textSize="@dimen/sp_14" android:textColor="@color/red" android:id="@id/textview_privacy" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/privacy" />
+        </LinearLayout>
+        <LinearLayout android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content">
+            <TextView android:textColor="@color/black" android:gravity="center" android:id="@id/splash_false" android:background="@drawable/btn_splash_bg" android:padding="@dimen/dp_15" android:layout_width="0.0dip" android:layout_height="fill_parent" android:layout_margin="@dimen/dp_5" android:text="@string/disagree" android:layout_weight="1.0" />
+            <TextView android:textColor="@color/black" android:gravity="center" android:id="@id/splash_true" android:background="@drawable/btn_splash_bg" android:padding="@dimen/dp_15" android:layout_width="0.0dip" android:layout_height="fill_parent" android:layout_margin="@dimen/dp_5" android:text="@string/agree" android:layout_weight="1.0" />
+        </LinearLayout>
+    </LinearLayout>
+</RelativeLayout>
