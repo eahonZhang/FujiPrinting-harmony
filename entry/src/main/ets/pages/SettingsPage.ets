@@ -101,7 +101,11 @@ export struct SettingsPage {
     const opts: string[] = ['关闭', '日期', '日期 + 时间'];
     const cur: number = this.dateStampMode === 'off' ? 0 : (this.dateStampMode === 'date' ? 1 : 2);
     PickerHelper.showSingle('照片增加日期设置', opts, cur, this.dark, (idx: number) => {
-      this.dateStampMode = idx === 0 ? 'off' : (idx === 1 ? 'date' : 'datetime');
+      const next: string = idx === 0 ? 'off' : (idx === 1 ? 'date' : 'datetime');
+      // PickerHelper 已在弹窗完全消失后(onDidDisappear)回调，此刻 UI 已稳定，
+      // 直接写 @StorageLink 即可一次刷新到位，无需上层 setTimeout。
+      AppStorage.setOrCreate('dateStampMode', next);
+      this.dateStampMode = next;
     });
   }
 
@@ -150,12 +154,42 @@ export struct SettingsPage {
       Scroll() {
         Column({ space: 0 }) {
           Column({ space: 0 }) {
-            this.RowItem('打印机软件版本',
-              this.isConnected ? (this.firmwareVersion.length > 0 ? this.firmwareVersion : '已连接') : '未连接打印机', false)
+            // 动态值行内联：@Builder 的 value/sub 参数按值传递，传入表达式时状态变化不会刷新内部 Text
+            // （"设置当下没变、退出重进才变"的根因）。这里让 Text 直接读 @StorageLink，天然响应式。
             Row() {
-              this.RowItem('打印机机型选择', '', true, this.selectedModel)
+              Column({ space: 3 }) {
+                Text('打印机软件版本')
+                  .fontSize(16)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(ThemeHelper.textPrimary(this.dark))
+                Text(this.isConnected ? (this.firmwareVersion.length > 0 ? this.firmwareVersion : '已连接') : '未连接打印机')
+                  .fontSize(13)
+                  .fontColor(ThemeHelper.accent(this.dark))
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
             }
             .width('100%')
+            .padding({ top: 14, bottom: 14 })
+            .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
+            Row() {
+              Column({ space: 3 }) {
+                Text('打印机机型选择')
+                  .fontSize(16)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(ThemeHelper.textPrimary(this.dark))
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+              Text(this.selectedModel)
+                .fontSize(14)
+                .fontColor(ThemeHelper.textHint(this.dark))
+                .margin({ right: 8 })
+              Text('›').fontSize(26).fontColor(ThemeHelper.textHint(this.dark))
+            }
+            .width('100%')
+            .padding({ top: 14, bottom: 14 })
+            .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
             .onClick(() => { this.pickModel(); })
             Row() {
               this.RowItem('连接打印机', '', true)
@@ -171,11 +205,25 @@ export struct SettingsPage {
               this.RowItem('路由器模式(Infra Mode)设置', '', true)
             }
             .width('100%')
-            .onClick(() => { this.currentPage = 'wifi'; })
+            .onClick(() => { this.currentPage = 'wifiRouter'; })
             Row() {
-              this.RowItem('自动关机设置', '', true, this.autoOffLabel())
+              Column({ space: 3 }) {
+                Text('自动关机设置')
+                  .fontSize(16)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(ThemeHelper.textPrimary(this.dark))
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+              Text(this.autoOffLabel())
+                .fontSize(14)
+                .fontColor(ThemeHelper.textHint(this.dark))
+                .margin({ right: 8 })
+              Text('›').fontSize(26).fontColor(ThemeHelper.textHint(this.dark))
             }
             .width('100%')
+            .padding({ top: 14, bottom: 14 })
+            .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
             .onClick(() => { this.pickAutoOff(); })
             Row() {
               this.RowItem('打印机固件更新', '需官方固件包，暂未开放', true)
@@ -191,12 +239,25 @@ export struct SettingsPage {
               this.currentPage = 'printerAlbum';
             })
 
-            // 照片日期设置（底部滚轮选择器）
+            // 照片日期设置（底部滚轮选择器）：动态值内联，Text 直接读 @StorageLink 保证即时刷新
             Row() {
-              this.RowItem('照片增加日期设置', '', true,
-                this.dateStampMode === 'off' ? '关闭' : (this.dateStampMode === 'date' ? '日期' : '日期+时间'))
+              Column({ space: 3 }) {
+                Text('照片增加日期设置')
+                  .fontSize(16)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(ThemeHelper.textPrimary(this.dark))
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+              Text(this.dateStampMode === 'off' ? '关闭' : (this.dateStampMode === 'date' ? '日期' : '日期+时间'))
+                .fontSize(14)
+                .fontColor(ThemeHelper.textHint(this.dark))
+                .margin({ right: 8 })
+              Text('›').fontSize(26).fontColor(ThemeHelper.textHint(this.dark))
             }
             .width('100%')
+            .padding({ top: 14, bottom: 14 })
+            .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
             .onClick(() => { this.pickDateStamp(); })
 
             // 开关项：富士自动修正（打印画质业务）

@@ -77,6 +77,74 @@ export class PrinterText {
   static readonly PRINT_COMPLETED: string = '打印完成';
   /** toast33 (strings.xml:575) */
   static readonly SELECT_PHOTO: string = '请选择要打印的图片';
+
+  // ===== Wi-Fi / 路由器设置页文案（源码 WifiSettingsActivity / RouteSettingsActivity）=====
+  /** wifi_settings (strings.xml:660) —— 打印机 Wi-Fi 设置页标题 */
+  static readonly WIFI_SETTINGS: string = '打印机Wi-Fi设置';
+  /** router_settings (strings.xml:449) —— 路由器设置页标题 */
+  static readonly ROUTER_SETTINGS: string = '路由器设置';
+  /** router_setting_completed (strings.xml:448) */
+  static readonly ROUTER_SETTING_COMPLETED: string = '配网成功，请保持手机 Wi‑Fi 连接到当前设置的路由器下';
+  /** toast45 (strings.xml:588) */
+  static readonly TOAST_ROUTE_OFF_FAIL: string = '关闭路由模式失败';
+  /** toast46 (strings.xml:589) */
+  static readonly TOAST_ROUTE_SWITCH_FAIL: string = '切换路由模式失败';
+  /** toast47 (strings.xml:590) */
+  static readonly TOAST_PRINTER_NOT_CONNECTED: string = '打印机未连接';
+
+  // ===== 打印确认页画质文案（源码 activity_print2.xml:40-42 + strings.xml）=====
+  /** normal_quality (values-zh-rCN/strings.xml) —— 标准画质 */
+  static readonly QUALITY_NORMAL: string = '标准';
+  /** fine_quality (strings.xml) —— fine 按钮 = HOD（Print2ProActivity:988 isHOD=true） */
+  static readonly QUALITY_FINE_HOD: string = 'HOD';
+  /** print_preview (strings.xml:376) —— 打印预览页标题（PrintPreViewActivity:47） */
+  static readonly PRINT_PREVIEW: string = '打印预览';
+  /** smooth (strings.xml) —— 光面效果（activity_print2.xml:32 smooth，isTexture=false） */
+  static readonly TEXTURE_SMOOTH: string = '光面效果';
+  /** suede (strings.xml) —— 绒面效果（activity_print2.xml:33 suede，isTexture=true） */
+  static readonly TEXTURE_SUEDE: string = '绒面效果';
+
+  // ===== 证件照换背景页文案（源码 activity_id_photo_replace_back.xml + strings.xml）=====
+  /** replace_background (strings.xml:435) —— 换背景页标题 */
+  static readonly REPLACE_BACKGROUND: string = '更换背景';
+  /** original_photo / White / blue / red_text —— 四个背景按钮 */
+  static readonly BG_ORIGINAL: string = '原图';
+  static readonly BG_WHITE: string = '白色';
+  static readonly BG_BLUE: string = '蓝色';
+  static readonly BG_RED: string = '红色';
+
+  // ===== 证件照排版预览页文案（源码 activity_layout_preview.xml + strings.xml）=====
+  /** layout_preview (strings.xml:280) */
+  static readonly LAYOUT_PREVIEW: string = '证件照预览';
+  /** enlarge / narrow / replace / rotate —— 预览页四按钮 */
+  static readonly PREVIEW_ENLARGE: string = '放大';
+  static readonly PREVIEW_NARROW: string = '缩小';
+  static readonly PREVIEW_REPLACE: string = '替换';
+  static readonly PREVIEW_ROTATE: string = '旋转';
+
+  /** 拼图链文案 —— 全部取自 values-zh-rCN/strings.xml，禁止臆造 */
+  static readonly PUZZLE_PRINTING: string = '拼图打印';   // puzzle_printing:430
+  static readonly PUZZLE_TITLE: string = '拼图';          // printer_template:413
+  static readonly NEXT_STEP: string = '下一步';           // next_step:294（activity_top.xml top_next）
+  static readonly PUZZLE_TWO: string = '二拼';            // two_pieces:635
+  static readonly PUZZLE_THREE: string = '三拼';          // three_pieces:543
+  static readonly PUZZLE_FOUR: string = '四拼';           // four_pieces:251
+  static readonly PUZZLE_FIVE: string = '五拼';           // five_pieces:249
+  static readonly PUZZLE_SIX: string = '六拼';            // six_pieces:473
+  static readonly PUZZLE_SEVEN: string = '七拼';          // seven_pieces:469
+  static readonly PUZZLE_EIGHT: string = '八拼';          // eight_pieces:241
+  static readonly PUZZLE_NINE: string = '九拼';           // nine_pieces:302
+  static readonly INCH_THREE: string = '3寸';             // three_inch:542
+  static readonly INCH_FOUR: string = '4寸';              // four_inch:250
+  static readonly INCH_FIVE: string = '5寸';              // five_inch:248
+  static readonly LIFE_FOURFOLD: string = '人生四格';      // person_four_piece:331
+  /** PuzzlueActivity:369-407 四按钮的未选中/缩放边界提示（toast14/15/8/59） */
+  static readonly TOAST_SELECT_ZOOM_IN: string = '请先选择放大图片';   // toast14:552
+  static readonly TOAST_SELECT_ZOOM_OUT: string = '请先选择缩小图片';  // toast15:553
+  static readonly TOAST_SELECT_PHOTO: string = '请选择图片';           // toast8:631
+  static readonly TOAST_CANNOT_ZOOM: string = '暂无法缩放';            // toast59:603
+  /** PuzzlueActivity:616-624 imageSaveFailureDialog → idcard_imagesave_failure:270 */
+  static readonly IMAGE_SAVE_FAILURE: string = '图片未保存成功，是否返回首页重新编辑？';
 }
 
 /**

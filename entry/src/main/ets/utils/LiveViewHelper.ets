@@ -1,5 +1,6 @@
 import { liveViewManager } from '@kit.LiveViewKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { DebugLog } from './DebugLog';
 
 const TAG: string = 'LiveViewHelper';
 const DOMAIN: number = 0x0000;
@@ -58,7 +59,9 @@ export class LiveViewHelper {
       LiveViewHelper.enabled = await liveViewManager.isLiveViewEnabled();
     } catch (e) {
       LiveViewHelper.enabled = false;
+      DebugLog.log(TAG, `isLiveViewEnabled failed=${JSON.stringify(e)}`);
     }
+    DebugLog.log(TAG, `isLiveViewEnabled=${LiveViewHelper.enabled}`);
     LiveViewHelper.enabledChecked = true;
     return LiveViewHelper.enabled;
   }
@@ -67,6 +70,7 @@ export class LiveViewHelper {
   static async start(total: number): Promise<void> {
     try {
       if (!(await LiveViewHelper.checkEnabled())) {
+        DebugLog.log(TAG, 'start skipped: 系统实况窗开关未开启（设置>应用>实况窗）');
         return;
       }
       // 若上一轮未正常结束，先停止，避免 1003500006 already exists
@@ -79,9 +83,11 @@ export class LiveViewHelper {
         LiveViewHelper.build('富士小俏印 · 打印中', `正在准备 ${total} 张照片`, 0, 1));
       LiveViewHelper.active = true;
       hilog.info(DOMAIN, TAG, 'live view started');
+      DebugLog.log(TAG, `startLiveView OK total=${total}（若状态栏无实况窗，说明该场景未获AGC权益或机型不支持）`);
     } catch (e) {
       LiveViewHelper.active = false;
       hilog.warn(DOMAIN, TAG, 'startLiveView failed: %{public}s', JSON.stringify(e));
+      DebugLog.log(TAG, `startLiveView failed=${JSON.stringify(e)}（1003500005=未在AGC开通实况窗权益/Profile未含权益，个人签名无法开通；此时以消息通知作为状态反馈通道）`);
     }
   }
 
@@ -96,6 +102,7 @@ export class LiveViewHelper {
         LiveViewHelper.build('富士小俏印 · 打印中', `正在打印 ${printed}/${total} 张`, pct, 1));
     } catch (e) {
       hilog.warn(DOMAIN, TAG, 'updateLiveView failed: %{public}s', JSON.stringify(e));
+      DebugLog.log(TAG, `updateLiveView failed=${JSON.stringify(e)}`);
     }
   }
 
@@ -104,7 +111,8 @@ export class LiveViewHelper {
     if (!LiveViewHelper.active) {
       return;
     }
-    const content: string = done ? `打印完成 ${printed}/${total} 张` : `打印中断 ${printed}/${total} 张`;
+    const content: string = done ? `打印完成 ${printed}/${total} 张` : `打印中断（${printed}/${total}）`;
+    DebugLog.log(TAG, `finish done=${done} content=${content}`);
     await LiveViewHelper.stop(content, done ? 100 : 0, -1);
   }
 
@@ -114,6 +122,7 @@ export class LiveViewHelper {
       hilog.info(DOMAIN, TAG, 'live view stopped');
     } catch (e) {
       hilog.warn(DOMAIN, TAG, 'stopLiveView failed: %{public}s', JSON.stringify(e));
+      DebugLog.log(TAG, `stopLiveView failed=${JSON.stringify(e)}`);
     } finally {
       LiveViewHelper.active = false;
     }

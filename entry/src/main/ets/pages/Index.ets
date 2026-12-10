@@ -4,6 +4,11 @@ import { ModelSelectPage } from './ModelSelectPage';
 import { HomePage } from './HomePage';
 import { ConnectPrinterPage } from './ConnectPrinterPage';
 import { PrintPage } from './PrintPage';
+import { PrintPreviewPage } from './PrintPreviewPage';
+import { IdPhotoBackgroundPage } from './IdPhotoBackgroundPage';
+import { IdLayoutPreviewPage } from './IdLayoutPreviewPage';
+import { PuzzleSelectPage } from './PuzzleSelectPage';
+import { PuzzleEditPage } from './PuzzleEditPage';
 import { ComposePage } from './ComposePage';
 import { WifiPage } from './WifiPage';
 import { MaintenancePage } from './MaintenancePage';
@@ -20,6 +25,7 @@ import { ThemeHelper } from '../utils/ThemeHelper';
 import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 import { FoundPrinter, PrinterDiscovery } from '../utils/PrinterDiscovery';
 import { DebugLog } from '../utils/DebugLog';
+import { SettingsStore } from '../utils/SettingsStore';
 import { wifiManager } from '@kit.ConnectivityKit';
 
 /** 应用主入口：底部光感悬浮 Tab（首页 / 我的）+ 全局状态初始化。
@@ -30,19 +36,29 @@ struct Index {
   @StorageLink('currentPage') @Watch('onPageChanged') currentPage: string = 'model';
   // 转场镜像：currentPage 变化时用 animateTo 驱动 pageStage，触发子页 .transition() 动画
   @State pageStage: string = 'model';
-  @StorageLink('selectedModel') selectedModel: string = '小俏印（一代）';
+  @StorageLink('selectedModel') @Watch('onPrefChanged') selectedModel: string = '小俏印（一代）';
   @StorageLink('isConnected') @Watch('onConnectedChanged') isConnected: boolean = false;
   @StorageLink('printerAddress') printerAddress: string = '192.168.5.1';
   @StorageLink('printerPort') printerPort: number = 54321;
-  @StorageLink('fujiAutoFix') fujiAutoFix: boolean = false;
+  @StorageLink('fujiAutoFix') @Watch('onPrefChanged') fujiAutoFix: boolean = false;
+  // ↓ 用户偏好统一监听：任一页面改动下列 AppStorage 键，都会触发 onPrefChanged → SettingsStore.persist()
+  //   （AppStorage 全局共享，@StorageLink 双向同步，故不必在每个写入点单独落盘，避免遗漏）
+  @StorageLink('debugEnabled') @Watch('onPrefChanged') prefDebug: boolean = false;
+  @StorageLink('notificationEnabled') @Watch('onPrefChanged') prefNotify: boolean = true;
+  @StorageLink('notifPermissionAsked') @Watch('onPrefChanged') prefNotifAsked: boolean = false;
+  @StorageLink('autoOffSec') @Watch('onPrefChanged') prefAutoOffSec: number = 600;
+  @StorageLink('dateStampMode') @Watch('onPrefChanged') prefDateStampMode: string = 'off';
+  @StorageLink('modelSelected') @Watch('onPrefChanged') prefModelSelected: boolean = false;
   @StorageLink('printMode') printMode: string = '一般打印';
   @StorageLink('composeMode') composeMode: string = 'puzzle';
+  @StorageLink('composeReturnPage') composeReturn: string = 'compose';
   @StorageLink('pendingMode') pendingMode: string = '';
   @StorageLink('modelReturn') modelReturn: string = '';
   @StorageLink('webReturn') webReturn: string = 'home';
   @StorageLink('albumReturn') albumReturn: string = 'settings';
   @StorageLink('pickerReturnPage') pickerReturnPage: string = 'print';
   @StorageLink('editReturnPage') editReturnPage: string = 'print';
+  @StorageLink('previewBackPage') previewBack: string = 'print';
   // 唯一深浅色驱动源，直接对齐 legado3-harmony：页面所有配色读 @StorageLink('appDarkMode')。
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
   // 主题切换强制重建开关（保留双保险：状态变量刷新 + 子树重建）
@@ -51,6 +67,11 @@ struct Index {
     this.themeTick += 1;
   }
   @StorageProp('immersiveLightLevel') @Watch('onLightChanged') lightLevel: string = 'adaptive';
+
+  /** 用户偏好统一落盘：任一偏好键变化即刻 flush 到 preferences（可靠持久化） */
+  private onPrefChanged(): void {
+    void SettingsStore.persist();
+  }
 
   @State activeTab: number = 0;
   @State tabPulse: number = 0;
@@ -78,13 +99,18 @@ struct Index {
   private static readonly NET_RECHECK_DELAY_MS: number = 2000;
 
   aboutToAppear(): void {
-    this.pageStage = this.currentPage;
-    AppStorage.setOrCreate('currentPage', 'model');
-    AppStorage.setOrCreate('selectedModel', '小俏印（一代）');
+    // 首屏判断对齐安卓 SplashActivity.java:44-49：只有首次（从未选过机型）才进「请选择打印机」页，
+    // 已选过机型则直接进主页。modelSelected 由 EntryAbility 持久化，跨重启保留。
+    const firstLaunch: boolean = !(AppStorage.get<boolean>('modelSelected') ?? false);
+    const startPage: string = firstLaunch ? 'model' : 'home';
+    AppStorage.setOrCreate('currentPage', startPage);
+    this.currentPage = startPage;
+    this.pageStage = startPage;
+    // selectedModel / dateStampMode / fujiAutoFix / immersiveLightLevel / notificationEnabled
+    // 已由 EntryAbility 用 PersistentStorage.persistProp 恢复，这里绝不能再 setOrCreate 写默认值——
+    // SDK 明确 setOrCreate 对已存在 key 也会写入新值，会把恢复的偏好覆盖成默认（冷启动丢设置的根因）。
     AppStorage.setOrCreate('isConnected', false);
     AppStorage.setOrCreate('paperSize', '6英寸');
-    AppStorage.setOrCreate('fujiAutoFix', false);
-    AppStorage.setOrCreate('notificationEnabled', true);
     AppStorage.setOrCreate('permGranted', false);
     AppStorage.setOrCreate('printerAddress', '192.168.5.1');
     AppStorage.setOrCreate('printerPort', 54321);
@@ -92,6 +118,7 @@ struct Index {
     AppStorage.setOrCreate('composeMode', 'puzzle');
     AppStorage.setOrCreate('pendingMode', '');
     AppStorage.setOrCreate('modelReturn', '');
+    AppStorage.setOrCreate('composeReturnPage', 'compose');
     AppStorage.setOrCreate('webReturn', 'home');
     AppStorage.setOrCreate('albumReturn', 'settings');
 
@@ -104,13 +131,19 @@ struct Index {
     AppStorage.setOrCreate('pickerReturnPage', 'print');
     AppStorage.setOrCreate('pickerTitle', '选择照片');
     AppStorage.setOrCreate('webDocKey', 'help');
-    AppStorage.setOrCreate('dateStampMode', 'off');
     AppStorage.setOrCreate('stampColor', 'white');
     AppStorage.setOrCreate('printQuality', 'standard');
     AppStorage.setOrCreate('printSharpen', 2);
-    // themeMode / appDarkMode 由 EntryAbility 用 PersistentStorage 恢复并统一判定，
-    // 此处不再覆盖，否则会丢失用户选择并造成黑底白页。
-    AppStorage.setOrCreate('immersiveLightLevel', 'adaptive');
+    AppStorage.setOrCreate('printTexture', 'smooth'); // 光面/绒面，源码 smooth 默认 checked=true（activity_print2.xml:32）
+    // 拼图链状态（PuzzleSelectActivity → PuzzlueActivity → PuzzlePreViewActivity）
+    AppStorage.setOrCreate('puzzleNum', 2);
+    AppStorage.setOrCreate('puzzleThemeId', 0);
+    AppStorage.setOrCreate('puzzleTemplateName', '');
+    AppStorage.setOrCreate('puzzleReplaceMode', false);
+    // 打印预览页返回来源；主链默认 'print'，拼图/证件照链进入前改写
+    AppStorage.setOrCreate('previewBackPage', 'print');
+    // themeMode / appDarkMode / dateStampMode / immersiveLightLevel 均由 EntryAbility
+    // 用 PersistentStorage 恢复，此处不再 setOrCreate 写默认值，否则覆盖用户已保存的选择。
     // 连接守护【状态轮询层】：每 3 秒真实查询一次打印机状态（对齐安卓 MainActivity 3000ms 定时器）
     this.connTimer = setInterval(() => {
       this.checkConnection();
@@ -356,6 +389,8 @@ struct Index {
 
   private onLightChanged(): void {
     this.tabPulse += 1;
+    // 光感强度也是跨重启偏好，用 @StorageProp 监听，这里补一次落盘
+    void SettingsStore.persist();
   }
 
   /** 只有首页/我的两个根页显示悬浮 Tab；其余页面全部全屏 */
@@ -388,11 +423,26 @@ struct Index {
       target = this.editReturnPage.length > 0 ? this.editReturnPage : 'print';
     } else if (from === 'connect') {
       target = 'home';
-    } else if (from === 'wifi' || from === 'maintenance') {
+    } else if (from === 'wifi' || from === 'wifiRouter' || from === 'maintenance') {
       target = 'settings';
     } else if (from === 'printerAlbum') {
       // 内置相册可从打印设置或维护页进入，返回来源页而非写死 settings
       target = this.albumReturn.length > 0 ? this.albumReturn : 'settings';
+    } else if (from === 'preview') {
+      // 打印预览页（PrintPreViewActivity / PuzzlePreViewActivity）：top_left=finish() 回来源页
+      target = this.previewBack.length > 0 ? this.previewBack : 'print';
+    } else if (from === 'puzzleSelect') {
+      // 拼图模式选择页（PuzzleSelectActivity topLeft=mBackClick→finish）
+      target = 'home';
+    } else if (from === 'puzzleEdit') {
+      // 拼图编辑页（PuzzlueActivity）返回模式选择页
+      target = 'puzzleSelect';
+    } else if (from === 'idBackground') {
+      // 证件照换背景页：返回来源（排版页或预览页）
+      target = this.composeReturn.length > 0 ? this.composeReturn : 'compose';
+    } else if (from === 'idLayoutPreview') {
+      // 证件照排版预览页：返回排版页
+      target = this.composeReturn.length > 0 ? this.composeReturn : 'compose';
     } else if (from === 'print' || from === 'compose') {
       target = 'home';
     }
@@ -413,8 +463,9 @@ struct Index {
     if (mode === '一般打印') {
       this.currentPage = 'print';
     } else if (mode === '拼图打印') {
+      // 源码 MainActivity:1120 → PuzzleSelectActivity（选模板）→ LocalAlbumActivity → PuzzlueActivity
       this.composeMode = 'puzzle';
-      this.currentPage = 'compose';
+      this.currentPage = 'puzzleSelect';
     } else if (mode === '证件照打印') {
       this.composeMode = 'idphoto';
       this.currentPage = 'compose';
@@ -438,6 +489,16 @@ struct Index {
         ConnectPrinterPage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
       } else if (this.pageStage === 'print') {
         PrintPage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
+      } else if (this.pageStage === 'preview') {
+        PrintPreviewPage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
+      } else if (this.pageStage === 'idBackground') {
+        IdPhotoBackgroundPage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
+      } else if (this.pageStage === 'idLayoutPreview') {
+        IdLayoutPreviewPage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
+      } else if (this.pageStage === 'puzzleSelect') {
+        PuzzleSelectPage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
+      } else if (this.pageStage === 'puzzleEdit') {
+        PuzzleEditPage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
       } else if (this.pageStage === 'compose') {
         ComposePage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
       } else if (this.pageStage === 'album') {
@@ -449,7 +510,9 @@ struct Index {
       } else if (this.pageStage === 'web') {
         WebDocPage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
       } else if (this.pageStage === 'wifi') {
-        WifiPage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
+        WifiPage({ mode: 'ap' }).transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
+      } else if (this.pageStage === 'wifiRouter') {
+        WifiPage({ mode: 'router' }).transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
       } else if (this.pageStage === 'maintenance') {
         MaintenancePage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
       } else if (this.pageStage === 'theme') {

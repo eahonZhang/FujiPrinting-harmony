@@ -53,8 +53,9 @@ export struct ConnectPrinterPage {
     if (mode === '一般打印') {
       this.currentPage = 'print';
     } else if (mode === '拼图打印') {
+      // 与 Index.gotoMode 一致：源码走 PuzzleSelectActivity（拼图模式选择）
       this.composeMode = 'puzzle';
-      this.currentPage = 'compose';
+      this.currentPage = 'puzzleSelect';
     } else if (mode === '证件照打印') {
       this.composeMode = 'idphoto';
       this.currentPage = 'compose';

@@ -1,5 +1,7 @@
 /**
  * 四种打印模式的线性图标（用 ArkUI 图形绘制，近似还原）。
+ * 源码当前主页 fragment_main_new3.xml 有 4 个入口：general/puzzle/document/stencil printing。
+ * 源码图标均为位图 mipmap，此处以线性图形近似表达语义（非臆造流程）。
  */
 @Component
 export struct ModeIcon {

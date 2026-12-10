@@ -2,6 +2,7 @@ import { notificationManager } from '@kit.NotificationKit';
 import { common, wantAgent, WantAgent } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { PrinterText } from './PrinterErrors';
+import { DebugLog } from './DebugLog';
 
 const TAG: string = 'NotificationHelper';
 const DOMAIN: number = 0x0000;
@@ -94,9 +95,11 @@ export class NotificationHelper {
   static async publish(title: string, text: string): Promise<void> {
     try {
       if (!NotificationHelper.isEnabled()) {
+        DebugLog.log(TAG, `publish skipped: 应用内通知开关关闭 (${title})`);
         return;
       }
       if (!(await NotificationHelper.isSystemEnabled())) {
+        DebugLog.log(TAG, `publish skipped: 系统通知未授权 (${title})，请到系统设置开启本应用通知`);
         return;
       }
       const agent: WantAgent | undefined = await NotificationHelper.buildWantAgent();
@@ -110,8 +113,10 @@ export class NotificationHelper {
       };
       await notificationManager.publish(request);
       hilog.info(DOMAIN, TAG, `notification published: ${title}`);
+      DebugLog.log(TAG, `notification published: ${title} / ${text}`);
     } catch (e) {
       hilog.warn(DOMAIN, TAG, 'publish failed: %{public}s', JSON.stringify(e));
+      DebugLog.log(TAG, `publish failed=${JSON.stringify(e)} (${title})`);
     }
   }
 

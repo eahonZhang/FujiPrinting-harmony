@@ -23,6 +23,7 @@ function check(name, cond, detail) {
 }
 
 const index = read('entry/src/main/ets/pages/Index.ets');
+const previewPage = read('entry/src/main/ets/pages/PrintPreviewPage.ets');
 const settings = read('entry/src/main/ets/pages/SettingsPage.ets');
 const generalSettings = read('entry/src/main/ets/pages/GeneralSettingsPage.ets');
 const model = read('entry/src/main/ets/pages/ModelSelectPage.ets');
@@ -36,24 +37,31 @@ const immersive = read('entry/src/main/ets/utils/ImmersiveHelper.ets');
 const discovery = read('entry/src/main/ets/utils/PrinterDiscovery.ets');
 const connect = read('entry/src/main/ets/pages/ConnectPrinterPage.ets');
 const ability = read('entry/src/main/ets/entryability/EntryAbility.ets');
+const settingsStore = read('entry/src/main/ets/utils/SettingsStore.ets');
 const app = read('AppScope/app.json5');
 const moduleJson = read('entry/src/main/module.json5');
 
 console.log('\n=== A. 菜单点击回归 ===');
 
 // A1: 全屏设置页每一项都有 onClick
+// 兼容两种写法：静态项仍走 RowItem('x')，动态值项已内联为 Text('x') 以保证即时刷新。
+// 用「label 出现位置 + 该行专属 action」判定绑定，窗口放宽到内联布局长度，且 action 精确避免误匹配。
 const menuLabels = [
-  '打印机机型选择', '连接打印机', '打印机Wi-Fi热点设置', '路由器模式(Infra Mode)设置',
-  '自动关机设置', '打印机固件更新', '打印机内置相册', '照片增加日期设置'
+  ['打印机机型选择', 'this.pickModel()'],
+  ['连接打印机', "this.currentPage = 'connect'"],
+  ['打印机Wi-Fi热点设置', "this.currentPage = 'wifi'"],
+  ['路由器模式(Infra Mode)设置', "this.currentPage = 'wifiRouter'"],
+  ['自动关机设置', 'this.pickAutoOff()'],
+  ['打印机固件更新', "this.currentPage = 'maintenance'"],
+  ['打印机内置相册', "this.currentPage = 'printerAlbum'"],
+  ['照片增加日期设置', 'this.pickDateStamp()']
 ];
-for (const label of menuLabels) {
-  const at = settings.indexOf(`RowItem('${label}'`);
-  let bound = false;
-  if (at >= 0) {
-    const window = settings.slice(Math.max(0, at - 40), at + 300);
-    bound = /onClick\(/.test(window);
-  }
-  check(`A1 设置页「${label}」有点击`, at >= 0 && bound);
+for (const [label, action] of menuLabels) {
+  const atText = settings.indexOf(`Text('${label}'`);
+  const atRow = settings.indexOf(`RowItem('${label}'`);
+  const at = Math.max(atText, atRow);
+  const window = at >= 0 ? settings.slice(at, at + 800) : '';
+  check(`A1 设置页「${label}」有点击`, at >= 0 && window.includes(action));
 }
 
 // A2: 我的页三个入口都绑定跳转
@@ -377,7 +385,8 @@ check('D10-4 用 BottomTabBarStyle.of() 内置 tabBar 消除焦点框',
 check('D10-5 Index.onBackPress 返回 boolean',
   /onBackPress\(\)\s*:\s*boolean/.test(index));
 check('D10-6 onBackPress 子页消费返回、根页放行',
-  /onBackPress\(\)[\s\S]{0,1400}?return true/.test(index)
+  // 窗口随返回栈分支增长同步放宽（v0.0.24 preview、v0.0.28 puzzleSelect/puzzleEdit）
+  /onBackPress\(\)[\s\S]{0,2600}?return true/.test(index)
   && /onBackPress\(\)[\s\S]{0,300}?isSubPage\(\)[\s\S]{0,200}?return false/.test(index));
 check('D10-7 返回映射覆盖各来源页',
   ['settings', 'theme', 'model', 'web', 'album', 'edit', 'connect', 'wifi'].every(k =>
@@ -395,6 +404,11 @@ check('D11-4 ThemeStore 统一判定 appDarkMode（config.colorMode）',
   /config\.colorMode\s*===\s*ConfigurationConstant\.ColorMode\.COLOR_MODE_DARK/.test(themeStore)
   && !/getSystemDark/.test(themeStore)
   && !/ctx\.config\.colorMode/.test(index));
+// D11-4b：跟随系统切回 bug —— 先 setColorMode(NOT_SET) 恢复跟随、再读真实系统色，
+// 并有延迟复核兜底；修复「切浅色后切回跟随系统仍浅色，切应用才恢复」。
+check('D11-4b 跟随系统分支先恢复 NOT_SET 再判真实系统色 + 延迟复核兜底',
+  /colorMode = ConfigurationConstant\.ColorMode\.COLOR_MODE_NOT_SET;[\s\S]{0,120}?ThemeStore\.setColorMode\(context, colorMode\);[\s\S]{0,120}?dark = ThemeStore\.readSystemDarkAfterReset\(context, config\)/.test(themeStore)
+  && /ThemeStore\.deferredSystemDarkRecheck\(context\)/.test(themeStore));
 check('D11-9 ThemeStore 用 preferences 持久化（put+flush，重启不丢失）',
   /preferences\.getPreferences/.test(themeStore)
   && /store\.put\(ThemeStore\.KEY_THEME_MODE/.test(themeStore)
@@ -552,11 +566,11 @@ check('E-N4 开始/进度/完成三阶段推送',
 check('E-N5 PrintPage 打印流程接入通知',
   /NotificationHelper\.notifyStart/.test(printPage) && /NotificationHelper\.notifyProgress/.test(printPage)
   && /NotificationHelper\.notifyFinish/.test(printPage));
-check('E-N6 Index 初始化 notificationEnabled',
-  /AppStorage\.setOrCreate\('notificationEnabled'/.test(index));
-check('E-N7 notificationEnabled + notifPermissionAsked 持久化（开关选择跨重启保留、授权只弹一次）',
-  /PersistentStorage\.persistProp\('notificationEnabled'/.test(ability)
-  && /PersistentStorage\.persistProp\('notifPermissionAsked'/.test(ability));
+check('E-N6 Index 不再覆盖 notificationEnabled（避免冷启动把用户关闭的通知开关改回开）',
+  !/setOrCreate\('notificationEnabled'/.test(index));
+check('E-N7 notificationEnabled + notifPermissionAsked 纳入 SettingsStore 持久化（开关跨重启保留、授权只弹一次）',
+  /\{\s*key:\s*'notificationEnabled'/.test(settingsStore)
+  && /\{\s*key:\s*'notifPermissionAsked'/.test(settingsStore));
 check('E-N8 首次进入主动请求授权（修复开关假开）+ 已弹过则跳过',
   /NotificationHelper\.requestOnStartup\(this\.context\)/.test(ability)
   && /static async requestOnStartup/.test(notif)
@@ -641,10 +655,237 @@ check('G4 写入走 fileIo.openSync(WRITE_ONLY|TRUNC) + writeSync + closeSync',
 check('G5 用户取消选择器（code=1）静默返回，不误报失败',
   /e\.code === 1[\s\S]{0,40}?return/.test(generalSettings));
 check('G6 保留剪贴板入口 + 新增另存文件入口，两条路都在',
-  /this\.RowItem\('导出调试日志'[\s\S]{0,200}?this\.exportLog\(\)/.test(generalSettings)
-  && /this\.RowItem\('保存日志为文件'[\s\S]{0,200}?this\.saveLogToFile\(\)/.test(generalSettings));
+  /导出调试日志[\s\S]{0,1000}?this\.exportLog\(\)/.test(generalSettings)
+  && /保存日志为文件[\s\S]{0,1000}?this\.saveLogToFile\(\)/.test(generalSettings));
 check('G7 空日志无可写内容时阻止（沿用 readAll 判空）',
   /const text: string = DebugLog\.readAll\(\);[\s\S]{0,120}?text\.length === 0/.test(generalSettings));
+
+console.log('\n=== H. 实况窗诊断/日期刷新/WiFi双页面 回归 ===');
+const wifiPage = read('entry/src/main/ets/pages/WifiPage.ets');
+const liveView = read('entry/src/main/ets/utils/LiveViewHelper.ets');
+const printerTextSrc = read('entry/src/main/ets/utils/PrinterErrors.ets');
+const stringsXml = read('reference/android/resources/res/values-zh-rCN/strings.xml');
+
+// H1-H4: 问题1 实况窗权益门槛可诊断 + 通知降级通道日志
+check('H1 实况窗三处失败均桥接 DebugLog（1003500005 权益提示）',
+  /startLiveView failed=/.test(liveView) && /1003500005/.test(liveView)
+  && /updateLiveView failed=/.test(liveView) && /stopLiveView failed=/.test(liveView));
+check('H2 实况窗开关未开/查询结果均写日志可诊断',
+  /isLiveViewEnabled failed=/.test(liveView) && /isLiveViewEnabled=/.test(liveView));
+check('H3 通知发布/跳过/失败均有 DebugLog（用户可导出定位为何没提示）',
+  /publish skipped: 应用内通知开关关闭/.test(notif)
+  && /publish skipped: 系统通知未授权/.test(notif)
+  && /notification published: /.test(notif) && /publish failed=/.test(notif));
+check('H4 打印三态仍走 LiveView start/update/finish + 通知 start/progress/finish',
+  /LiveViewHelper\.start\(/.test(read('entry/src/main/ets/pages/PrintPage.ets'))
+  && /LiveViewHelper\.update\(/.test(read('entry/src/main/ets/pages/PrintPage.ets'))
+  && /LiveViewHelper\.finish\(/.test(read('entry/src/main/ets/pages/PrintPage.ets'))
+  && /NotificationHelper\.notifyFinish/.test(read('entry/src/main/ets/pages/PrintPage.ets')));
+
+// H5-H6: 问题「几项设置选了没变」根因 —— PickerHelper 取值(number|number[]) + onDidDisappear 提交
+const pickerHelperSrc = read('entry/src/main/ets/utils/PickerHelper.ets');
+check('H5a PickerHelper 兼容 index 为 number|number[]（真机单列返回数组不再回退旧值）',
+  /resolveIndex\(raw: number \| number\[\]/.test(pickerHelperSrc)
+  && /typeof raw === 'number'/.test(pickerHelperSrc)
+  && /Array\.isArray\(raw\) && raw\.length > 0/.test(pickerHelperSrc)
+  && /idx = raw\[0\]/.test(pickerHelperSrc));
+check('H5b PickerHelper 用 onDidDisappear 提交、onCancel 不写入（替代上层 setTimeout）',
+  /onDidDisappear: \(\) => \{[\s\S]*?onAccept\(committed\)/.test(pickerHelperSrc)
+  && /onCancel: \(\) => \{/.test(pickerHelperSrc)
+  && !/setTimeout/.test(pickerHelperSrc));
+check('H5c 日期设置页不再用 setTimeout，走 PickerHelper 统一回调',
+  /pickDateStamp[\s\S]{0,200}?PickerHelper\.showSingle/.test(settings)
+  && !/pickDateStamp[\s\S]{0,300}?setTimeout/.test(settings));
+check('H5d 日期水印/富士自动修正纳入 SettingsStore 持久化（跨重启保留选择）',
+  /\{\s*key:\s*'dateStampMode'/.test(settingsStore)
+  && /\{\s*key:\s*'fujiAutoFix'/.test(settingsStore));
+// H5e-H5f: 冷启动丢设置根因修复 —— 全部用户偏好改用 SettingsStore(preferences+flush) 可靠持久化
+check('H5e 全部用户偏好键纳入 SettingsStore（机型/调试/自动关机/日期/富士修正/光感/通知）',
+  /\{\s*key:\s*'debugEnabled'/.test(settingsStore)
+  && /\{\s*key:\s*'autoOffSec'/.test(settingsStore)
+  && /\{\s*key:\s*'dateStampMode'/.test(settingsStore)
+  && /\{\s*key:\s*'fujiAutoFix'/.test(settingsStore)
+  && /\{\s*key:\s*'selectedModel'/.test(settingsStore)
+  && /\{\s*key:\s*'immersiveLightLevel'/.test(settingsStore)
+  && /\{\s*key:\s*'notificationEnabled'/.test(settingsStore)
+  && /\{\s*key:\s*'modelSelected'/.test(settingsStore));
+check('H5f SettingsStore 用 preferences put+flush 落盘（对齐 ThemeStore/安卓 ShareDataLocal commit），EntryAbility load 后再 loadContent',
+  /preferences\.getPreferences/.test(settingsStore)
+  && /await store\.put/.test(settingsStore)
+  && /await store\.flush/.test(settingsStore)
+  && /SettingsStore\.load\(this\.context\)/.test(ability)
+  && !/^\s*PersistentStorage\.persistProp/m.test(ability)
+  && /this\.themeBootstrapPromise\s*=\s*Promise\.all[\s\S]{0,400}?SettingsStore\.load/.test(ability));
+check('H5g 偏好变化统一落盘：Index @Watch onPrefChanged + onBackground/onDestroy 兜底 persist',
+  /@Watch\('onPrefChanged'\)/.test(index)
+  && /onPrefChanged\(\)[\s\S]{0,120}?SettingsStore\.persist/.test(index)
+  && /onLightChanged\(\)[\s\S]{0,160}?SettingsStore\.persist/.test(index)
+  && /onBackground\(\)[\s\S]{0,120}?SettingsStore\.persist/.test(ability)
+  && /onDestroy\(\)[\s\S]{0,120}?SettingsStore\.persist/.test(ability));
+// H5h-H5i: 机型选择页仅首次进入（对齐安卓 SplashActivity getPrinterType()==0 才初始化机型）
+check('H5h modelSelected 纳入持久化 + 首屏按首次标记决定进机型页/主页',
+  /\{\s*key:\s*'modelSelected'/.test(settingsStore)
+  && /firstLaunch[\s\S]{0,80}?modelSelected/.test(index)
+  && /startPage[\s\S]{0,40}?firstLaunch\s*\?\s*'model'\s*:\s*'home'/.test(index));
+check('H5i 机型页确定时写 modelSelected=true（之后冷启动直接进主页）',
+  /AppStorage\.setOrCreate\('modelSelected', true\)/.test(model));
+check('H6 日期选择器仍写回 dateStampMode（off/date/datetime 三态）',
+  /idx === 0 \? 'off' : \(idx === 1 \? 'date' : 'datetime'\)/.test(settings));
+
+// H7-H12: 问题3 两个 WiFi 页面拆分 + 自动读取 + 源码报文/文案
+check('H7 两个入口分别指向 wifi 与 wifiRouter（不再是同一页）',
+  /打印机Wi-Fi热点设置[\s\S]{0,120}?currentPage = 'wifi'/.test(settings)
+  && /路由器模式\(Infra Mode\)设置[\s\S]{0,120}?currentPage = 'wifiRouter'/.test(settings));
+check('H8 Index 渲染两个 mode 的 WifiPage（ap/router）',
+  /pageStage === 'wifi'[\s\S]{0,120}?WifiPage\(\{ mode: 'ap' \}\)/.test(index)
+  && /pageStage === 'wifiRouter'[\s\S]{0,120}?WifiPage\(\{ mode: 'router' \}\)/.test(index));
+check('H9 wifiRouter 返回设置页', /wifi.*wifiRouter.*maintenance/.test(index) && /from === 'wifiRouter'/.test(index));
+check('H10 WifiPage 进入即自动读取（aboutToAppear 调 readCurrent），UI 不再显示未知网络',
+  /aboutToAppear\(\): void \{[\s\S]*?this\.readCurrent\(\)/.test(wifiPage)
+  && !/Text\([^\n]*未知打印机网络/.test(wifiPage));
+check('H11 AP 模式报文逐字对齐源码 Configure_AP(0)：00 09 80 00 07 02 01 08 01 01 00 FF',
+  /configureApMode[\s\S]*?\[0x00, 0x09, 0x80, 0x00, 0x07, 0x02, 0x01, 0x08, 0x01, 0x01, 0x00, 0xFF\]/.test(discovery)
+  && /enableRouterMode/.test(discovery) && /disableRouterMode/.test(discovery));
+check('H12 两页标题逐字取自源码 wifi_settings/router_settings',
+  /WIFI_SETTINGS: string = '打印机Wi-Fi设置'/.test(printerTextSrc)
+  && /ROUTER_SETTINGS: string = '路由器设置'/.test(printerTextSrc)
+  && stringsXml.includes('name="wifi_settings">打印机Wi-Fi设置<')
+  && stringsXml.includes('name="router_settings">路由器设置<')
+  && /this\.isRouter\(\) \? PrinterText\.ROUTER_SETTINGS : PrinterText\.WIFI_SETTINGS/.test(wifiPage));
+
+// H13-H15: 问题4 动态值 @Builder 按值传参导致「设置当下不刷新、退出重进才变」→ 内联直读状态修复
+check('H13 SettingsPage 机型/自动关机/日期动态值内联为 Text 直读状态（不再走 RowItem value 参数）',
+  /Text\('打印机机型选择'\)[\s\S]{0,400}?Text\(this\.selectedModel\)/.test(settings)
+  && /Text\('自动关机设置'\)[\s\S]{0,400}?Text\(this\.autoOffLabel\(\)\)/.test(settings)
+  && /Text\('照片增加日期设置'\)[\s\S]{0,400}?Text\(this\.dateStampMode/.test(settings));
+check('H14 GeneralSettingsPage 光感/缓存/日志行数动态值内联直读状态',
+  /Text\('光感强度'\)[\s\S]{0,400}?Text\(this\.lightLabel\(\)\)/.test(generalSettings)
+  && /Text\('清理缓存'\)[\s\S]{0,400}?Text\(this\.clearing/.test(generalSettings)
+  && /Text\('导出调试日志'\)[\s\S]{0,400}?Text\(`\$\{this\.logLines\} 行`\)/.test(generalSettings));
+check('H15 三处 Picker 回调写入的数据源未变（内联只改展示，不改写入链路）',
+  /this\.selectedModel = models\[idx\]/.test(settings)
+  && /this\.dateStampMode = next/.test(settings)
+  && /this\.autoOffSec = seconds/.test(settings));
+
+// H16-H19：v0.0.23 源码对齐 —— 纸张尺寸只读 / 画质文案 / 独立预览页 / 光面绒面
+check('H16 纸张尺寸只读化：HomePage 无纸尺寸 onClick + 仅 2pro 显示（源码纯 TextView + 机型隐藏）',
+  /paperSizeVisible\(\)/.test(home)
+  && /selectedModel === '小俏印 2Pro'/.test(home)
+  && !/this\.paperSize = '3英寸'/.test(home)
+  && !/this\.paperSize = '6英寸'/.test(home));
+check('H17 画质文案取源码 normal_quality=标准 / fine_quality=HOD（非"高清"）',
+  /QUALITY_NORMAL: string = '标准'/.test(printerTextSrc)
+  && /QUALITY_FINE_HOD: string = 'HOD'/.test(printerTextSrc)
+  && !/label: '高清'/.test(printPageSrc));
+check('H18 独立打印预览页 PrintPreviewPage：标题源码 print_preview + 左右翻页 + 路由接通',
+  /PRINT_PREVIEW/.test(previewPage)
+  && /goPrev\(\)/.test(previewPage)
+  && /goNext\(\)/.test(previewPage)
+  && /this\.photos\.length > 1/.test(previewPage)
+  && /pageStage === 'preview'/.test(index)
+  && /PrintPreviewPage\(\)/.test(index)
+  && /from === 'preview'/.test(index));
+check('H19 光面/绒面接入 bTxtr：suede→1 / smooth→0（源码 SetTextTurePrint + Print2Activity）',
+  /TEXTURE_SMOOTH: string = '光面效果'/.test(printerTextSrc)
+  && /TEXTURE_SUEDE: string = '绒面效果'/.test(printerTextSrc)
+  && /this\.printTexture === 'suede' \? 1 : 0/.test(printPageSrc)
+  && /setOrCreate\('printTexture', 'smooth'\)/.test(index));
+
+// H20：证件照版式对齐源码 8 类型（DocumentLayoutActivity + initBiLi），非旧 4 固定版式
+const composeSrc = read('entry/src/main/ets/pages/ComposePage.ets');
+check('H20 证件照 8 类型对齐源码 template1-8（含尺寸码 printType + 宽高比 ratio），移除旧 4 版式',
+  ['id_visa', 'id_1cun', 'id_2cun', 'id_idcard', 'id_passport', 'id_driver', 'id_marriage', 'id_icao']
+    .every(id => composeSrc.includes(`id: '${id}'`))
+  && [5151, 2535, 3545, 3348, 5335].every(pt => composeSrc.includes(`printType: ${pt}`))
+  && /ratio: 0\.7143/.test(composeSrc)  // 25×35: 1/1.4
+  && /ratio: 0\.7778/.test(composeSrc)  // 35×45: 1/1.2857143
+  && !/id: 'id1'/.test(composeSrc) && !/小一寸 × 6/.test(composeSrc));
+
+// H21：证件照换背景页（源码 IdPhotoReplaceBackActivity 4 按钮 + 标题）
+const bgPage = read('entry/src/main/ets/pages/IdPhotoBackgroundPage.ets');
+check('H21 换背景页对齐源码：标题更换背景 + 原图/白/蓝/红四按钮 + 路由接通（算法丢失已标注近似）',
+  /REPLACE_BACKGROUND/.test(bgPage)
+  && ['BG_ORIGINAL', 'BG_WHITE', 'BG_BLUE', 'BG_RED'].every(k => bgPage.includes(`PrinterText.${k}`))
+  && /REPLACE_BACKGROUND: string = '更换背景'/.test(printerTextSrc)
+  && /BG_ORIGINAL: string = '原图'/.test(printerTextSrc)
+  && /pageStage === 'idBackground'/.test(index)
+  && /IdPhotoBackgroundPage\(\)/.test(index)
+  && /composeMode === 'idphoto'/.test(composeSrc));
+
+// H22：证件照排版预览页（源码 LayoutPreviewActivity 标题 + 放大/缩小/替换/旋转四按钮）
+const idPreviewPage = read('entry/src/main/ets/pages/IdLayoutPreviewPage.ets');
+check('H22 证件照排版预览页对齐源码：标题证件照预览 + 放大/缩小/替换/旋转 + 路由接通',
+  /LAYOUT_PREVIEW/.test(idPreviewPage)
+  && ['PREVIEW_ENLARGE', 'PREVIEW_NARROW', 'PREVIEW_REPLACE', 'PREVIEW_ROTATE'].every(k => idPreviewPage.includes(`PrinterText.${k}`))
+  && /LAYOUT_PREVIEW: string = '证件照预览'/.test(printerTextSrc)
+  && /PREVIEW_ENLARGE: string = '放大'/.test(printerTextSrc)
+  && /PREVIEW_ROTATE: string = '旋转'/.test(printerTextSrc)
+  && /pageStage === 'idLayoutPreview'/.test(index)
+  && /IdLayoutPreviewPage\(\)/.test(index)
+  && /currentPage = 'idLayoutPreview'/.test(composeSrc));
+
+// H23：拼图模式选择页（PuzzleSelectActivity）—— 9 组 + 半张 1 组 + 完整映射
+const puzzleSelect = read('entry/src/main/ets/pages/PuzzleSelectPage.ets');
+check('H23 拼图选择页对齐 PuzzleSelectActivity：全张9组/半张1组 + puzzlenum/themeId 逐条映射 + topNext隐藏',
+  /PrinterText\.PUZZLE_PRINTING/.test(puzzleSelect)
+  && /title: ''/.test(puzzleSelect)                       // 首组无标题（PuzzleAdapter:77）
+  && ['TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE']
+    .every(k => puzzleSelect.includes(`title: PrinterText.PUZZLE_${k}`))
+  && ['INCH_THREE', 'INCH_FOUR', 'INCH_FIVE', 'LIFE_FOURFOLD']
+    .every(k => puzzleSelect.includes(`PrinterText.${k}`))
+  && /name: '二拼1', num: 2, themeId: 0/.test(puzzleSelect)      // :151-154
+  && /name: '三拼2', num: 3, themeId: 5/.test(puzzleSelect)       // :163-166
+  && /name: '五拼1', num: 5, themeId: 17/.test(puzzleSelect)      // :187-190
+  && /name: '七拼6', num: 7, themeId: 4/.test(puzzleSelect)       // :239-242
+  && /name: '八拼2', num: 8, themeId: 6/.test(puzzleSelect)       // :247-250
+  && /name: '九拼4', num: 9, themeId: 10/.test(puzzleSelect)      // :275-278
+  && /paperSize === '3英寸'/.test(puzzleSelect) && /PUZZLE_HALF_GROUPS/.test(puzzleSelect)
+  && !/rightText:/.test(puzzleSelect)                    // :39 topNext GONE（排除注释文字）
+  && /setOrCreate\('puzzleNum', item.num\)/.test(puzzleSelect)
+  && /setOrCreate\('puzzleThemeId', item.themeId\)/.test(puzzleSelect)
+  && /setOrCreate\('pickerReturnPage', 'puzzleEdit'\)/.test(puzzleSelect)
+  && /currentPage = 'album'/.test(puzzleSelect));
+
+// H24：拼图编辑页（PuzzlueActivity / PuzzlueHalfActivity）
+const puzzleEdit = read('entry/src/main/ets/pages/PuzzleEditPage.ets');
+check('H24 拼图编辑页对齐 PuzzlueActivity：标题拼图 + 放大/缩小/替换/旋转 + 补齐 + 合成落盘进预览',
+  /PrinterText\.PUZZLE_TITLE/.test(puzzleEdit)
+  && /rightText: PrinterText\.NEXT_STEP/.test(puzzleEdit)
+  && ['PREVIEW_ENLARGE', 'PREVIEW_NARROW', 'PREVIEW_REPLACE', 'PREVIEW_ROTATE']
+    .every(k => puzzleEdit.includes(`PrinterText.${k}`))
+  && /TOAST_SELECT_ZOOM_IN/.test(puzzleEdit) && /TOAST_SELECT_ZOOM_OUT/.test(puzzleEdit)
+  && /TOAST_SELECT_PHOTO/.test(puzzleEdit) && /TOAST_CANNOT_ZOOM/.test(puzzleEdit)
+  && /puzzleTemplateName === PrinterText\.LIFE_FOURFOLD/.test(puzzleEdit)
+  && /i % size/.test(puzzleEdit)                          // :120-129 人生四格循环补齐
+  && /ImageUtil\.composeGridToJpeg/.test(puzzleEdit)
+  && /setOrCreate\('printPhotos'/.test(puzzleEdit)
+  && /setOrCreate\('previewBackPage', 'puzzleEdit'\)/.test(puzzleEdit)
+  && /currentPage = 'preview'/.test(puzzleEdit)
+  && /IMAGE_SAVE_FAILURE/.test(puzzleEdit)
+  && /@State zoomScale/.test(puzzleEdit) && !/@State scale:/.test(puzzleEdit)  // 规避 10505001
+  && /columnsTemplate\(this\.templateOf\('1fr', this\.cols\(\)\)\)/.test(puzzleEdit));
+
+// H25：拼图链接入路由 + 文案常量 + 旧简化页重定向
+const connectSrc = read('entry/src/main/ets/pages/ConnectPrinterPage.ets');
+const previewPage2 = read('entry/src/main/ets/pages/PrintPreviewPage.ets');
+check('H25 拼图链全链路接通：主页/连接后入口→puzzleSelect，返回栈、预览返回、旧页重定向、文案集中',
+  /pageStage === 'puzzleSelect'/.test(index)
+  && /PuzzleSelectPage\(\)/.test(index)
+  && /pageStage === 'puzzleEdit'/.test(index)
+  && /PuzzleEditPage\(\)/.test(index)
+  && /mode === '拼图打印'[\s\S]{0,220}currentPage = 'puzzleSelect'/.test(index)
+  && /from === 'puzzleSelect'/.test(index)
+  && /from === 'puzzleEdit'/.test(index)
+  && /previewBack\.length > 0 \? this\.previewBack : 'print'/.test(index)
+  && /previewBackPage/.test(previewPage2)
+  && /setOrCreate\('previewBackPage', 'print'\)/.test(read('entry/src/main/ets/pages/PrintPage.ets'))
+  && /composeMode === 'puzzle'[\s\S]{0,260}currentPage = 'puzzleSelect'/.test(composeSrc)
+  && /currentPage = 'puzzleSelect'/.test(connectSrc)
+  && /PUZZLE_PRINTING: string = '拼图打印'/.test(printerTextSrc)
+  && /PUZZLE_TITLE: string = '拼图'/.test(printerTextSrc)
+  && /NEXT_STEP: string = '下一步'/.test(printerTextSrc)
+  && /TOAST_SELECT_ZOOM_IN: string = '请先选择放大图片'/.test(printerTextSrc)
+  && /IMAGE_SAVE_FAILURE: string = '图片未保存成功，是否返回首页重新编辑？'/.test(printerTextSrc));
 
 console.log(`\n=== 结果：${pass} 通过，${fail} 失败 ===\n`);
 process.exit(fail === 0 ? 0 : 1);

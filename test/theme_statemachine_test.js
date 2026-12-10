@@ -80,10 +80,16 @@ check('A7 onConfigurationUpdate 走 applyFromSystemConfig',
   /onConfigurationUpdate\(newConfig[\s\S]{0,400}?ThemeStore\.applyFromSystemConfig\(this\.context, newConfig\)/.test(abilitySrc));
 check('A8 ★applyFromSystemConfig 用当前模式+最新 config 重走单入口 applyThemeColorMode（对齐参考 syncSystemColorMode）',
   /static applyFromSystemConfig\(context: common\.Context, newConfig: Configuration\): void \{\s*ThemeStore\.applyThemeColorMode\(context, ThemeStore\.currentMode\(\), newConfig\);/.test(themeStoreSrc));
-check('A9 ★深色计算只有 applyThemeColorMode 一个入口（dark=true / light=false / system=systemIsDark）',
+check('A9 ★深色计算只有 applyThemeColorMode 一个入口（dark=true / light=false / system 先恢复 NOT_SET 再判系统色）',
   /if \(m === 'dark'\) \{[\s\S]{0,120}?dark = true/.test(themeStoreSrc)
   && /if \(m === 'light'\) \{[\s\S]{0,120}?dark = false/.test(themeStoreSrc)
-  && /colorMode = ConfigurationConstant\.ColorMode\.COLOR_MODE_NOT_SET;\s*dark = ThemeStore\.systemIsDark\(config\)/.test(themeStoreSrc));
+  && /colorMode = ConfigurationConstant\.ColorMode\.COLOR_MODE_NOT_SET;[\s\S]{0,120}?ThemeStore\.setColorMode\(context, colorMode\);[\s\S]{0,120}?dark = ThemeStore\.readSystemDarkAfterReset\(context, config\)/.test(themeStoreSrc));
+// A9b：「跟随系统」切回 bug 修复 —— 必须先 setColorMode(NOT_SET) 恢复跟随系统、再读系统真实色；
+//      旧代码先判后设，读到被上次 setColorMode(LIGHT) 污染的 ctx.config → 切回仍浅色。
+check('A9b ★跟随系统先恢复 NOT_SET 再判定（修复切回仍浅色）+ 延迟复核兜底',
+  /private static readSystemDarkAfterReset\(context[\s\S]{0,400}?\(context as common\.UIAbilityContext\)\.config/.test(themeStoreSrc)
+  && /private static deferredSystemDarkRecheck\(context[\s\S]{0,500}?setTimeout\(/.test(themeStoreSrc)
+  && /ThemeStore\.deferredSystemDarkRecheck\(context\)/.test(themeStoreSrc));
 check('A10 ★appDarkMode 与 systemDark 一律用 setOrCreate 写入（set 对不存在 key 静默失败是本次根因）',
   /AppStorage\.setOrCreate\(KEY_APP_DARK, dark\)/.test(themeStoreSrc)
   && /AppStorage\.setOrCreate\(KEY_SYSTEM_DARK, ThemeStore\.systemIsDark\(config\)\)/.test(themeStoreSrc)
@@ -114,12 +120,15 @@ check('A17 页面根背景用 ThemeHelper.pageBg(this.dark)（PhotoEdit 固定�
     return /backgroundColor\(ThemeHelper\.pageBg\(this\.dark\)\)/.test(src);
   }));
 const printPageSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/PrintPage.ets'), 'utf8');
+const printerErrorsSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/utils/PrinterErrors.ets'), 'utf8');
 check('A18 PrintPage.OptionChip 用对象字面量按引用传参',
   /@Builder\s+OptionChip\(\$\$: OptionChipParams\)/.test(printPageSrc)
   && /interface OptionChipParams \{/.test(printPageSrc)
-  && /this\.OptionChip\(\{ label: '标准', active:/.test(printPageSrc)
-  && /this\.OptionChip\(\{ label: '高清', active:/.test(printPageSrc)
-  && /this\.OptionChip\(\{ label: '弱', active:/.test(printPageSrc));
+  && /this\.OptionChip\(\{ label: PrinterText\.QUALITY_NORMAL, active:/.test(printPageSrc)
+  && /this\.OptionChip\(\{ label: PrinterText\.QUALITY_FINE_HOD, active:/.test(printPageSrc)
+  && /this\.OptionChip\(\{ label: '弱', active:/.test(printPageSrc)
+  && /QUALITY_NORMAL: string = '标准'/.test(printerErrorsSrc)
+  && /QUALITY_FINE_HOD: string = 'HOD'/.test(printerErrorsSrc));
 check('A19 PrintPage 空闲态定时轮询状态',
   /setInterval\(\(\) => \{[\s\S]{0,160}?this\.refreshStatus\(true\)/.test(printPageSrc)
   && /this\.phase === 'idle'/.test(printPageSrc));

@@ -10,7 +10,8 @@ import { PrinterText } from '../utils/PrinterErrors';
 const TAG: string = 'ComposePage';
 const DOMAIN: number = 0x0000;
 
-/** 排版方案：cols/rows 决定网格；photos=需选几张原图；repeats>0 表示同一张重复 N 格（证件照） */
+/** 排版方案：cols/rows 决定网格；photos=需选几张原图；repeats>0 表示同一张重复 N 格（证件照）
+ *  ratio=单张证件的宽/高比（源码 LayoutPreviewActivity.initBiLi 的尺寸码→bi 倒数），仅证件照用。 */
 interface LayoutOption {
   id: string;
   name: string;
@@ -22,6 +23,10 @@ interface LayoutOption {
   gap: number;
   /** 该模板固定叠加日期（如「日期模板」） */
   stamp: boolean;
+  /** 单张证件宽/高比（=1/bi）。0 表示不约束（拼图/模板用 contain 自适应） */
+  ratio?: number;
+  /** 源码尺寸码（如 2535=25mm×35mm），仅用于标注依据 */
+  printType?: number;
 }
 
 interface ComposePhoto {
@@ -32,6 +37,9 @@ interface ComposePhoto {
   stamped: boolean;
 }
 
+/** 历史简化网格（v0.0.28 起已停用）：源码拼图版式由 PuzzleSelectActivity 的
+ *  icon_num_* 模板 + SquarePuzzleView/PuzzleLayout(themeId) 决定，不存在这 5 个固定版式。
+ *  主链与旧路径均已重定向到 PuzzleSelectPage，此常量仅为保证重定向当帧 build 不空指针而保留。 */
 const PUZZLE_LAYOUTS: LayoutOption[] = [
   { id: 'p2', name: '上下 2 格', cols: 1, rows: 2, photos: 2, repeats: 0, fit: 'cover', gap: 8, stamp: false },
   { id: 'p3', name: '竖排 3 格', cols: 1, rows: 3, photos: 3, repeats: 0, fit: 'cover', gap: 8, stamp: false },
@@ -40,11 +48,34 @@ const PUZZLE_LAYOUTS: LayoutOption[] = [
   { id: 'p9', name: '九宫格', cols: 3, rows: 3, photos: 9, repeats: 0, fit: 'cover', gap: 5, stamp: false }
 ];
 
+/**
+ * 证件照版式 —— 严格对齐安卓 DocumentLayoutActivity + LayoutPreviewActivity.initBiLi。
+ * 权威依据：
+ * - 类型/尺寸名：values-zh-rCN/strings.xml template1-template8；
+ * - 张数 mDoucmentType：DocumentLayoutActivity:207-261（GPS_MEASUREMENT_2D/3D 即字符串"2"/"3"）；
+ * - 宽高比 bi：LayoutPreviewActivity.initBiLi(461-491) 尺寸码→bi，ratio=1/bi 为宽/高比。
+ *
+ * 说明：源码排版由 1451 行的自定义 PuzzleView 绘制引擎实现（com/xiaopo/flying/puzzle），
+ * 鸿蒙无对应控件，此处按可靠数据层（类型/尺寸/张数/宽高比）对齐，渲染用 contain 网格近似，
+ * 保证照片不失真；不逐像素复刻 PuzzleView（其校验逻辑反编译有控制流失真，见审计文档）。
+ */
 const ID_LAYOUTS: LayoutOption[] = [
-  { id: 'id1', name: '一寸 × 8', cols: 2, rows: 4, photos: 1, repeats: 8, fit: 'contain', gap: 12, stamp: false },
-  { id: 'id2', name: '二寸 × 4', cols: 2, rows: 2, photos: 1, repeats: 4, fit: 'contain', gap: 16, stamp: false },
-  { id: 'id3', name: '小一寸 × 6', cols: 2, rows: 3, photos: 1, repeats: 6, fit: 'contain', gap: 14, stamp: false },
-  { id: 'id4', name: '护照 × 4', cols: 2, rows: 2, photos: 1, repeats: 4, fit: 'contain', gap: 22, stamp: false }
+  // 签证(template1)：51×51 / 张数2 / bi=1.0 → ratio 1.0（5151）
+  { id: 'id_visa', name: '签证 (51mm×51mm)', cols: 2, rows: 1, photos: 1, repeats: 2, fit: 'contain', gap: 12, stamp: false, ratio: 1.0, printType: 5151 },
+  // 一寸(template2)：25×35 / 张数12 / bi=1.4 → ratio 0.714（2535）
+  { id: 'id_1cun', name: '一寸 (25mm×35mm)', cols: 3, rows: 4, photos: 1, repeats: 12, fit: 'contain', gap: 8, stamp: false, ratio: 0.7143, printType: 2535 },
+  // 二寸(template3)：35×45 / 张数6 / bi=1.2857143 → ratio 0.7778（3545）
+  { id: 'id_2cun', name: '二寸 (35mm×45mm)', cols: 2, rows: 3, photos: 1, repeats: 6, fit: 'contain', gap: 10, stamp: false, ratio: 0.7778, printType: 3545 },
+  // 二代身份证(template4)：33×48 / 张数6 / bi=1.4545455 → ratio 0.6875（3348）
+  { id: 'id_idcard', name: '二代身份证 (33mm×48mm)', cols: 2, rows: 3, photos: 1, repeats: 6, fit: 'contain', gap: 10, stamp: false, ratio: 0.6875, printType: 3348 },
+  // 中国护照(template5)：33×48 / 张数6 / 同上（3348）
+  { id: 'id_passport', name: '中国护照 (33mm×48mm)', cols: 2, rows: 3, photos: 1, repeats: 6, fit: 'contain', gap: 10, stamp: false, ratio: 0.6875, printType: 3348 },
+  // 驾驶证(template6)：25×35 / 张数12 / ratio 0.7143（2535）
+  { id: 'id_driver', name: '驾驶证 (25mm×35mm)', cols: 3, rows: 4, photos: 1, repeats: 12, fit: 'contain', gap: 8, stamp: false, ratio: 0.7143, printType: 2535 },
+  // 结婚证(template7)：53×35 / 张数3 / bi=0.6603774 → ratio 1.5143（5335）
+  { id: 'id_marriage', name: '结婚证 (53mm×35mm)', cols: 3, rows: 1, photos: 1, repeats: 3, fit: 'contain', gap: 10, stamp: false, ratio: 1.5143, printType: 5335 },
+  // ICAO(template8)：35×45 / 张数6 / ratio 0.7778（3545）
+  { id: 'id_icao', name: 'ICAO (35mm×45mm)', cols: 2, rows: 3, photos: 1, repeats: 6, fit: 'contain', gap: 10, stamp: false, ratio: 0.7778, printType: 3545 }
 ];
 
 const TEMPLATE_LAYOUTS: LayoutOption[] = [
@@ -87,6 +118,13 @@ export struct ComposePage {
   private discovery: PrinterDiscovery = PrinterDiscovery.getInstance();
 
   aboutToAppear(): void {
+    // v0.0.28：拼图链改为源码三页（PuzzleSelectActivity → PuzzlueActivity → PuzzlePreViewActivity）。
+    // 本页 PUZZLE_LAYOUTS 是历史简化的自造网格，不再作为拼图入口；任何旧路径进入都汇入源码链，
+    // 避免用户看到与源码不符的页面（PUZZLE_LAYOUTS 仅保留以保证本帧 build 不空指针）。
+    if (this.composeMode === 'puzzle') {
+      this.currentPage = 'puzzleSelect';
+      return;
+    }
     this.consumePicked();
     this.consumeEdited();
   }
@@ -413,6 +451,37 @@ export struct ComposePage {
           .layoutWeight(1)
           .enabled(this.phase !== 'printing' && this.phase !== 'composing')
           .onClick(() => { this.openPicker(this.currentLayout().photos); })
+        // 证件照换背景入口（源码 IdPhotoReplaceBackActivity / replace_background）
+        if (this.composeMode === 'idphoto') {
+          Button(PrinterText.REPLACE_BACKGROUND)
+            .fontSize(13)
+            .fontColor(ThemeHelper.accent(this.dark))
+            .backgroundColor(ThemeHelper.cardBg(this.dark))
+            .border({ width: 1, color: ThemeHelper.accent(this.dark) })
+            .height(36)
+            .borderRadius(18)
+            .width(80)
+            .enabled(this.photos.length > 0 && this.phase !== 'printing' && this.phase !== 'composing')
+            .onClick(() => {
+              AppStorage.setOrCreate('composeReturnPage', 'compose');
+              this.currentPage = 'idBackground';
+            })
+          // 证件照排版预览入口（源码 LayoutPreviewActivity / layout_preview）
+          Button('预览')
+            .fontSize(13)
+            .fontColor(ThemeHelper.accent(this.dark))
+            .backgroundColor(ThemeHelper.cardBg(this.dark))
+            .border({ width: 1, color: ThemeHelper.accent(this.dark) })
+            .height(36)
+            .borderRadius(18)
+            .width(56)
+            .enabled(this.photos.length > 0 && this.phase !== 'printing' && this.phase !== 'composing')
+            .onClick(() => {
+              AppStorage.setOrCreate('composeReturnPage', 'compose');
+              AppStorage.setOrCreate('idLayoutName', this.currentLayout().name);
+              this.currentPage = 'idLayoutPreview';
+            })
+        }
         Row({ space: 10 }) {
           Text('份数').fontSize(12).fontColor(ThemeHelper.textSecondary(this.dark))
           Text('−').fontSize(18).fontColor(ThemeHelper.textSecondary(this.dark))

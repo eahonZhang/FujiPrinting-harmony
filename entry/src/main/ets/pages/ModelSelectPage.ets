@@ -52,6 +52,8 @@ export struct ModelSelectPage {
   }
 
   private confirm(): void {
+    // 标记已完成首次机型选择，之后冷启动直接进主页（对齐安卓 SplashActivity 的 printerType!=0 分支）。
+    AppStorage.setOrCreate('modelSelected', true);
     AppStorage.setOrCreate('currentPage', 'home');
     this.currentPage = 'home';
     ImmersiveHelper.showToast('已选择：' + this.selectedModel);

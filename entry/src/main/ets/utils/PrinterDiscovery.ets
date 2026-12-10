@@ -1085,6 +1085,28 @@ export class PrinterDiscovery {
     return this.isSuccess(resp);
   }
 
+  /**
+   * 切换打印机为热点（AP）模式（对应源码 Configure_AP_NetWork_Setting_Request(0)）。
+   * 报文逐字对齐 HitiPPR_PrinterCommandNew.java:257：
+   *   byte[]{0, 9, 0x80, 0, 7, 2, 1, 8, 1, 1, mode=0, 0xFF}
+   * 用于「打印机 Wi-Fi 热点设置」：关闭路由模式、恢复打印机自身热点。
+   */
+  async configureApMode(): Promise<boolean> {
+    const req: number[] = [0x00, 0x09, 0x80, 0x00, 0x07, 0x02, 0x01, 0x08, 0x01, 0x01, 0x00, 0xFF];
+    const resp = await this.transact(req, 7, 5000);
+    return this.isSuccess(resp);
+  }
+
+  /** 关闭路由器模式（源码 RouteSettingsActivity 关：setWifiMode(job, 0) → Configure_AP(0)） */
+  async disableRouterMode(): Promise<boolean> {
+    return this.configureApMode();
+  }
+
+  /** 开启路由器模式并下发家里路由器 SSID/密码（源码 Configure_Infra_NetWork_Setting_Request(1, ssid, pwd)） */
+  async enableRouterMode(ssid: string, password: string): Promise<boolean> {
+    return this.configureNetwork(ssid, password);
+  }
+
   // ---------------- 打印完成检测 ----------------
 
   /**

@@ -3,6 +3,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { ThemeStore } from '../utils/ThemeStore';
+import { SettingsStore } from '../utils/SettingsStore';
 import { SystemBarHelper } from '../utils/SystemBarHelper';
 import { NotificationHelper } from '../utils/NotificationHelper';
 import { DebugLog } from '../utils/DebugLog';
@@ -22,8 +23,6 @@ export default class EntryAbility extends UIAbility {
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(DOMAIN, TAG, 'EntryAbility onCreate');
-    // 调试日志开关持久化 + 注入上下文（日志落盘到应用沙箱，用户可在通用设置导出）
-    PersistentStorage.persistProp('debugEnabled', false);
     DebugLog.init(this.context);
     // 注入上下文（供 resourceManager 读取系统真实色）+ 系统栏同步回调（状态栏/导航栏跟随主题）
     ThemeStore.setAppContext(this.context);
@@ -32,25 +31,22 @@ export default class EntryAbility extends UIAbility {
         SystemBarHelper.syncWithWindow(this.mainWindow!, dark);
       }
     });
-    // 对齐参考项目：只持久化 appThemeMode（appDarkMode 是派生值，不落盘）
-    PersistentStorage.persistProp(ThemeStore.KEY_THEME_MODE, 'system');
-    // 通知授权弹窗标记持久化：系统规定用户拒绝后无法再次弹框，只能弹一次，
-    // 落盘避免冷启动后重复申请骚扰用户。
-    PersistentStorage.persistProp('notifPermissionAsked', false);
-    // 通知开关用户选择持久化：关闭后重启保持关闭，不被 Index 的默认值覆盖
-    PersistentStorage.persistProp('notificationEnabled', true);
-    // 自动关机偏好持久化（秒；0xFFFF=关闭）：打印设置页与维护页共用同一数据源，
-    // 跨重启保留，修改时真正下发打印机（修复"只存字符串不下发"的假设置）。
-    PersistentStorage.persistProp('autoOffSec', 600);
-    // 从 preferences 异步恢复主题模式，恢复后统一判定深浅色。
-    // 用 themeBootstrapPromise 持有它，onWindowStageCreate 需等它 settle 后再 loadContent，
-    // 避免首帧用默认 system/light 渲染出白底（对齐参考 themeBootstrapPromise.finally → loadContent）。
-    this.themeBootstrapPromise = ThemeStore.load(this.context).then((mode: string) => {
-      ThemeStore.applyToStorage(mode);
-      this.applyThemeColorMode(mode, this.context.config);
-    }).catch((e: Error) => {
-      hilog.warn(DOMAIN, TAG, 'restore theme failed: %{public}s', JSON.stringify(e));
-      this.applyThemeColorMode('system', this.context.config);
+    // 【用户偏好持久化 —— 可靠方案】全部改用 SettingsStore（preferences put + flush 显式落盘），
+    // 不再用 PersistentStorage.persistProp：真机验证 persistProp 的偏好在结束进程后全部丢失，
+    // 而同样数据用 preferences 的主题模式从不丢。SDK 文档也说明 persistProp 遇到 AppStorage
+    // 已存在的 key 会退化为「非持久化」。详见 utils/SettingsStore.ets 注释。
+    // 恢复主题模式与全部用户偏好，二者都完成后才 loadContent，保证首帧用已保存的值渲染。
+    this.themeBootstrapPromise = Promise.all([
+      ThemeStore.load(this.context).then((mode: string) => {
+        ThemeStore.applyToStorage(mode);
+        this.applyThemeColorMode(mode, this.context.config);
+      }).catch((e: Error) => {
+        hilog.warn(DOMAIN, TAG, 'restore theme failed: %{public}s', JSON.stringify(e));
+        this.applyThemeColorMode('system', this.context.config);
+      }),
+      SettingsStore.load(this.context)
+    ]).then(() => {
+      hilog.info(DOMAIN, TAG, 'theme + settings bootstrap done');
     });
   }
 
@@ -68,6 +64,8 @@ export default class EntryAbility extends UIAbility {
 
   onDestroy(): void {
     hilog.info(DOMAIN, TAG, 'EntryAbility onDestroy');
+    // 兜底：退出前把所有偏好落盘（即使某个写入点漏了 persist 也能保住）
+    void SettingsStore.persist();
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {
@@ -120,5 +118,7 @@ export default class EntryAbility extends UIAbility {
 
   onBackground(): void {
     hilog.info(DOMAIN, TAG, 'EntryAbility onBackground');
+    // 兜底：切后台/被杀前把所有偏好落盘（用户「结束程序」时保证设置不丢）
+    void SettingsStore.persist();
   }
 }

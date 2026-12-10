@@ -3,8 +3,18 @@ import { ModeIcon } from '../components/PrintModeIcon';
 import { ThemeHelper } from '../utils/ThemeHelper';
 
 /**
- * 功能主页：还原安卓版第二屏（纸张尺寸 + 四种打印模式 + 连接状态）。
+ * 功能主页：还原安卓 MainActivity/FragmentMainNew3（纸张尺寸 + 四种打印模式 + 连接状态）。
  * 左上角菜单已迁到「我的 → 通用设置」。
+ *
+ * 纸张尺寸只读依据：源码 fragment_main_new3.xml:7-11 的 txt_paper_size_3/6 是纯 TextView
+ * （无 click），MainActivity.resetViewByPaperSize(911-940) 仅按 getDeviceInfo().getPaper_size()
+ * 返回的 4x6/3x3 设置高亮，用户不可点选；一代/二代机隐藏，仅 2pro 显示。
+ * 鸿蒙协议层当前恒为 4x6（PrinterDiscovery.bMSize=1），故此处只读展示、不提供点击切换。
+ *
+ * 打印入口依据：当前主页布局 activity_main.xml:5 include fragment_main_new3，
+ * 其中仅 general/puzzle/document/stencil 四个入口（rapid_printing 不在 new3 中，
+ * 仅旧版 fragment_main/new/new2 有，MainActivity 的对应 onClick 为残留死代码），
+ * 故鸿蒙保持四个入口与源码当前版本一致，不臆造快速打印入口。
  */
 @Component
 export struct HomePage {
@@ -20,6 +30,12 @@ export struct HomePage {
     this.themeTick += 1;
   }
   onPrintMode: (mode: string) => void = () => {};
+
+  /** 纸张尺寸区仅 2pro 显示（源码 initPrinterSDK/onResume：type1、type2 setVisibility(4)）。
+   *  鸿蒙机型字符串 '小俏印 2Pro' 对应源码 currentPrinter==21。 */
+  private paperSizeVisible(): boolean {
+    return this.selectedModel === '小俏印 2Pro';
+  }
 
   @Builder
   ModeTile(iconKind: string, label: string) {
@@ -45,39 +61,36 @@ export struct HomePage {
       }
       .height(70)
 
-      // 纸张尺寸
-      Row() {
-        Text('纸张尺寸')
-          .fontSize(17)
-          .fontColor(ThemeHelper.textPrimary(this.dark))
+      // 纸张尺寸（只读状态展示，对齐源码：值由打印机 getDeviceInfo().getPaper_size() 上报，
+      // 用户不可点选；此处仅按当前值高亮，无 onClick）
+      if (this.paperSizeVisible()) {
+        Row() {
+          Text('纸张尺寸')
+            .fontSize(17)
+            .fontColor(ThemeHelper.textPrimary(this.dark))
 
-        Row({ space: 12 }) {
-          Text('3英寸')
-            .fontSize(14)
-            .fontColor(this.paperSize === '3英寸' ? ThemeHelper.accent(this.dark) : ThemeHelper.textHint(this.dark))
-            .padding({ left: 18, right: 18, top: 7, bottom: 7 })
-            .border({ width: 1, color: this.paperSize === '3英寸' ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark) })
-            .borderRadius(20)
-            .onClick(() => {
-              this.paperSize = '3英寸';
-            })
+          Row({ space: 12 }) {
+            Text('3英寸')
+              .fontSize(14)
+              .fontColor(this.paperSize === '3英寸' ? ThemeHelper.accent(this.dark) : ThemeHelper.textHint(this.dark))
+              .padding({ left: 18, right: 18, top: 7, bottom: 7 })
+              .border({ width: 1, color: this.paperSize === '3英寸' ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark) })
+              .borderRadius(20)
 
-          Text('6英寸')
-            .fontSize(14)
-            .fontColor(this.paperSize === '6英寸' ? ThemeHelper.accent(this.dark) : ThemeHelper.textHint(this.dark))
-            .padding({ left: 18, right: 18, top: 7, bottom: 7 })
-            .border({ width: 1, color: this.paperSize === '6英寸' ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark) })
-            .borderRadius(20)
-            .onClick(() => {
-              this.paperSize = '6英寸';
-            })
+            Text('6英寸')
+              .fontSize(14)
+              .fontColor(this.paperSize === '6英寸' ? ThemeHelper.accent(this.dark) : ThemeHelper.textHint(this.dark))
+              .padding({ left: 18, right: 18, top: 7, bottom: 7 })
+              .border({ width: 1, color: this.paperSize === '6英寸' ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark) })
+              .borderRadius(20)
+          }
+          .margin({ left: 12 })
         }
-        .margin({ left: 12 })
+        .width('88%')
+        .justifyContent(FlexAlign.SpaceBetween)
+        .padding({ top: 18, bottom: 18 })
+        .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
       }
-      .width('88%')
-      .justifyContent(FlexAlign.SpaceBetween)
-      .padding({ top: 18, bottom: 18 })
-      .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
 
       // 四种打印模式
       Column({ space: 8 }) {

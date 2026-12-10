@@ -1,4 +1,5 @@
 import { ThemeHelper } from './ThemeHelper';
+import { DebugLog } from './DebugLog';
 
 /**
  * 底部滚轮选择器封装（参考 legado3-harmony 的「图片缓存」下半部分下拉框）。
@@ -19,6 +20,9 @@ export class PickerHelper {
     const normal: PickerTextStyle = { color: ThemeHelper.textPrimary(dark), font: { size: 16 } };
     const selectedStyle: PickerTextStyle = { color: ThemeHelper.accent(dark), font: { size: 18, weight: FontWeight.Medium } };
     const disappear: PickerTextStyle = { color: ThemeHelper.textHint(dark), font: { size: 14 } };
+    // 用户点「确定」时暂存解析出的下标；真正的业务写入推迟到 onDidDisappear（弹窗完全消失后），
+    // 避开弹窗关闭动画期间旧帧把新值读走导致「选了没变」。点「取消」则清空，不写入。
+    let pending: number = -1;
     TextPickerDialog.show({
       range: items,
       selected: selected < 0 ? 0 : selected,
@@ -28,9 +32,39 @@ export class PickerHelper {
       textStyle: normal,
       disappearTextStyle: disappear,
       onAccept: (value: TextPickerResult) => {
-        const picked: number = typeof value.index === 'number' ? value.index : selected;
-        onAccept(picked);
+        pending = PickerHelper.resolveIndex(value.index, selected, items.length);
+        DebugLog.log('PickerHelper', `${title}: onAccept index=${JSON.stringify(value.index)} → pending=${pending}`);
+      },
+      onCancel: () => {
+        DebugLog.log('PickerHelper', `${title}: onCancel，不写入`);
+      },
+      onDidDisappear: () => {
+        if (pending >= 0) {
+          DebugLog.log('PickerHelper', `${title}: onDidDisappear 提交 pending=${pending}`);
+          const committed: number = pending;
+          pending = -1;
+          onAccept(committed);
+        }
       }
     });
+  }
+
+  /**
+   * TextPickerResult.index 的 SDK 类型是 number | number[]：
+   * 单列滚轮在部分机型/系统版本上会返回数组 [n]，旧逻辑 typeof==='number' 判断失败后
+   * 回退到 selected（旧值），导致「选了没变」。这里统一兼容两种形态。
+   */
+  private static resolveIndex(raw: number | number[], fallback: number, size: number): number {
+    let idx: number = -1;
+    if (typeof raw === 'number') {
+      idx = raw;
+    } else if (Array.isArray(raw) && raw.length > 0) {
+      idx = raw[0];
+    }
+    if (idx < 0 || idx >= size) {
+      DebugLog.log('PickerHelper', `resolveIndex 越界 idx=${idx} size=${size}，回退 ${fallback}`);
+      idx = fallback;
+    }
+    return idx;
   }
 }

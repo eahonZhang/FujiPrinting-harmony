@@ -41,6 +41,7 @@ const ability = read('entry/src/main/ets/entryability/EntryAbility.ets');
 const themePage = read('entry/src/main/ets/pages/ThemePage.ets');
 const about = read('entry/src/main/ets/pages/AboutPage.ets');
 const themeStore = read('entry/src/main/ets/utils/ThemeStore.ets');
+const settingsStore = read('entry/src/main/ets/utils/SettingsStore.ets');
 const connect = read('entry/src/main/ets/pages/ConnectPrinterPage.ets');
 const discovery = read('entry/src/main/ets/utils/PrinterDiscovery.ets');
 const reverseDoc = read('REVERSE_ENGINEERING.md');
@@ -63,7 +64,7 @@ check('B2 机型图片/文字绑定 onClick（>=3 处）',
   (model.match(/\.onClick\(/g) || []).length >= 3,
   `实际 onClick 数量=${(model.match(/\.onClick\(/g) || []).length}`);
 check('B3 确定按钮经 confirm() 设置 currentPage=home',
-  /private confirm\(\)[\s\S]{0,160}?currentPage\s*=\s*'home'/.test(model)
+  /private confirm\(\)[\s\S]{0,300}?currentPage\s*=\s*'home'/.test(model)
   && /Button\('确定'\)[\s\S]{0,400}?this\.confirm\(\)/.test(model));
 check('B4 机型页全屏时确定按钮不被 Tab 遮挡（底部留白>=40 + 安全区）',
   /margin\(\{\s*bottom:\s*(4[0-9]|[5-9][0-9]|[1-9][0-9]{2})/.test(model)
@@ -83,42 +84,49 @@ check('C4 一代机型卡片存在（ModelCard builder 含勾选角标）',
   /ModelCard\(name[\s\S]{0,600}?✓[\s\S]{0,1400}?\.scale\(/.test(model));
 check('C5 默认机型为一代（Index/Model/Home/Settings 四处一致）',
   [index, model, home, settings].every((f) => f.includes(`'${GEN1}'`)));
-check('C6 AppStorage 初始化 selectedModel 为一代',
-  index.includes(`AppStorage.setOrCreate('selectedModel', '${GEN1}')`));
+check('C6 机型偏好由 SettingsStore(preferences) 持久化恢复（默认一代，Index 不再 setOrCreate 覆盖）',
+  /\{\s*key:\s*'selectedModel'/.test(settingsStore)
+  && /SettingsStore\.load\(this\.context\)/.test(ability)
+  && !index.includes(`AppStorage.setOrCreate('selectedModel'`));
 check('C7 选中态有边框/背景/放大反馈',
   /selectedBorder/.test(model) && /selectedBg/.test(model) && /\.scale\(/.test(model));
 
 console.log('\n=== D. 全屏设置页菜单点击回归 ===');
 const menuLabels = [
-  '打印机机型选择', '连接打印机', '打印机Wi-Fi热点设置', '路由器模式(Infra Mode)设置',
-  '自动关机设置', '打印机固件更新', '打印机内置相册', '照片增加日期设置'
+  ['打印机机型选择', 'this.pickModel()'],
+  ['连接打印机', "this.currentPage = 'connect'"],
+  ['打印机Wi-Fi热点设置', "this.currentPage = 'wifi'"],
+  ['路由器模式(Infra Mode)设置', "this.currentPage = 'wifiRouter'"],
+  ['自动关机设置', 'this.pickAutoOff()'],
+  ['打印机固件更新', "this.currentPage = 'maintenance'"],
+  ['打印机内置相册', "this.currentPage = 'printerAlbum'"],
+  ['照片增加日期设置', 'this.pickDateStamp()']
 ];
-for (const label of menuLabels) {
-  const at = settings.indexOf(`RowItem('${label}'`);
-  let bound = false;
-  if (at >= 0) {
-    const window = settings.slice(Math.max(0, at - 40), at + 300);
-    bound = /onClick\(/.test(window);
-  }
-  check(`D 设置页「${label}」有点击`, at >= 0 && bound);
+for (const [label, action] of menuLabels) {
+  const atText = settings.indexOf(`Text('${label}'`);
+  const atRow = settings.indexOf(`RowItem('${label}'`);
+  const at = Math.max(atText, atRow);
+  const window = at >= 0 ? settings.slice(at, at + 800) : '';
+  check(`D 设置页「${label}」有点击`, at >= 0 && window.includes(action));
 }
-const menuIdx = settings.indexOf("RowItem('打印机机型选择'");
-const menuWindow = settings.slice(menuIdx - 20, menuIdx + 260);
+const menuIdx = Math.max(settings.indexOf("Text('打印机机型选择'"), settings.indexOf("RowItem('打印机机型选择'"));
+const menuWindow = settings.slice(menuIdx - 20, menuIdx + 800);
 check('D2 机型选择绑定 onClick 经 pickModel() 底部下拉框',
-  /onClick\([\s\S]{0,120}?this\.pickModel\(\)/.test(menuWindow)
+  /onClick\([\s\S]{0,800}?this\.pickModel\(\)/.test(menuWindow)
   && /private pickModel\(\)[\s\S]{0,200}?PickerHelper\.showSingle\('打印机机型选择'/.test(settings)
   && /this\.selectedModel = models\[idx\]/.test(settings),
   menuWindow.slice(0, 180).replace(/\n/g, ' '));
-check('D3 该 RowItem 包在 Row() 内（非裸调用）',
-  /Row\(\)\s*\{\s*\n\s*this\.RowItem\('打印机机型选择'/.test(settings));
+check('D3 机型选择项包在 Row() 内（非裸调用，静态/内联写法均可）',
+  /Row\(\)\s*\{\s*\n\s*(this\.RowItem\('打印机机型选择'|Column\(\{ space: 3 \}\)\s*\{\s*\n\s*Text\('打印机机型选择')/.test(settings));
 console.log('\n=== D-G. 通用设置（非业务项）迁移回归 ===');
 for (const label of ['清理缓存', '使用帮助', '开源许可与声明']) {
-  check(`D-G 通用设置页含「${label}」`, generalSettings.includes(`RowItem('${label}'`));
+  check(`D-G 通用设置页含「${label}」`,
+    generalSettings.includes(`Text('${label}'`) || generalSettings.includes(`RowItem('${label}'`));
 }
 check('D-G2 通用设置页消息通知开关 + 授权请求',
   generalSettings.includes("'消息通知'") && /NotificationHelper\.requestEnable/.test(generalSettings));
 check('D-G3 光感强度仅在通用设置页出现一次（无重复标题行）',
-  (generalSettings.match(/RowItem\('光感强度'/g) || []).length === 1
+  (generalSettings.match(/Text\('光感强度'\)|RowItem\('光感强度'/g) || []).length === 1
   && !settings.includes('光感强度'));
 check('D-G4 打印设置标题已改名', /NavBar\(\{ title: '打印设置'/.test(settings));
 
@@ -140,8 +148,8 @@ check('E0 我的页去掉"鸿蒙版"字样', !profile.includes('鸿蒙版'));
 check('E0b 通知权限首次进入弹框：EntryAbility loadContent 后调用 requestOnStartup',
   /NotificationHelper\.requestOnStartup\(this\.context\)/.test(ability)
   && /static async requestOnStartup/.test(notifSrc));
-check('E0c 通知授权标记 notifPermissionAsked 持久化 + 只弹一次',
-  /PersistentStorage\.persistProp\('notifPermissionAsked'/.test(ability)
+check('E0c 通知授权标记 notifPermissionAsked 纳入 SettingsStore 持久化 + 只弹一次',
+  /\{\s*key:\s*'notifPermissionAsked'/.test(settingsStore)
   && /isPermissionAsked\(\)/.test(notifSrc));
 check('E4 包名去掉 .demo',
   /"bundleName":\s*"com\.harmony\.fujiprint"/.test(app)
@@ -179,7 +187,8 @@ check('G7b 底部 tab 使用 SVG 图标资源（selectedColor 着色生效）',
 check('G8 Index 实现 onBackPress(): boolean',
   /onBackPress\(\)\s*:\s*boolean/.test(index));
 check('G9 系统返回在子页回退并 return true（消费事件）',
-  /onBackPress\(\)[\s\S]{0,1400}?return true/.test(index));
+  // 窗口随返回栈分支增长同步放宽（v0.0.24 preview、v0.0.28 puzzleSelect/puzzleEdit）
+  /onBackPress\(\)[\s\S]{0,2600}?return true/.test(index));
 check('G10 根页（首页/我的）返回交给系统 return false',
   /onBackPress\(\)[\s\S]{0,300}?isSubPage\(\)[\s\S]{0,200}?return false/.test(index));
 check('G11 返回映射覆盖 settings/theme/model/web/album/edit 等来源',
@@ -278,7 +287,11 @@ function backTarget(from, ret) {
   else if (from === 'web') target = ret.web || 'home';
   else if (from === 'album') target = ret.picker || 'print';
   else if (from === 'edit') target = ret.edit || 'print';
-  else if (from === 'wifi' || from === 'maintenance' || from === 'printerAlbum') target = 'settings';
+  else if (from === 'preview') target = ret.preview || 'print';
+  else if (from === 'puzzleSelect') target = 'home';
+  else if (from === 'puzzleEdit') target = 'puzzleSelect';
+  else if (from === 'idBackground' || from === 'idLayoutPreview') target = ret.compose || 'compose';
+  else if (from === 'wifi' || from === 'wifiRouter' || from === 'maintenance' || from === 'printerAlbum') target = 'settings';
   if (target === from) target = 'home';
   return target;
 }
@@ -293,6 +306,11 @@ check('H7 编辑页返回来源页', backTarget('edit', { edit: 'print' }) === '
 check('H8 Wi-Fi 页 → 设置', backTarget('wifi', {}) === 'settings');
 check('H9 首页根页交系统退出', backTarget('home', {}) === null);
 check('H10 目标等于来源时兜底回首页', backTarget('model', { model: 'model' }) === 'home');
+check('H11 打印预览返回来源页（拼图链回 puzzleEdit）', backTarget('preview', { preview: 'puzzleEdit' }) === 'puzzleEdit');
+check('H12 打印预览默认返回打印确认页', backTarget('preview', {}) === 'print');
+check('H13 拼图选择页返回首页', backTarget('puzzleSelect', {}) === 'home');
+check('H14 拼图编辑页返回拼图选择页', backTarget('puzzleEdit', {}) === 'puzzleSelect');
+check('H15 证件照预览页返回排版来源页', backTarget('idLayoutPreview', { compose: 'compose' }) === 'compose');
 
 console.log('\n=== F. 状态转移逻辑单测（Node 直接跑）===');
 const models = [GEN1, '小俏印 2Pro', '小俏印 2'];

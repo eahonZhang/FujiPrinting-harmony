@@ -132,3 +132,378 @@
 修复：保留「导出调试日志」（复制剪贴板，适合短日志），新增「保存日志为文件」入口——用 `picker.DocumentViewPicker(this.context).save({ newFileNames: ['fuji-log-<时间戳>.txt'], fileSuffixChoices: ['文本文件|txt'] })`（SDK `@kit.CoreFileKit` 导出 picker，API 已核实）让用户选位置另存，再用 `fileIo.openSync(WRITE_ONLY|TRUNC)` + `writeSync` + `closeSync` 写入。用户取消（code=1）静默返回不误报失败。API 全部对照 SDK `.d.ts` 签名实现，未臆造。
 
 > 本次修复累计：7 处文案 + 6 个新常量（`PrinterErrors.ets`）+ 版本号单一真源（`AppVersion.ets`，3 页接入）+ 日志另存为 txt（`GeneralSettingsPage.saveLogToFile`）+ 测试断言改造（版本断言改为动态校验、新增 G 组 7 条），版本升至 0.0.15，构建成功（HAP sha256 `0c4772b1…`）。三套件 192/92/77 全绿。代码改动均在本地，未提交、未推送。
+
+---
+
+## 附：v0.0.16 —— 真机反馈三项修复
+
+### 问题 1：实况窗不显示（平台权益门槛，非代码 bug）
+
+用户反馈打印中/失败/完成均无实况窗。彻查结论：`LiveViewHelper` 用 `@kit.LiveViewKit`（编译期映射为 `@hms:core.liveview.liveViewManager`），代码确实打进 HAP、PrintPage 三处接入齐全；但实况窗是 **AGC 权益能力**——个人签名/profile 未含 `com.huawei.service.liveView.entry` 权益时，`startLiveView()` 必返回 `1003500005 The right of liveView is not enabled`（多篇真机实测佐证），异常被 try/catch 吞掉，用户无从得知。SDK 无独立 LiveViewKit 类型声明、通知的 `progress` 字段也仅在第三方不可创建的 `NotificationSystemLiveViewContent` 上，故普通通知无法加进度条。
+
+处理（不臆造能力）：把实况窗开关查询/三阶段失败原因全部桥接 `DebugLog`，用户导出日志即可看到 `1003500005` 权益提示；通知通道（打印提交/进度/完成/失败）同样加日志，作为确定可见的状态反馈主通道。实况窗代码保留——一旦用户用企业权益 profile 重签，自动生效。
+
+### 问题 2：照片增加日期设置返回显示延迟
+
+`SettingsPage.pickDateStamp` 在 TextPickerDialog 的 `onAccept` 中直接改 `@StorageLink`，回调发生在弹窗关闭动画期间，列表值在动画结束前的一帧被旧值读走，表现为"选了日期返回仍显示关闭、稍后才对"。修复：`setTimeout(..., 0)` 把 `AppStorage.setOrCreate('dateStampMode', next)` 推迟到下一轮事件循环（弹窗已关），一次刷新到位。
+
+### 问题 3：两个 WiFi 设置入口进同一页面 + 已连接仍显示未知网络
+
+根因：`SettingsPage` 两个入口（打印机Wi-Fi热点设置、路由器模式设置）都写 `currentPage='wifi'`。对照源码：这是两个独立页面——`WifiSettingsActivity`（`wifi_settings`=打印机Wi-Fi设置，报文 `Configure_AP(0)`）与 `RouteSettingsActivity`（`router_settings`=路由器设置，`Configure_Infra(1,ssid,pwd)` 开 / `Configure_AP(0)` 关）。修复：入口分别指向 `wifi` / `wifiRouter`，`WifiPage` 加 `mode` 参数区分标题（逐字取源码）、输入区与下发报文；`PrinterDiscovery` 按源码补 `configureApMode()`（逐字 `00 09 80 00 07 02 01 08 01 01 00 FF`）+ `enableRouterMode`/`disableRouterMode`；`aboutToAppear` 进入即自动 `readCurrent()`，不再显示"未知打印机网络"等手动读取。
+
+> 本轮：新增 H 组 12 条断言（实况窗日志可诊断、日期延迟修复、双页面拆分、源码报文/文案对齐），三套件 204/92/77 全绿；版本升至 0.0.16，构建成功（HAP sha256 `a9fd64bc…`）。代码改动均在本地，未提交、未推送。
+
+---
+
+## 附：v0.0.17 —— 「几项设置选了没变」真正根因修复
+
+真机反馈（v0.0.16 包，未连接打印机状态）：日期选"日期"返回仍显示"关闭"，几项设置选了都没变。确认为界面刷新问题，与连接状态无关。
+
+### 根因：`PickerHelper` 回调取值对 `number[]` 回退旧值（v0.0.16 的 setTimeout 未命中）
+
+`TextPickerResult.index` 的 SDK 声明是 `number | number[]`。`PickerHelper.showSingle` 的 `onAccept` 原逻辑 `typeof value.index === 'number' ? value.index : selected`：一旦真机单列滚轮返回数组 `[n]`，`typeof` 判断失败即回退到 `selected`（打开弹窗时的旧值），于是"选了日期"仍写入旧的"关闭"。这同时影响日期、机型、自动关机、光感 4 个选择器——正好对应"几项设置都没变"。v0.0.16 只在 `SettingsPage.pickDateStamp` 上层加了 `setTimeout(0)` 改写入时机，没有修到取值，所以真机仍复现。
+
+### 修复（两处根因一起修）
+
+1. **取值**：`PickerHelper.resolveIndex()` 兼容 `number` 与 `number[]`（`Array.isArray(raw)` 取 `raw[0]`），越界回退；4 个选择器全部受益。
+2. **时机**：`onAccept` 只暂存下标，`onDidDisappear`（弹窗完全消失，生命周期在关闭动画之后）才提交业务写入；`onCancel` 不写入。上层所有 `setTimeout` 移除。
+3. **持久化**：`dateStampMode`/`fujiAutoFix` 加入 `PersistentStorage`，跨重启保留用户选择（此前未持久化，冷启动丢失）。
+4. **可诊断**：选择器 accept/index/cancel/disappear 全链路写 `DebugLog`，下次可从导出日志直接看到 `value.index` 的真实形态与提交值。
+
+> 本轮：H5 断言改造为根因验证（index 双形态兼容、onDidDisappear 提交、无 setTimeout、持久化），三套件 207/92/77 全绿；版本升至 0.0.17，构建成功（HAP sha256 `746d0564…`）。代码改动均在本地，未提交、未推送。
+
+---
+
+## 附：v0.0.18 —— 「重进才变、当下不刷新」的真正根因：`@Builder` 按值传参
+
+真机反馈（v0.0.17 包）：三项设置的导出日志显示 `PickerHelper` 回调链路完全正常（`onAccept → onDidDisappear 提交 pending=1`），且**返回「我的」再进入打印设置，值确实变了**——但设置的当下当前页不刷新。这排除了 v0.0.16/v0.0.17 修的"取值/时机/持久化"问题（那些都已修好，数据确实写进 AppStorage 了）。
+
+### 根因：动态值经 `@Builder` 的 value/sub 参数按值传递，状态变化不驱动内部 Text 刷新
+
+`SettingsPage.RowItem(label, sub, hasArrow, value)` 与 `GeneralSettingsPage.RowItem/SwitchItem` 都是 `@Builder` 方法。ArkUI 中 `@Builder` 的参数默认**按值传递**：调用处写 `this.RowItem('自动关机设置', '', true, this.autoOffLabel())` 时，`value` 拿到的是当时的字符串快照。之后 `@StorageLink`（`autoOffSec`/`dateStampMode`/`selectedModel`）变化，**不会让 `@Builder` 内部已渲染的 `Text(value)` 刷新**。退出页面再进入时组件重建、`@Builder` 用新值重新求值，才显示正确——这正是"当下不变、重进才变"。
+
+反证：同页「富士自动修正」用 `Toggle({ isOn: this.fujiAutoFix })` 直接绑定状态变量（不经 `@Builder` 参数），一直是即时刷新的。
+
+### 修复：动态值行内联为普通 Row，Text 直接读 `@StorageLink`
+
+把带动态显示值的 6 处从 `RowItem(...)` 改为内联 Row，让 `Text` 在 build 中直接读取状态表达式（天然响应式）：
+- `SettingsPage`：打印机软件版本（`isConnected`/`firmwareVersion`）、机型选择（`selectedModel`）、自动关机（`autoOffLabel()`）、照片日期（`dateStampMode` 三态）。
+- `GeneralSettingsPage`：光感强度（`lightLabel()`）、清理缓存（`clearing`/`cacheSize`）、导出日志行数（`logLines`）。
+- `SwitchItem` 的 Toggle 有自身内部状态、点击即时反馈，不受影响，保持不变。
+- 写入链路（`selectedModel = models[idx]`、`dateStampMode = next`、`autoOffSec = seconds`）一律未动，纯改展示层。
+
+### 关于打印机设置的"下发时机"（本次同步澄清）
+
+对照安卓源码逐页核实：
+- **日期水印**（`AddDateActivity`）：只写本地 `ShareDataLocal`，**不下发打印机**，打印时在照片上叠加。
+- **机型**（`PrinterTypeActivity`）：只写 `setPrinterType()` + 断开连接，**不下发**，用于选择协议栈。
+- **自动关机**（`AutoPoweroffSetting2`）：点确认时 `setSleepTime()` 立即下发一帧（`currentPrinter==21` 时 `*60`）。
+- **Wi-Fi 热点**（`WifiSettingsActivity`）：点确认时 `modifyPrinterSecurityInfo()`。
+- **路由器模式**（`RouteSettingsActivity`）：点 save 时 `openInfraMode`/`closeInfraMode`，成功后主动断 Wi-Fi。
+- 三者下发前均有 `isConnecting` 判断，未连接只持久化/提示，不发报文。鸿蒙侧 `setAutoPowerOff`/`configureApMode`/`enableRouterMode` 时机与源码一致。故本次"没生效"与下发无关，纯粹是展示刷新。
+
+> 本轮：新增 H13-H15 断言（动态值内联直读状态、写入链路未变），改造 A1/D/D2/D3/D-G/G6 断言兼容内联写法；三套件 210/92/77 全绿；版本升至 0.0.18，构建成功（HAP sha256 `7f8d4d5c…`）。代码改动均在本地，未提交、未推送。
+
+---
+
+## 附：v0.0.19 —— 冷启动后设置全部回默认的真正根因：`setOrCreate` 覆盖持久化值
+
+真机反馈（v0.0.18 包）：设置当下已即时生效（v0.0.18 修好展示刷新），但**结束应用进程再进入**后，机型、自动关机、日期、调试开关等全部回默认，且用户感觉是"又选了一遍机型后变的"。
+
+### 根因：`Index.aboutToAppear()` 的 `setOrCreate` 覆盖了 `PersistentStorage` 恢复的偏好值
+
+查 SDK `common_ts_ets_api.d.ts:361-386` 官方定义：`AppStorage.setOrCreate(key, newValue)` 的语义是"**属性存在则写入新值**，不存在才创建"，并非注释里误以为的"仅不存在时创建"。因此冷启动链路变成：
+
+1. `EntryAbility.onCreate()` 用 `PersistentStorage.persistProp()` 从磁盘恢复上次偏好值；
+2. `loadContent` → `Index.aboutToAppear()` 紧接着用 `setOrCreate('selectedModel','小俏印（一代）')`、`setOrCreate('dateStampMode','off')`、`setOrCreate('fujiAutoFix',false)`、`setOrCreate('immersiveLightLevel','adaptive')` 把刚恢复的值**又覆盖成默认值**；
+3. 用户看到的就是"重进后全回默认"。机型被重置为一代后首屏机型选择页显示默认项，于是出现"又选了一遍机型"的观感。
+
+### 修复
+
+1. **删除 Index 的覆盖写入**：`aboutToAppear()` 不再对 `selectedModel`/`dateStampMode`/`fujiAutoFix`/`immersiveLightLevel` 调 `setOrCreate`，这些键的默认值由 `persistProp` 在首次安装时提供，之后由持久化恢复。
+2. **补全持久化**：`selectedModel`、`immersiveLightLevel` 此前未在 EntryAbility 注册 persistProp（只靠 Index 默认值），现补上；连同已有的 `debugEnabled`/`autoOffSec`/`dateStampMode`/`fujiAutoFix`，六个用户偏好全部跨重启保留。
+3. 全局核对 6 个键的所有写入点，确认无任何其它默认值覆盖残留。
+
+> 本轮：新增 H5e/H5f 断言（六键全部持久化、Index 不再覆盖），C6 断言改造为校验持久化恢复；三套件 212/92/77 全绿；版本升至 0.0.19，构建成功（HAP sha256 `86aafd5c…`）。代码改动均在本地，未提交、未推送。
+
+---
+
+## 附：v0.0.20 —— 全量键审计：通知开关被覆盖 + 机型页应仅首次进入
+
+用户追问"只有这几个吗，其他设置不影响吗"+"机型页不该每次冷启动都弹"。对 Index.aboutToAppear 全部 22 个 setOrCreate 键与 EntryAbility 8 个 persistProp 键做了逐一比对，新增两处修复。
+
+### 问题1：通知开关（notificationEnabled）被 Index 覆盖
+
+- `notificationEnabled` 在 EntryAbility 已 persistProp 持久化、GeneralSettingsPage 有开关入口（第 292 行），但 `Index.aboutToAppear()` 第 88 行仍 `setOrCreate('notificationEnabled', true)`。
+- 因 SDK `setOrCreate` 对已存在 key 也写新值，用户关掉通知后冷启动被改回 true——与 v0.0.19 修的机型/日期丢设置是同一根因，之前审计漏了这个键。
+- 修复：删除 Index 的覆盖行。
+- 其余 21 个键（纸张/质量/锐化/印章色/打印模式、连接态、导航返回栈、编辑临时态）全局核对确认**无任何 UI 修改入口**（只有 Index 默认值 + 各页 @StorageLink 读取），是纯运行时默认值，冷启动重置属预期，不涉及用户偏好，故不动。
+
+### 问题2：机型选择页应仅首次进入（对齐安卓 SplashActivity）
+
+- 源码 `SplashActivity.java:44-49`：`getUserAgreed()` 后仅当 `getPrinterType()==0`（从未选过机型）才设默认机型 2，随后 `pageTurn()` 直接进 MainActivity——机型选择不该每次启动都弹。
+- 鸿蒙侧原本 `Index.aboutToAppear()` 无条件 `setOrCreate('currentPage','model')`，每次冷启动都进机型页。
+- 修复：
+  1. EntryAbility 新增 `persistProp('modelSelected', false)`（首次标记，跨重启保留）。
+  2. Index 首屏按 `firstLaunch`（= `!modelSelected`）决定 `startPage`：首次进 model，否则进 home。
+  3. ModelSelectPage.confirm() 点确定时写 `setOrCreate('modelSelected', true)`，之后冷启动直达主页。
+- 设置页机型选择是底部下拉（pickModel），不跳机型页，不受影响。
+
+> 本轮：E-N6 断言改为"Index 不再覆盖 notificationEnabled"，新增 H5g（通知开关不被覆盖）、H5h（首屏按 modelSelected 决定页面）、H5i（确定写标记）；B3 断言窗口放宽以容纳 confirm 新增行。三套件 215/92/77 全绿；版本升至 0.0.20，构建成功（HAP sha256 `f446d6ef…`）。代码改动均在本地，未提交、未推送。
+
+---
+
+## 附：v0.0.21 —— 冷启动丢设置的真正根因：`PersistentStorage` 不可靠，全面改用 `preferences`
+
+### 前两版（v0.0.19/0.0.20）为何失败
+
+v0.0.19 修了「Index.setOrCreate 覆盖偏好」，v0.0.20 修了「notificationEnabled 被覆盖 + 机型页仅首次」，但真机反馈**所有偏好仍在结束进程后全部重置**（机型、通知、光感、自动关机、日期、调试开关）。原因是我一直在「哪个键被覆盖」层面打转，没触及根因。
+
+### 真正根因：`PersistentStorage.persistProp` 在此环境未真正落盘
+
+决定性证据对比：
+- 项目里**唯一从不丢**的持久化数据是**主题模式**——它用 `ThemeStore` 的 `preferences.getPreferences` + `await store.put` + `await store.flush()`（显式同步落盘）。
+- 所有用 `PersistentStorage.persistProp` 的偏好在结束进程后全丢。
+- SDK 定义（`common_ts_ets_api.d.ts:878-880`）明确：`persistProp` 遇到 AppStorage 已存在的 key 时，用内存值覆盖磁盘值，且该属性变为「非持久化」。多页面 `@StorageLink` 默认值在 UI 加载时抢先创建这些 key，正是触发该退化的典型场景。
+
+参考佐证：
+- 安卓原版 `ShareDataLocal`（反编译源码）每个 setter 都是 `editor.putXxx()` + `editor.commit()`（写入即同步落盘）。
+- 用户提供的鸿蒙参考项目 `duckeaty/legado3-harmony` 的 `AppThemeSettingsStore.ets`：`load(context)` 用 `store.get(key, fallback)` 读，`save()` 用 `await store.put` + `flush` 落盘——与本方案完全一致。
+
+### 修复：新建 `utils/SettingsStore.ets`（与 ThemeStore / 参考项目同款）
+
+1. **PREF_SPECS** 统一登记 9 个偏好键及默认值：debugEnabled / notificationEnabled / notifPermissionAsked / autoOffSec / dateStampMode / fujiAutoFix / selectedModel / modelSelected / immersiveLightLevel。
+2. **load(context)**：`await preferences.getPreferences` → 逐键 `store.get(key, def)` → `AppStorage.setOrCreate`。
+3. **persist()**：把当前 AppStorage 中全部偏好 `await store.put` → `await store.flush()` 落盘。
+4. **EntryAbility.onCreate**：删除全部 `PersistentStorage.persistProp`；改为 `Promise.all([ThemeStore.load, SettingsStore.load])` 纳入 `themeBootstrapPromise`，保证首帧前恢复完成。
+5. **落盘触发（三重保险）**：
+   - Index 常驻组件给每个偏好键加 `@StorageLink + @Watch('onPrefChanged')`，任一页面改动 AppStorage 即触发 persist；
+   - `@StorageProp('immersiveLightLevel')` 的 `onLightChanged` 补 persist；
+   - `onBackground` / `onDestroy` 兜底 persist（覆盖「结束程序」场景）。
+6. **首屏机型页**：沿用 v0.0.20 的 `modelSelected` 标记（现已纳入 SettingsStore 持久化），首次进机型页、之后直达主页。
+
+> 本轮：新增/改造 H5d-H5i、E-N6/E-N7、C6/E0c 断言以校验 SettingsStore 方案；三套件 215/92/77 全绿；版本升至 0.0.21，编译构建成功（HAP sha256 `f388c8b8…`）。代码改动均在本地，未提交、未推送。
+
+---
+
+## 附：v0.0.22 —— 切回「跟随系统」仍停留浅色的真正根因：判定顺序错误 + config 污染
+
+真机反馈（v0.0.21 包）：手机系统深色，进入程序跟随系统显示黑色；手动切浅色后再切回「跟随系统」仍是浅色；只有切应用后重新进入才变黑。
+
+### 根因：`applyThemeColorMode` 跟随系统分支先判色、后 setColorMode，读到被污染的 config
+
+确凿证据链：
+1. SDK `ConfigurationConstant.ColorMode`：`DARK=0 / LIGHT=1 / NOT_SET=-1`。
+2. 手动切浅色时 `setColorMode(LIGHT=1)` 会把应用 `ctx.config.colorMode` **污染成 LIGHT(1)**（官方 `ApplicationContext.setColorMode`：设置应用深浅色模式，同步改应用 configuration）。
+3. 切回跟随系统时，`ThemePage` 第 52 行把 `ctx.config` 传入 `applyThemeColorMode`，旧代码顺序是：
+   ```
+   colorMode = NOT_SET;
+   dark = systemIsDark(config);   // ← 用的是被污染的 ctx.config(LIGHT) → 判成浅色
+   setColorMode(context, NOT_SET); // ← setColorMode 反而在判定之后
+   ```
+4. `setColorMode(NOT_SET)` 后的系统配置回调不保证及时 → 错误浅色值保持；只有 `onForeground`（切应用重进）用已恢复的 config 重判才变黑——与用户描述完全吻合。
+5. 参考项目 `duckeaty/legado3-harmony` 的 `Settings.ets applyThemeMode()` 佐证：切「跟随系统」分支**只调 setColorMode(NOT_SET)，不自己用当前 config 判深色**，深色判定交给 `onConfigurationUpdate`/`onForeground` 的系统下发 config。
+
+### 修复（对齐参考项目「切换时不信当前 config」原则 + 即时生效兜底）
+
+1. **调整顺序**：跟随系统分支先 `setColorMode(NOT_SET)` 恢复跟随系统，**再**读系统真实色判定——`readSystemDarkAfterReset()` 重新读 `(context as UIAbilityContext).config`（此时已恢复跟随）；若其为 NOT_SET/未定，`systemIsDark` 走 `resourceManager.getConfigurationSync()` 兜底读系统真实配置。两者都不再是被显式 LIGHT/DARK 覆盖前的污染值。
+2. **延迟复核兜底**：`deferredSystemDarkRecheck()` 200ms 后用最新 config 再判一次，覆盖部分机型 `setColorMode(NOT_SET)` 异步刷新 config 的情况；仅当前仍为 system 模式且与现值不同才写，避免干扰显式模式。
+3. dark/light 两档保持原逻辑（写死 true/false + setColorMode），不受影响。
+4. ThemePage 调用签名不变；`KEY_SYSTEM_DARK` 诊断镜像仍用传入 config（仅供截图核对，不驱动 UI）。
+
+> 本轮：A9 断言随新顺序更新并新增 A9b、D11-4b 锁定「先恢复 NOT_SET 再判真实系统色 + 延迟复核」；三套件 216/92/78 全绿；版本升至 0.0.22，ArkTS 编译构建成功（HAP sha256 `e1ff3791…`）。代码改动均在本地，未提交、未推送。
+
+---
+
+## 附：v0.0.23 施工蓝图 —— 全套页面按源码对齐（审计阶段）
+
+用户要求"全套补齐、所有页面彻底仔细与源码对齐、不臆想、所有结论有依据"。本轮先做逐页源码取证，形成施工蓝图（本记录），再据此实现。所有结论均标注源码文件/行号或布局/字符串资源名。
+
+### 一、纸张尺寸（用户点名质疑）—— 鸿蒙做错了
+
+源码依据：
+- `fragment_main_new3.xml:7-11`：`layout_paper_size` 内 `txt_paper_size_3`/`txt_paper_size_6` 均为 **TextView**，无 click 属性；文案 `@string/paper_size_three`(3英寸)/`@string/paper_size_six`(6英寸)。
+- `MainActivity.java:911-940 resetViewByPaperSize(str)`：仅根据 `str` 设置两个 TextView 的背景/文字颜色高亮，**无任何点击处理**。
+- `MainActivity.java:967-982 getPrinterPaperSize()`：值来自 `mPSPrinterManager.getDeviceInfo()` 的 `psPrinterInfo.getPaper_size()`（`4x6`/`3x3`），轮询读取；未连接/无纸仓时 `setVisibility(4)` 隐藏。
+- `MainActivity.java:216-237 initPrinterSDK()`：一代(type1)/二代(type2) `layoutPaperSize.setVisibility(4)` 隐藏，仅 2pro 显示。
+- `PSPrinterManager.java:173 isPaperSizeHalf()`：`"3x3".equals(paperSize)`。
+- 纸尺寸还决定入口可见性：`resetViewByPaperSize` 中 `3x3` 时 `stencilPrinting.setVisibility(4)`（模板入口隐藏）。
+
+结论：源码中纸张尺寸是**打印机上报的只读状态展示**，用户不能点选，且只 2pro 机型显示。鸿蒙 `HomePage.ets:48-73` 做成"用户点选 3/6 英寸并写入 paperSize 当打印参数"属臆造交互，需改为只读展示（或按机型隐藏）。
+
+### 二、主页入口 —— 勘误：鸿蒙 4 个是对的，不补"快速打印"
+
+初判"鸿蒙少快速打印"经深查为**误判**，纠正如下：
+- 当前主页布局 `activity_main.xml:5` 固定 `include @layout/fragment_main_new3`，MainActivity 从不切换 fragment 布局。
+- `fragment_main_new3.xml:16-33` 仅 4 个入口：`general_printing`/`puzzle_printing`/`document_printing`/`stencil_printing`，**不含 rapid_printing**。
+- `rapid_printing` 仅存在于旧版 `fragment_main.xml`/`fragment_main_new.xml`/`fragment_main_new2.xml`（当前未使用）；MainActivity:1125 的对应 onClick 为残留死代码。
+- 结论：鸿蒙 4 入口与源码当前版本一致，不臆造第五个入口。
+
+### 三、权威功能分流链（PhotoPreviewActivity.java:382-445）
+
+- 一般/快速(NormalPrint=2/QuickPrint=1) → `LocalAlbumEditActivity`(编辑) → `PrintPreViewActivity`(预览) → `PrintActivity`(一代)/`Print2Activity`(二代)/`Print2ProActivity`(2pro) 打印确认。
+- 证件照(IdcardPrint=3) → `DocumentLayoutActivity`(排版) → `LayoutPreviewActivity`/`HalfLayoutPreviewActivity`(预览) → 打印。
+- 模板(TemplatePrint=4) → `StencilPrintingActivity`(模板选择) → `StencilPreViewActivity`(预览) → 打印。
+- 拼图(PuzzlePrint=5) → `PuzzlueActivity`/`PuzzlueHalfActivity`(拼图) → `PuzzlePreViewActivity`(预览) → 打印。
+
+### 四、逐页差异矩阵（结论：此前为"能跑通核心打印"的简化版，未逐页复刻）
+
+| 源码页面 | 职责 | 鸿蒙现状 |
+|---|---|---|
+| MainActivity 主页 | 纸张尺寸只读展示(2pro) + 5入口 + 连接态 | HomePage：4入口、纸尺寸可点选(错) |
+| LocalAlbumActivity 选图 | 按 classType 分流 | AlbumPickerPage：选图，无 classType 概念 |
+| PhotoPreviewActivity | 选图/全选/自动修正/编辑入口/份数 | 简化，份数挪到打印页 |
+| LocalAlbumEditActivity + Crop/Filter/Typography | 一般打印编辑(裁剪/滤镜/文字) | PhotoEditPage：简化编辑 |
+| PrintPreViewActivity | 独立打印预览(多图左右翻页) | ❌ 无独立预览页 |
+| PrintActivity/Print2/Print2Pro | 打印确认(画质 fine/normal=HOD、份数、加日期、状态) | PrintPage：合并页，无 HOD/光面绒面 |
+| DocumentLayoutActivity | 证件照排版(两级下拉 8 类型+尺寸+校验) | ComposePage：4 固定版式 |
+| IDPhotoEditActivity + 3 fragment | 证件照编辑 | ❌ 缺失 |
+| DocumentReplace/IdPhotoReplaceBack/BackgroundReplacement | 证件照换背景 | ❌ 缺失 |
+| LayoutPreview/IDPhotoPreView/HalfLayoutPreview | 证件照预览 | ❌ 缺失 |
+| PuzzleSelectActivity | 拼图模式选择(整张/半张等) | ❌ 缺失(ComposePage 直接进网格) |
+| PuzzlueActivity/PuzzlueHalf + Crop2/Filter2/Typography2 | 拼图编辑 | ❌ 缺失 |
+| PuzzlePreViewActivity | 拼图预览 | ❌ 缺失 |
+| StencilPrintingActivity + TemplateAlbumEdit | 模板选择/编辑(文字/滤镜/贴图) | ComposePage：4 固定网格 |
+| StencilPreViewActivity | 模板预览 | ❌ 缺失 |
+
+待用户确认施工范围后逐页实现。
+
+### 五、第一批落地（v0.0.23）：纸张尺寸只读化 + 画质文案对齐源码
+
+**改动1 — 纸张尺寸改为只读状态展示（HomePage.ets）**
+- 依据：`fragment_main_new3.xml:7-11` txt_paper_size_3/6 为纯 TextView 无 click；`MainActivity.resetViewByPaperSize(911-940)` 仅按 `getDeviceInfo().getPaper_size()`(4x6/3x3) 设高亮；`initPrinterSDK/onResume` 中一代(type1)/二代(type2) `setVisibility(4)`，仅 2pro 显示。
+- 实现：去掉两个 Text 的 onClick（用户不可点选），新增 `paperSizeVisible()` 按机型判断——仅 `小俏印 2Pro`（对应源码 type21）显示该区域。
+- 说明：鸿蒙协议层 `PrinterDiscovery.bMSize=1` 恒为 4x6，无读纸仓接口，故保留 paperSize 展示值但不提供切换，避免切断打印参数来源。
+
+**改动2 — 画质文案"标准/高清"改为"标准/HOD"（PrintPage.ets + PrinterErrors.ets）**
+- 依据：`activity_print2.xml:40-42` normal_quality / fine_quality；`values-zh-rCN/strings.xml` normal_quality=标准、fine_quality=HOD；`Print2ProActivity:988` fine→isHOD=true→`PrintActivity:531` job.isFine→setPrintSetting。
+- 实现：PrinterText 新增 `QUALITY_NORMAL='标准'`/`QUALITY_FINE_HOD='HOD'`，PrintPage OptionChip 引用常量。
+
+**勘误 — "快速打印"入口：初判"鸿蒙缺失"错误**
+- 深查：`activity_main.xml:5` 固定 include fragment_main_new3，MainActivity 从不切换 fragment；`fragment_main_new3.xml:16-33` 仅 4 入口，不含 rapid_printing；rapid_printing 仅在旧版 fragment_main/new/new2（当前未使用），MainActivity:1125 对应 onClick 为残留死代码。
+- 结论：鸿蒙 4 入口与源码当前版本一致，**不补第五个入口**（避免臆造）。已回退误加的 rapid 图标。
+
+> 三套件 216/92/78 全绿；A18 断言随画质常量更新。
+
+---
+
+## 附：v0.0.24 —— 第二批：独立打印预览页 + 打印确认页参数（主打印链公共骨架）
+
+用户确认"分批逐页验证 + 优先主打印链"。本批补齐所有打印模式共用的预览/确认骨架。
+
+### 新增：独立打印预览页 `utils/../pages/PrintPreviewPage.ets`
+源码依据 `PrintPreViewActivity.java`：
+- :35 布局 activity_stencil_preview；:47 标题 print_preview="打印预览"；
+- :56-70 多图显示左右翻页，单张(size==1)隐藏按钮；:81-100 循环翻页；
+- :104-124 top_next 按机型跳打印页。
+鸿蒙实现：读 AppStorage('printPhotos')，Image 显示 uri，左右循环翻页（单张隐藏），页码指示，"下一步"回打印页。空列表直接回打印页（对齐 :59-60 finish）。PrinterText 新增 PRINT_PREVIEW。
+
+### 打印确认页补参数
+- 光面/绒面：源码 activity_print2.xml:32-33 smooth/suede → Print2Activity:1093-1097 isTexture → SendPhotoPrinbiz.SetTextTurePrint(585-589) bTxtr=1(绒面)/0(光面)。鸿蒙新增 printTexture 状态 + UI 两选项 + doPrint 映射 opt.bTxtr，Index 默认 smooth。
+- 画质文案：v0.0.23 已改标准/HOD（本批延续）。
+- PrinterText 新增 TEXTURE_SMOOTH='光面效果' / TEXTURE_SUEDE='绒面效果'。
+
+### 链路说明
+源码三段：编辑→PrintPreView→Print。鸿蒙因 PhotoEditPage 保存需先由 PrintPage.consumeEdited 消费 editedUri（否则编辑结果丢失），故保留"编辑→打印页"，并在打印页新增"预览"按钮进入独立预览页，再"下一步"回打印页执行。避免臆造导致的数据丢失。
+
+> 三套件 220/92/78 全绿（D10-6/G9 返回栈断言窗口放宽以容纳 preview 分支；新增 H16-H19 锁定纸尺寸只读/画质文案/预览页/光面绒面）。
+
+> 构建插曲：PrintPreviewPage 初用 `@State position` 与 ArkUI CustomComponent 基类保留属性 position 冲突（ArkTS 编译错误 10505001），更名 curIndex 后 ArkTS 编译通过。v0.0.24 构建成功（HAP sha256 `4326f919…`）。
+
+---
+
+## 附：v0.0.25 —— 第三批（证件照链·数据层）：8 类型版式对齐源码
+
+用户确认分批 + 优先主链。主链（v0.0.24）完成后进入证件照链。经逐页取证，证件照排版分两层：
+
+### 可靠数据层（本批已精确对齐）
+- **类型/尺寸名**：`values-zh-rCN/strings.xml` template1-8 = 签证/一寸(25×35)/二寸(35×45)/二代身份证(33×48)/中国护照(33×48)/驾驶证(25×35)/结婚证(53×35)/ICAO(35×45)。
+- **张数**：`DocumentLayoutActivity:207-261` mDoucmentType 赋值（GPS_MEASUREMENT_2D/3D 经核实为 jadx 把字符串常量"2"/"3"替换为引用，真实即 2/3 张）。签证=2、一寸/驾驶证=12、二寸/身份证/护照/ICAO=6、结婚证=3。
+- **宽高比**：`LayoutPreviewActivity.initBiLi(461-491)` 尺寸码→bi（2535→1.4、3545→1.2857、3348→1.4545、5335→0.6604、5151→1.0），ratio=1/bi 为宽/高比。
+- 实现：ComposePage.ID_LAYOUTS 从旧 4 固定版式替换为源码 8 类型，每项带 printType（尺寸码）+ ratio（宽高比）+ 张数网格；LayoutOption 新增 ratio/printType 可选字段。H20 断言锁定。
+
+### 不可逐字复刻层（如实说明，未臆造）
+- 源码排版渲染依赖自定义绘制引擎 `com/xiaopo/flying/puzzle/PuzzleView.java`（1451 行），鸿蒙无对应控件；本批渲染沿用 contain 网格近似（照片不失真），不逐像素复刻 PuzzleView。
+- `DocumentLayoutActivity:195-290` 的组合校验逻辑存在**反编译控制流失真**：分支内赋值的 `i3/i2` 在分支外被 `i3=3545;i2=2` / `i3=5151;i2=2` 无条件覆盖，逐字照抄会引入错误。故校验只按可靠的类型→尺寸→张数映射实现，不照抄失真片段。
+- 证件照编辑（IDPhotoEdit + Crop/Filter/Typography）、换背景（BackgroundReplacement）、独立预览（LayoutPreview）页面尚未补齐，留待后续批次。
+
+> 三套件 221/92/78 全绿。版本升至 0.0.25。
+
+---
+
+## 附：v0.0.26 —— 第三批续：证件照换背景页（数据/结构对齐，算法标注近似）
+
+新增 `IdPhotoBackgroundPage.ets`，对齐源码 `IdPhotoReplaceBackActivity`：
+- 标题 replace_background="更换背景"（:24）；
+- 四按钮 original_photo_but/white_photo_but/blue_photo_but/red_photo_but（:34-37 + activity_id_photo_replace_back.xml:7-10）= 原图/白色/蓝色/红色；
+- 右上 topNext（:25）；ComposePage 证件照模式加入口，Index 加 idBackground 路由 + composeReturnPage 返回栈。
+
+边界：源码 `IdPhotoReplaceBackActivity.onClick(:42-44)` 方法体为空（反编译丢失），真实抠图换背景算法无源码依据；本页以 ArkUI 纯色预览近似，代码中已标注，不臆造算法。
+
+> 三套件 222/92/78 全绿，H21 断言锁定。版本升至 0.0.26。
+
+---
+
+## 附：v0.0.27 —— 第三批完结：证件照排版预览页
+
+新增 `IdLayoutPreviewPage.ets`，对齐源码 `LayoutPreviewActivity`：
+- 标题 layout_preview="证件照预览"（:226）；右上 topNext→打印预览页（:519，源码生成合成图后进 IDPhotoPreViewActivity，鸿蒙复用已实现的 PrintPreviewPage）；
+- 四按钮 document_pre_fang/suo/replace/xuan（:142-145 + activity_layout_preview.xml:6-9）= 放大/缩小/替换/旋转；替换→换背景页。
+- ComposePage 证件照模式加"预览"入口，Index 加 idLayoutPreview 路由 + 返回栈。
+
+边界：排版网格绘制由 PuzzleView（1451 行）完成，鸿蒙用 ArkUI Grid + 视图变换（scale/rotate）近似，不逐像素复刻。
+
+> 证件照链至此：排版8类型(v0.0.25) + 换背景(v0.0.26) + 排版预览(v0.0.27)。三套件 223/92/78 全绿，H22 断言锁定。版本升至 0.0.27。
+
+---
+
+## 附：v0.0.28 —— 第四批：拼图打印链全链路（PuzzleSelect → Puzzlue → PuzzlePreView）
+
+用户确认「分批逐页验证 + 主链优先 + 数据对齐/渲染近似 + 继续分批推进」。主打印链(v0.0.24)、证件照链(v0.0.25–27)完成后，本批补齐审计矩阵中「拼图打印」整条缺失链。
+
+### 先修复上一轮遗留的构建失败（重要）
+
+- v0.0.27 后台构建 `HLPolj` 实际为 **BUILD FAILED**：`10505001 Property 'scale' in type 'IdLayoutPreviewPage' is not assignable to the same property in base type 'CustomComponent'`。三套件当时是全绿的（静态测试查不出 ArkTS 类型冲突），上一轮助手因 429 未读取构建结果，故未暴露。
+- 修复：`@State scale` → `@State zoomScale`（与 v0.0.24 `position`→`curIndex` 同类问题），并全局扫描所有页面 `@State` 变量名，确认无其它与 ArkUI 内置属性（position/scale/rotate/translate/opacity/width/height…）冲突者。
+- 重新构建成功：`fuji-print-v0.0.27-build20261210-234632-unsigned.hap`。
+
+### 一、拼图链源码取证（逐条行号，无臆造）
+
+分流链（权威）：
+- `MainActivity.java:1120` 拼图入口 → `PuzzleSelectActivity`，`putExtra("classType", FunctionConstant.PuzzlePrint)`；
+- `PuzzleSelectActivity.gotoNextActivity(:148-296)` → `LocalAlbumActivity`（带 `puzzlenum` / `themeId`）；
+- `PhotoPreviewActivity.gotoPrintActivity(:421-432)` → `PuzzlueActivity`（带 puzzlenum/themeId/listUrl/diff/preActivity）；
+- `PuzzlueActivity:353-360` top_next → 合成 1 张位图 → `PuzzlePreViewActivity`；
+- `PuzzlePreViewActivity:104-119` top_next → PrintActivity / Print2Activity / Print2ProActivity。
+
+| 源码页面 | 布局 | 标题 | 关键行为 |
+|---|---|---|---|
+| `PuzzleSelectActivity`(298行) | `puzzle_photoselect_layout.xml`（GridView） | `puzzle_printing`=拼图打印(:46) | `:39` topNext **GONE**；`:47-49` `isPaperSizeHalf()`；`:55-122` 全张 8 组/半张 1 组；`:148-296` 模板→puzzlenum+themeId |
+| `PuzzlueActivity`(672行) / `PuzzlueHalfActivity`(665行) | `activity_preview.xml` | `printer_template`=拼图(:143/:148) | topNext 可见；四按钮 放大/缩小/替换/旋转；`:104-130` 照片不足按张数补齐；`:324-360` 合成 1 张图 |
+| `PuzzlePreViewActivity`(143行) | `activity_stencil_preview.xml` | `print_preview`=打印预览(:47) | 合成图仅 1 张 → 翻页按钮隐藏(:61-66)；top_next → 打印确认页 |
+
+补充取证：
+- `PuzzleAdapter:37-45` `getCount()` 全张 = `Mapkey.size()+1`；`:71-80` 首组(i==0)标题 GONE，内容取 `PuzzleSelectActivity.getInchesPuzzle(:135-142)` = **3寸/4寸/5寸/人生四格**；`PuzzleNestingAdapter:55-60` 英寸组显示名称、拼数组隐藏名称；`puzzleselect_title_items_layout.xml:5` `numColumns=3`。故全张实为 **9 组**（1 个无标题英寸组 + 二拼~九拼 8 组），半张仅「二拼」1 组（`:58-65`，图标 `icon2_num_2_*_200`）。
+- `PuzzleNestingAdapter:62-66` 点击图标 → `gotoNextActivity(name)`；`gotoNextActivity` 中 `ExifInterface.GPS_MEASUREMENT_2D/3D` 即字符串 `"2"/"3"`（v0.0.25 已确认的 jadx 常量还原失真），故模板名为「二拼1/二拼2」「三拼1~三拼4」等。
+- `PuzzlueActivity.onClick(:369-407)`：未选中(mPosition==-1) → toast14=请先选择放大图片 / toast15=请先选择缩小图片 / toast8=请选择图片；放大 `zoombyButton(1.25f)`、缩小 `0.8f`，越界 → toast59=暂无法缩放；替换 → LocalAlbumActivity(`isreplace=true`, `puzzlenum=1`)；旋转 `rotate(90.0f)`。异常 → `imageSaveFailureDialog(:616-624)` → `idcard_imagesave_failure`=图片未保存成功，是否返回首页重新编辑？
+- `PuzzlueActivity:104-130` 补齐：普通模板不足时重复第 1 张；`isLifeFourFold()`（人生四格）用 `i % size` 循环补齐。
+- 文案全部取自 `values-zh-rCN/strings.xml`：拼图打印(430)、拼图(413)、下一步 next_step(294)、二拼~九拼、3/4/5寸、人生四格(331)、放大/缩小/替换/旋转。
+
+### 二、本批落地
+
+1. 新增 `PuzzleSelectPage.ets`：9 组（全张）/1 组（半张）模板，`PUZZLE_FULL_GROUPS` 逐条按 `:151-295` 写入 `puzzlenum` + `themeId`（如 二拼1→(2,0)、三拼2→(3,5)、五拼1→(5,17)、七拼6→(7,4)、八拼2→(8,6)、九拼4→(9,10)、3寸→(1,8)、4寸→(1,10)、5寸→(1,9)、人生四格→(8,15)）；标题「拼图打印」、**无「下一步」**；点模板写 AppStorage 后进选图页。
+2. 新增 `PuzzleEditPage.ets`：合并 `PuzzlueActivity`/`PuzzlueHalfActivity`（两者除半张绘制外结构完全相同，用 `paperSize` 分流，不臆造第二页）；标题「拼图」+「下一步」；四按钮按源码逐个绑定 toast14/15/8/59 与 1.25/0.8/90° 行为；实现 `:104-130` 两种补齐与 `isreplace` 单格替换；「下一步」用 `ImageUtil.composeGridToJpeg` 生成 **1 张**合成图并落盘 → `printPhotos` → 复用 `PrintPreviewPage`。
+3. 预览页复用（有源码依据）：`PuzzlePreViewActivity` 与 `PrintPreViewActivity`/`StencilPreViewActivity` **共用 `activity_stencil_preview.xml`**，标题同为 `print_preview`，合成后 list 仅 1 张故翻页隐藏。为区分 `top_left=finish()` 与 `top_next→Print*Activity`，给 `PrintPreviewPage` 增加 `previewBackPage`（默认 `print`，拼图链写 `puzzleEdit`，证件照链写 `idLayoutPreview`），并同步 `PrintPage`/`IdLayoutPreviewPage` 的入口。
+4. 路由：`Index.gotoMode('拼图打印')` 与 `ConnectPrinterPage.afterConnected()` 均改为 `puzzleSelect`；新增 `puzzleSelect`/`puzzleEdit` 全屏路由与返回栈（`puzzleEdit→puzzleSelect→home`）。
+5. **旧简化页处置**：`ComposePage.aboutToAppear()` 在 `composeMode === 'puzzle'` 时直接重定向到 `puzzleSelect`，使历史自造的 `PUZZLE_LAYOUTS`（上下2格/四宫格等，源码不存在）不再可见；常量保留仅为重定向当帧 build 不空指针，已注释标注停用。主链与旧路径统一汇入源码三页链。
+6. `PrinterText` 新增 20 项源码文案常量（含 4 条 toast 与图片保存失败），不在页面里硬编码提示语。
+
+### 三、渲染边界（如实标注，未臆造）
+
+- 源码模板为 drawable 图标（`icon_num_*`/`icon2_num_2_*_200`），图片资源按要求不入库 → 选择页用**文字标签**展示模板名与张数；名称/张数/themeId 均为源码真实数据。
+- 源码网格由 `SquarePuzzleView` + `PuzzleLayout(themeId)` 自定义绘制（1451 行引擎），鸿蒙无对应控件 → 编辑页用 ArkUI Grid 均匀网格近似，themeId 仅作数据保留；缩放/旋转作用于整张视图（源码作用于选中单格 PuzzlePiece），属视图变换近似。
+- 源码 `isPaperSizeHalf()` 读打印机纸仓；鸿蒙 `paperSize` 是 v0.0.23 起的只读展示值，以 `'3英寸'` 对应半张、`'6英寸'` 对应全张分流。
+- 源码「替换」经 `LocalAlbumActivity(isreplace)` → `UndeterminedPhotosActivity` 回编辑页；鸿蒙按选中格替换 `pickedUris[0]`，语义对齐、路径简化。
+- **不补** `AlbumEditActivity` / `Crop2/Filter2/Typography2` 等拼图单图编辑子页：本批范围为分流链的三个主页面，子页留待后续批次逐页取证（见差异矩阵）。
+
+> 三套件 226/97/78 全绿（新增 H23–H25、H11–H15；D10-6/G9 正则窗口随返回栈增长放宽至 2600 字符）。版本升至 0.0.28。

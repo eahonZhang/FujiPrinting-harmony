@@ -292,19 +292,52 @@ export struct GeneralSettingsPage {
           this.SwitchItem('消息通知', '打印任务的提交、进度与完成状态反馈', this.notificationEnabled,
             (isOn: boolean) => { this.notificationEnabled = isOn; })
 
-          // 光感强度（合并为唯一一项，底部滚轮下拉）
+          // 光感强度（合并为唯一一项，底部滚轮下拉）：动态值内联，Text 直读状态保证即时刷新
           Row() {
-            this.RowItem('光感强度', '设备支持时生效', true, this.lightLabel())
+            Column({ space: 3 }) {
+              Text('光感强度')
+                .fontSize(16)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(ThemeHelper.textPrimary(this.dark))
+              Text('设备支持时生效')
+                .fontSize(13)
+                .fontColor(ThemeHelper.accent(this.dark))
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+            Text(this.lightLabel())
+              .fontSize(14)
+              .fontColor(ThemeHelper.textHint(this.dark))
+              .margin({ right: 8 })
+            Text('›').fontSize(26).fontColor(ThemeHelper.textHint(this.dark))
           }
           .width('100%')
+          .padding({ top: 14, bottom: 14 })
+          .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
           .onClick(() => { this.pickLightLevel(); })
 
-          // 清理缓存
+          // 清理缓存：动态值内联
           Row() {
-            this.RowItem('清理缓存', '删除编辑产生的临时图片', true,
-              this.clearing ? '清理中…' : this.cacheSize)
+            Column({ space: 3 }) {
+              Text('清理缓存')
+                .fontSize(16)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(ThemeHelper.textPrimary(this.dark))
+              Text('删除编辑产生的临时图片')
+                .fontSize(13)
+                .fontColor(ThemeHelper.accent(this.dark))
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+            Text(this.clearing ? '清理中…' : this.cacheSize)
+              .fontSize(14)
+              .fontColor(ThemeHelper.textHint(this.dark))
+              .margin({ right: 8 })
+            Text('›').fontSize(26).fontColor(ThemeHelper.textHint(this.dark))
           }
           .width('100%')
+          .padding({ top: 14, bottom: 14 })
+          .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
           .onClick(() => { this.clearCache(); })
 
           // 调试日志（默认关闭；开启后记录连接/协议/打印关键链路，可导出排查）
@@ -313,9 +346,26 @@ export struct GeneralSettingsPage {
 
           if (this.debugEnabled) {
             Row() {
-              this.RowItem('导出调试日志', '复制到剪贴板，适合短日志直接粘贴发送', true, `${this.logLines} 行`)
+              Column({ space: 3 }) {
+                Text('导出调试日志')
+                  .fontSize(16)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(ThemeHelper.textPrimary(this.dark))
+                Text('复制到剪贴板，适合短日志直接粘贴发送')
+                  .fontSize(13)
+                  .fontColor(ThemeHelper.accent(this.dark))
+              }
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+              Text(`${this.logLines} 行`)
+                .fontSize(14)
+                .fontColor(ThemeHelper.textHint(this.dark))
+                .margin({ right: 8 })
+              Text('›').fontSize(26).fontColor(ThemeHelper.textHint(this.dark))
             }
             .width('100%')
+            .padding({ top: 14, bottom: 14 })
+            .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
             .onClick(() => { this.exportLog(); })
 
             Row() {

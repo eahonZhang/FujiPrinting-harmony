@@ -53,6 +53,9 @@ export struct PrintPage {
   @StorageLink('dateStampMode') dateStampMode: string = 'off';
   @StorageLink('printQuality') printQuality: string = 'standard';
   @StorageLink('printSharpen') printSharpen: number = 2;
+  /** 纹理：光面 smooth→isTexture=false→bTxtr=0；绒面 suede→isTexture=true→bTxtr=1。
+   *  源码 Print2Activity:1093-1097 + SendPhotoPrinbiz.SetTextTurePrint(585-589)。 */
+  @StorageLink('printTexture') printTexture: string = 'smooth';
   /** 富士自动修正全局开关（打印设置页）：打印转码时注入编辑引擎，不再只写不读 */
   @StorageLink('fujiAutoFix') fujiAutoFix: boolean = false;
   /** 照片队列放在 AppStorage：切到相册/编辑页后返回时组件重建，@State 会丢失 */
@@ -325,6 +328,8 @@ export struct PrintPage {
     opt.bPrintLayout = PrintJobOptions.printLayout(paperType); // 6寸→1
     opt.bQlty = this.printQuality === 'high' ? 2 : 1;          // 源码 isFine true→2 / false→1
     opt.bSharpen = PrintJobOptions.sharpenCode(this.printSharpen); // UI 弱/中/强→0x88/0x90/0x98
+    // 纹理：绒面 suede→isTexture=true→bTxtr=1；光面 smooth→0（Print2Activity:1093-1097）
+    opt.bTxtr = this.printTexture === 'suede' ? 1 : 0;
 
     this.phase = 'printing';
     this.statusText = `正在发送到打印机（共 ${this.progressTotal} 张）…`;
@@ -494,13 +499,28 @@ export struct PrintPage {
           .layoutWeight(1)
           .enabled(this.phase !== 'printing' && this.phase !== 'converting')
           .onClick(() => { this.openPicker(); })
+        // 独立打印预览页入口（对齐源码 PrintPreViewActivity：编辑后进入多图浏览再打印）
+        Button('预览')
+          .fontSize(13)
+          .fontColor(ThemeHelper.accent(this.dark))
+          .backgroundColor(ThemeHelper.cardBg(this.dark))
+          .border({ width: 1, color: ThemeHelper.accent(this.dark) })
+          .height(36)
+          .borderRadius(18)
+          .width(60)
+          .enabled(this.photos.length > 0 && this.phase !== 'printing' && this.phase !== 'converting')
+          .onClick(() => {
+            // 主链打印预览：返回仍回打印确认页（源码 PrintPreViewActivity finish 回来源页）
+            AppStorage.setOrCreate('previewBackPage', 'print');
+            this.currentPage = 'preview';
+          })
         Button('清空')
           .fontSize(13)
           .fontColor(ThemeHelper.textSecondary(this.dark))
           .backgroundColor(ThemeHelper.chipBg(this.dark))
           .height(36)
           .borderRadius(18)
-          .width(68)
+          .width(56)
           .enabled(this.photos.length > 0 && this.phase !== 'printing' && this.phase !== 'converting')
           .onClick(() => {
             this.photos = [];
@@ -523,8 +543,10 @@ export struct PrintPage {
         }
         .margin({ left: 10 })
         Blank()
-        this.OptionChip({ label: '标准', active: this.printQuality === 'standard', onTap: () => { this.printQuality = 'standard'; } })
-        this.OptionChip({ label: '高清', active: this.printQuality === 'high', onTap: () => { this.printQuality = 'high'; } })
+        // 画质文案对齐源码 activity_print2.xml:40-42 normal_quality=标准 / fine_quality=HOD。
+        // 源码 fine→isHOD=true→job.isFine→setPrintSetting（Print2ProActivity:988/PrintActivity:531）。
+        this.OptionChip({ label: PrinterText.QUALITY_NORMAL, active: this.printQuality === 'standard', onTap: () => { this.printQuality = 'standard'; } })
+        this.OptionChip({ label: PrinterText.QUALITY_FINE_HOD, active: this.printQuality === 'high', onTap: () => { this.printQuality = 'high'; } })
       }
       .width('88%')
       .padding({ top: 10, bottom: 4 })
@@ -547,6 +569,15 @@ export struct PrintPage {
               this.dateStampMode = 'off';
             }
           })
+      }
+      .width('88%')
+      .padding({ top: 4, bottom: 8 })
+
+      // 表面效果：光面/绒面（源码 activity_print2.xml:32-33 smooth/suede）
+      Row({ space: 8 }) {
+        Text('效果').fontSize(13).fontColor(ThemeHelper.textSecondary(this.dark))
+        this.OptionChip({ label: PrinterText.TEXTURE_SMOOTH, active: this.printTexture === 'smooth', onTap: () => { this.printTexture = 'smooth'; } })
+        this.OptionChip({ label: PrinterText.TEXTURE_SUEDE, active: this.printTexture === 'suede', onTap: () => { this.printTexture = 'suede'; } })
       }
       .width('88%')
       .padding({ top: 4, bottom: 8 })

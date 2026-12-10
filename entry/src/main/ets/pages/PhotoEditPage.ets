@@ -158,6 +158,9 @@ export struct PhotoEditPage {
     }
     AppStorage.setOrCreate('dateStampMode', this.opt.dateStamp);
     AppStorage.setOrCreate('editedUri', uri);
+    // 编辑完成先回打印页消费 editedUri（把新图写回 printPhotos），
+    // 再由打印页的"预览"入口进入独立预览页（对齐源码 编辑→PrintPreView→Print 三步链）。
+    // 直接跳 preview 会导致 editedUri 未被 PrintPage.consumeEdited 消费而丢失编辑结果。
     this.currentPage = this.returnPage;
     hilog.info(DOMAIN, TAG, `edit saved -> ${uri}`);
   }

@@ -160,15 +160,25 @@ export class ThemeStore {
     if (m === 'dark') {
       colorMode = ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
       dark = true;
+      ThemeStore.setColorMode(context, colorMode);
     } else if (m === 'light') {
       colorMode = ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT;
       dark = false;
+      ThemeStore.setColorMode(context, colorMode);
     } else {
+      // ===== 跟随系统：切回时的深浅色判定顺序修复（真机 bug 根因）=====
+      // 旧代码先 `dark = systemIsDark(config)` 再 setColorMode(NOT_SET)，判定用的是
+      // 上一次 setColorMode(LIGHT/DARK) 污染后的 ctx.config.colorMode。系统深色场景下：
+      //   切浅色 → setColorMode(LIGHT=1) 把 ctx.config.colorMode 改成 1；
+      //   切回跟随系统 → 仍读这个 1 → 误判浅色，且 setColorMode(NOT_SET) 的系统回调
+      //   不及时，错误值保持到 onForeground（切应用重进）才纠正。
+      // 修复：先把应用恢复为跟随系统（NOT_SET），再用恢复后的真实配置判定。
       colorMode = ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET;
-      dark = ThemeStore.systemIsDark(config);
+      ThemeStore.setColorMode(context, colorMode);
+      dark = ThemeStore.readSystemDarkAfterReset(context, config);
+      // 双保险：部分机型 setColorMode 异步刷新 config，延迟用最新配置复核一次
+      ThemeStore.deferredSystemDarkRecheck(context);
     }
-
-    ThemeStore.setColorMode(context, colorMode);
     // 关键修复：一律 setOrCreate（set 对未创建的 key 静默失败）
     AppStorage.setOrCreate(KEY_APP_DARK, dark);
     // 诊断镜像同样必须 setOrCreate 创建，便于截图核对 systemIsDark 判定
@@ -177,6 +187,45 @@ export class ThemeStore {
     hilog.info(DOMAIN, TAG, 'apply: mode=%{public}s dark=%{public}s colorMode=%{public}d',
       m, dark ? 'true' : 'false', colorMode);
     return dark;
+  }
+
+  /**
+   * 跟随系统模式专用：在 setColorMode(NOT_SET) 之后读取系统真实深色。
+   * 重新读取应用当前 configuration（此时已恢复跟随系统），若其 colorMode 为 NOT_SET/未定，
+   * systemIsDark 会走 resourceManager 兜底读系统资源配置 —— 二者都不再是被显式
+   * LIGHT/DARK 覆盖前的污染值，可从根上避免「切回跟随系统仍停留旧色」。
+   */
+  private static readSystemDarkAfterReset(context: common.Context, config?: Configuration): boolean {
+    let probe: Configuration | undefined = config;
+    try {
+      probe = (context as common.UIAbilityContext).config ?? config;
+    } catch (e) {
+      probe = config;
+    }
+    return ThemeStore.systemIsDark(probe);
+  }
+
+  /** 延迟复核跟随系统深色：覆盖 setColorMode(NOT_SET) 异步刷新 config 的机型 */
+  private static deferredSystemDarkRecheck(context: common.Context): void {
+    setTimeout(() => {
+      if (ThemeStore.currentMode() !== 'system') {
+        return;
+      }
+      let probe: Configuration | undefined;
+      try {
+        probe = (context as common.UIAbilityContext).config;
+      } catch (e) {
+        probe = undefined;
+      }
+      const latest: boolean = ThemeStore.systemIsDark(probe);
+      const current: boolean = ThemeStore.currentDark();
+      if (latest !== current) {
+        AppStorage.setOrCreate(KEY_APP_DARK, latest);
+        ThemeStore.notifySystemBar(latest);
+        hilog.info(DOMAIN, TAG, 'deferred system dark recheck: %{public}s -> %{public}s',
+          current ? 'dark' : 'light', latest ? 'dark' : 'light');
+      }
+    }, 200);
   }
 
   /**
