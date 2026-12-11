@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 鸿蒙版富士打印 —— 未签名 HAP 构建脚本
 # 产物自动带上版本号与构建时间戳，避免每次文件名相同而分不清新旧。
+# 构建模式：默认 debug；用 BUILD_MODE=release bash build.sh 打发布包（对应 build-profile.json5 的 release buildModeSet）。
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -14,7 +15,14 @@ VERSION="${VERSION:-unknown}"
 # 构建时间戳（秒级，保证唯一）
 STAMP="$(date +%Y%m%d-%H%M%S)"
 
-echo "==> 版本: ${VERSION}  时间戳: ${STAMP}"
+# 构建模式只允许 build-profile.json5 中已声明的 debug / release，杜绝拼错模式名
+BUILD_MODE="${BUILD_MODE:-debug}"
+case "$BUILD_MODE" in
+  debug|release) ;;
+  *) echo "!! BUILD_MODE 仅支持 debug|release，当前为: ${BUILD_MODE}" >&2; exit 1 ;;
+esac
+
+echo "==> 版本: ${VERSION}  时间戳: ${STAMP}  模式: ${BUILD_MODE}"
 
 # 工具链从环境变量读取，不再硬编码构建机私有路径。
 # DEVECO_SDK_HOME 指向 DevEco Studio 的 sdk 目录（其中包含 hvigor/ohpm 等命令行工具）。
@@ -54,7 +62,7 @@ export PATH="${JAVA_HOME:+$JAVA_HOME/bin:}$SDK_HOME/tool/node/bin:$SDK_HOME/bin:
 echo "==> SDK: $SDK_HOME  JAVA_HOME: ${JAVA_HOME:-<系统默认>}"
 
 cd "$PROJECT_DIR"
-hvigorw assembleHap --mode module -p product=default -p module=entry@default -p buildMode=debug --no-daemon
+hvigorw assembleHap --mode module -p product=default -p module=entry@default -p buildMode="${BUILD_MODE}" --no-daemon
 
 SRC="$PROJECT_DIR/entry/build/default/outputs/default/entry-default-unsigned.hap"
 if [ ! -f "$SRC" ]; then
@@ -63,7 +71,12 @@ if [ ! -f "$SRC" ]; then
 fi
 
 mkdir -p "$DIST_DIR"
-OUT="$DIST_DIR/fuji-print-v${VERSION}-build${STAMP}-unsigned.hap"
+# release 产物名带 -release 标记，便于与 debug 包区分；两者均为未签名 HAP
+SUFFIX=""
+if [ "$BUILD_MODE" = "release" ]; then
+  SUFFIX="-release"
+fi
+OUT="$DIST_DIR/fuji-print-v${VERSION}${SUFFIX}-build${STAMP}-unsigned.hap"
 cp "$SRC" "$OUT"
 
 # 同时维护一个指向最新产物的软链，便于始终取最新版
