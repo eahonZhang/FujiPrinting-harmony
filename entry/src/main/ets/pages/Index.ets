@@ -100,6 +100,8 @@ struct Index {
     this.themeTick += 1;
   }
   @StorageProp('immersiveLightLevel') @Watch('onLightChanged') lightLevel: string = 'adaptive';
+  /** 状态栏高度（vp）：SystemBarHelper 在窗口就绪后写入，供内容层避让，避免标题顶进状态栏 */
+  @StorageProp('statusBarHeight') statusBarHeight: number = 32;
 
   /** 用户偏好统一落盘：任一偏好键变化即刻 flush 到 preferences（可靠持久化） */
   private onPrefChanged(): void {
@@ -662,7 +664,21 @@ struct Index {
 
   build() {
     Stack() {
-      AmbientLight({ dark: this.dark, level: this.lightLevel })
+      // 真沉浸背景层：pageBg + AmbientLight 光晕延伸到顶部状态栏/底部导航区，
+      // 让上下与中间同底色、同光感，消除"中间有色、上下死黑"的割裂。
+      Stack() {
+        Column()
+          .width('100%')
+          .height('100%')
+          .backgroundColor(ThemeHelper.pageBg(this.dark))
+        AmbientLight({ dark: this.dark, level: this.lightLevel })
+      }
+      .width('100%')
+      .height('100%')
+      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+
+      // 内容层：顶部下移状态栏高度，避免标题/logo 顶进状态栏；底部交给各页自行处理
+      Stack() {
       if (this.isSubPage()) {
         // 全屏子页面：自己接管底部空间，不再被悬浮 Tab 覆盖
         Stack() {
@@ -741,6 +757,10 @@ struct Index {
         })
         .width('100%').height('100%')
       }
+      } // 内容层 Stack 结束
+      .width('100%')
+      .height(`calc(100% - ${this.statusBarHeight}vp)`)
+      .margin({ top: this.statusBarHeight })
 
       // 首开隐私对话框（StartActivity:141-207 / app_first_open_dialog.xml）
       // 源码用 SpannableStringBuilder 把《隐私政策》等书名号文本设为可点击 span；

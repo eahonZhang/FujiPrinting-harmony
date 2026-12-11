@@ -5,33 +5,26 @@ import { ThemeHelper } from './ThemeHelper';
 
 const TAG: string = 'SystemBarHelper';
 const DOMAIN: number = 0x0000;
+/** 兜底状态栏高度（vp）：真机读取失败时的安全值 */
+const DEFAULT_STATUS_BAR_VP: number = 32;
 
 /**
- * 系统状态栏/导航栏颜色同步。
+ * 系统状态栏/导航栏沉浸式同步。
  *
- * 关键结论（真机截图 + 华为官方"沉浸式"路线一纠正）：
- * - 用户要的是"状态栏沉浸但内容不占用状态栏"。正确做法是【不开 fullScreen】：
- *   状态栏保持自己独立的布局空间，内容从状态栏下方正常排布（箭头/标题不会被顶进状态栏）。
- * - 状态栏/导航栏背景用【不透明的页面背景色 pageBg】，而不是透明(#00000000)。
- *   透明会透出窗口默认灰底，与页面内容黑色割裂；不透明纯色与内容同色才是沉浸。
- * - 上一版的 setWindowLayoutFullScreen(true) + 各页 expandSafeArea(TOP) 是错误方向：
- *   fullScreen 让窗口布局从 y=0 开始、状态栏不再占布局空间，导致内容顶进状态栏区域。
- * - 图标色必须显式设 statusBarContentColor=textPrimary(dark)（对齐 legado3-harmony SystemBars）：
- *   只设 isStatusBarLightIcon=false 时，华为 NEXT 会把图标渲染成半透明灰（像蒙了一层蒙版）；
- *   statusBarContentColor 一旦设置即优先生效，给出明确的深黑(#1A1A1A)/浅白(#EDEDED)图标。
- *   官方明确 contentColor 优先于 lightIcon，二者共存不冲突（lightIcon 仅作兼容兜底）。
- *
- * 【v0.0.34 沉浸色差修复 —— 根因与结论】
- * - 真机现象：顶部状态栏、底部手势/导航区是纯黑 #000000，中间内容区是 #121212（深色）/#FFFFFF（浅色）
- *   带光感，上下与中间出现明显色差（用户截图已复现）。
- * - 根因：华为 NEXT 的 setWindowSystemBarProperties() 对 statusBarColor / navigationBarColor
- *   只接受【8 位 ARGB #AARRGGBB】（或 6 位 RGB，但 6 位经真机验证 NEXT 上会回退为默认黑）。
- *   ThemeHelper.pageBg() 返回 6 位 '#121212'，直接传入导致系统栏回退纯黑 → 色差。
- * - 修复：所有传给系统栏 API 的颜色统一经 toArgb() 补足为 8 位不透明（#FF121212 / #FFFFFFFF），
- *   图标色同理补足 8 位。这样系统栏与页面背景取同一色值，沉浸无割裂。
+ * 【v0.0.35 真沉浸修复 —— 根因与结论】
+ * - 真机像素采样证明：旧实现里状态栏/导航栏本来就是 pageBg(#121212)，与内容区底色一致，
+ *   所以单纯改 statusBarColor 色值（v0.0.34）不会产生任何视觉变化。
+ * - 真正的割裂：AmbientLight 光晕（品牌红/冷蓝）只铺在"内容区"，而状态栏、底部导航区由
+ *   系统栏绘制成纯色，导致"中间有光感、上下死黑"——用户所说"沉浸有问题、有色差"。
+ * - 正解（华为官方沉浸式路线）：【全屏布局 + 系统栏透明 + 页面背景/光晕延伸到安全区 +
+ *   内容下移避开状态栏】。这样状态栏/导航栏区域透出的就是页面自身的背景与光晕，
+ *   整屏上下一体、无色差。
+ * - 本类职责：setWindowLayoutFullScreen(true) + 系统栏透明(#00000000) + 图标色显式
+ *   contentColor；并把状态栏高度写入 AppStorage('statusBarHeight')，供 Index 根布局
+ *   给顶部内容加 padding，避免标题/logo 顶进状态栏。
  */
 export class SystemBarHelper {
-  /** 6 位 #RRGGBB → 8 位不透明 #FFRRGGBB；已是 8 位或带 # 的原样规整后返回。 */
+  /** 6 位 #RRGGBB → 8 位不透明 #FFRRGGBB */
   static toArgb(color: string): string {
     let hex: string = color.trim().replace('#', '');
     if (hex.length === 6) {
@@ -40,29 +33,44 @@ export class SystemBarHelper {
     return '#' + hex.toUpperCase();
   }
 
-  /** 用已有 Window 同步系统栏颜色（推荐：窗口就绪后由 EntryAbility 持有主窗口调用） */
+  /** 用已有 Window 同步系统栏（窗口就绪后由 EntryAbility 持有主窗口调用） */
   static syncWithWindow(mainWindow: window.Window, dark: boolean): void {
     try {
-      // 统一 8 位不透明色：系统栏与页面背景同色，消除上下与中间色差
-      const bg: string = SystemBarHelper.toArgb(ThemeHelper.pageBg(dark));
       const iconColor: string = SystemBarHelper.toArgb(ThemeHelper.textPrimary(dark));
-      mainWindow.setWindowBackgroundColor(bg);
-      // 关闭全屏：状态栏占独立布局空间，页面内容从状态栏下方排布，不占用状态栏
-      mainWindow.setWindowLayoutFullScreen(false);
+      // 1) 全屏布局：页面内容可以延伸到状态栏/导航栏之后
+      mainWindow.setWindowLayoutFullScreen(true);
       mainWindow.setWindowSystemBarEnable(['navigation', 'status']);
-      // 不透明页面背景色 = 沉浸无割裂；contentColor 显式指定图标色（优先于 lightIcon），消除灰蒙蒙
+      // 2) 系统栏透明：透出页面自身背景与光晕，实现沉浸无割裂
+      mainWindow.setWindowBackgroundColor('#00000000');
       mainWindow.setWindowSystemBarProperties({
-        statusBarColor: bg,
+        statusBarColor: '#00000000',
         isStatusBarLightIcon: dark,
         statusBarContentColor: iconColor,
-        navigationBarColor: bg,
+        navigationBarColor: '#00000000',
         isNavigationBarLightIcon: dark,
         navigationBarContentColor: iconColor
       });
-      hilog.info(DOMAIN, TAG, 'sync system bars: dark=%{public}s bg=%{public}s', dark ? 'true' : 'false', bg);
+      // 3) 记录状态栏高度，供内容层加 padding 避开状态栏
+      SystemBarHelper.syncStatusBarInset(mainWindow);
+      hilog.info(DOMAIN, TAG, 'immersive bars synced: dark=%{public}s icon=%{public}s',
+        dark ? 'true' : 'false', iconColor);
     } catch (e) {
       hilog.warn(DOMAIN, TAG, 'sync system bars failed: %{public}s', JSON.stringify(e));
     }
+  }
+
+  /** 读取状态栏高度（vp）写入 AppStorage，供 Index 内容层避让 */
+  private static syncStatusBarInset(mainWindow: window.Window): void {
+    let topVp: number = DEFAULT_STATUS_BAR_VP;
+    try {
+      const topPx: number = mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM).topRect.height;
+      if (topPx > 0) {
+        topVp = px2vp(topPx);
+      }
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, 'read status bar inset failed, use default: %{public}s', JSON.stringify(e));
+    }
+    AppStorage.setOrCreate('statusBarHeight', topVp);
   }
 
   /** 通过当前上下文取主窗口再同步（供页面/主题切换时调用） */
