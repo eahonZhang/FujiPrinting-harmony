@@ -128,8 +128,12 @@ struct Index {
   private netRestoreTimer: number = -1;
   /** 状态查询周期：对齐安卓 3000ms */
   private static readonly CONN_POLL_MS: number = 3000;
-  /** 失败次数阈值：对齐安卓 connectTimeOutNumber>=10（约 30 秒持续失败才判定掉线） */
-  private static readonly CONN_FAIL_LIMIT: number = 10;
+  /** 失败次数阈值（v0.0.41）：原对齐安卓 connectTimeOutNumber>=10，但本机是
+   *  【两阶段】——先 10 次触发重建会话、再 10 次才 markOffline，实际约 60 秒。
+   *  真机日志证实：打印机关机后长时间显示"已连接"，且两阶段被后台冻结的 93s/7.5min
+   *  空档反复打断重置。降为 3 后两阶段约 18 秒即可判定掉线，仍保留"重建一次再确认"
+   *  的语义（不是单次抖动就离线），兼顾误判抑制与离线提示及时性。 */
+  private static readonly CONN_FAIL_LIMIT: number = 3;
   /** 网络变化后的复查延迟：对齐安卓 WiFi 广播后的 2000ms 定时器 */
   private static readonly NET_RECHECK_DELAY_MS: number = 2000;
 

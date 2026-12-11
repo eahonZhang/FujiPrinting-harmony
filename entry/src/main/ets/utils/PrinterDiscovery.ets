@@ -192,6 +192,14 @@ export class PrinterDiscovery {
 
   private mdnsServices: mdns.DiscoveryService[] = [];
   private found: Map<string, FoundPrinter> = new Map();
+  /**
+   * 当前发现页的回调缓存（v0.0.41）：mDNS 服务在页面存活期间持续运行，不随每轮
+   * startScan 停掉重建（真机日志：家用 WiFi 下 mDNS 首次解析到设备常需 6~9 秒，
+   * 而旧逻辑每轮刷新都 resetDiscovery→stopSearchingMDNS，把快到的结果从零计时，
+   * 表现为"刷新几次才出来"）。新回调进来时先重放 found 里已发现的设备，
+   * 页面再用自身 address 去重，避免"重进页面设备消失"。
+   */
+  private mdnsOnFound: ((printer: FoundPrinter) => void) | undefined = undefined;
   private tcpClient: socket.TCPSocket | undefined = undefined;
   private responseBuffer: number[] = [];
   /** 作业号：对齐安卓 JobInfo.<init> 里 shJobId=0（SendPhoto 初始化阶段也置 0）。
@@ -229,6 +237,18 @@ export class PrinterDiscovery {
    * mDNS 发现（API 10+ 新接口：createDiscoveryService + resolveLocalService）。
    */
   startMdnsDiscovery(context: common.UIAbilityContext, onFound: (printer: FoundPrinter) => void): void {
+    // 更新当前页回调：serviceFound 是异步的，必须用可变引用指向最新页面，
+    // 否则刷新/重进页面后回调仍打向已销毁的旧页面实例。
+    this.mdnsOnFound = onFound;
+    if (this.mdnsServices.length > 0) {
+      // v0.0.41：服务已在搜索，不再 stop 重建（那会把快到的解析结果从零计时）。
+      // 只需把已缓存的设备重放给当前页，页面自身按 address 去重。
+      DebugLog.log(TAG, `MDNS already searching (${this.mdnsServices.length} svc), replay ${this.found.size} cached`);
+      this.found.forEach((printer: FoundPrinter) => {
+        onFound(printer);
+      });
+      return;
+    }
     for (const type of SERVICE_TYPES) {
       try {
         const svc: mdns.DiscoveryService = mdns.createDiscoveryService(context, type);
@@ -250,7 +270,8 @@ export class PrinterDiscovery {
               connType: 'Infra'
             };
             DebugLog.log(TAG, `MDNS resolved ${address}:${printer.port} name=${printer.name}`);
-            this.addPrinter(printer, onFound);
+            const cb: ((printer: FoundPrinter) => void) | undefined = this.mdnsOnFound;
+            this.addPrinter(printer, cb ?? (() => { /* 页面已销毁 */ }));
           }).catch((err: BusinessError) => {
             DebugLog.log(TAG, `MDNS resolve FAIL name=${info.serviceName} ${JSON.stringify(err)}`);
             hilog.error(DOMAIN, TAG, 'resolve failed: %{public}s', JSON.stringify(err));
@@ -1684,5 +1705,6 @@ export class PrinterDiscovery {
     }
     this.mdnsServices = [];
     this.found.clear();
+    this.mdnsOnFound = undefined;
   }
 }

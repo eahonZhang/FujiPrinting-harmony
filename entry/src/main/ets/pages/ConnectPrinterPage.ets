@@ -44,6 +44,12 @@ export struct ConnectPrinterPage {
     cornerRadius: 0
   });
 
+  aboutToAppear(): void {
+    // v0.0.41：进入连接页即主动扫描，不再要求用户手动点"搜索附近设备"。
+    // startFlow 内已判断权限：已授权直接开扫，未授权才弹权限说明（对齐安卓）。
+    this.startFlow();
+  }
+
   aboutToDisappear(): void {
     this.discovery.stop();
   }
@@ -104,33 +110,36 @@ export struct ConnectPrinterPage {
 
   startScan(): void {
     DebugLog.log('ConnectPrinter', 'startScan BEGIN (mDNS + direct probe)');
-    // 每轮搜索前重置单例发现缓存：否则 found 保留上轮 key，第二次搜索时
-    // addPrinter 去重跳过回调，页面 printers 已被清空 → 已发现设备"再次搜索就消失"。
-    this.discovery.resetDiscovery();
+    // v0.0.41：不再 resetDiscovery()。mDNS 服务在页面存活期间持续搜索，startMdnsDiscovery
+    // 内部对已运行的服务只重放缓存并换绑回调。若这里 reset，会把家用 WiFi 下慢达 6~9s 的
+    // 解析结果从零计时——真机日志证实这是"刷新几次才出来"的直接原因。
     this.scanning = true;
-    this.printers = [];
     this.hint = PrinterText.SCANNING_PRINTER;
+    // 不清空 printers：重进页面/手动刷新时保留已发现设备，避免"再搜索就消失"。
 
-    // 方式一：mDNS 发现
+    // 方式一：mDNS 发现（持续监听 + 缓存重放）
     this.discovery.startMdnsDiscovery(this.context, (printer: FoundPrinter) => {
       this.appendPrinter(printer);
     });
 
-    // 方式二：直连热点时，真实探测 192.168.5.1:54321 可达才加入，杜绝幽灵设备
-    this.discovery.probeDirectPrinter((printer: FoundPrinter) => {
-      this.appendPrinter(printer);
-    });
-
-    // 给 mDNS 一点发现时间，然后结束扫描态
+    // 扫描窗口 3500ms → 6000ms：对齐安卓 DeviceScan.TIME_OUT=5000 并留余量，
+    // 家用 WiFi 下 mDNS 首次解析常需 6~9s，太短的窗口会先弹"未发现打印机！"误导用户。
     setTimeout(() => {
       this.scanning = false;
       if (this.printers.length === 0) {
-        this.hint = PrinterText.NO_PRINTER_FOUND;
+        // 方式二兜底：直连热点模式（192.168.5.1:54321）才需要。
+        // 放在窗口末而非开头，避免家用 WiFi 下对网关徒劳探测、刷 "Operation in progress"。
+        this.discovery.probeDirectPrinter((printer: FoundPrinter) => {
+          this.appendPrinter(printer);
+        }).then((ok: boolean) => {
+          this.hint = this.printers.length > 0 ? PrinterText.TOAST38_SCANNING : PrinterText.NO_PRINTER_FOUND;
+          DebugLog.log('ConnectPrinter', `startScan END(direct fallback ok=${ok}) found=${this.printers.length} hint=${this.hint}`);
+        });
       } else {
         this.hint = PrinterText.TOAST38_SCANNING;
+        DebugLog.log('ConnectPrinter', `startScan END found=${this.printers.length} hint=${this.hint}`);
       }
-      DebugLog.log('ConnectPrinter', `startScan END found=${this.printers.length} hint=${this.hint}`);
-    }, 3500);
+    }, 6000);
   }
 
   appendPrinter(printer: FoundPrinter): void {
