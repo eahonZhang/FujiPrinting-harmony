@@ -507,3 +507,68 @@ v0.0.19 修了「Index.setOrCreate 覆盖偏好」，v0.0.20 修了「notificati
 - **不补** `AlbumEditActivity` / `Crop2/Filter2/Typography2` 等拼图单图编辑子页：本批范围为分流链的三个主页面，子页留待后续批次逐页取证（见差异矩阵）。
 
 > 三套件 226/97/78 全绿（新增 H23–H25、H11–H15；D10-6/G9 正则窗口随返回栈增长放宽至 2600 字符）。版本升至 0.0.28。
+
+---
+
+## 附：v0.0.29 —— 真机反馈两项：多页文字挤压 + 路由器模式/Wi-Fi 热点设置按源码纠偏
+
+用户真机粗略点检后反馈两点：①「很多页面文字都挤成这一堆了」；②「用路由器模式设置家里 wifi 后，路由器模式开关直接关闭，且打印机的热点没有关闭，看起来貌似没有作用，另外也一块排查一下 wifi 热点设置」，并补发 2026-12-11 07:46:53–07:47:31 完整调试日志。
+
+### 一、日志实证（不臆测，逐字节对源码）
+
+```
+07:47:18.510 TX reqLen=12 req=00 09 80 00 07 02 01 08 01 01 00 ff
+07:47:18.xxx RX len=7  ... 00 09 40 00 07 02 ff
+```
+
+- 该 12 字节报文 = `HitiPPR_PrinterCommandNew.java:257-259` `Configure_AP_NetWork_Setting_Request(0)` 的 `byte[]{0,9,0x80,0,7,2,1,8,1,1,0,0xFF}`，**不带 SSID/密码 TLV**；
+- 整段日志中**没有**出现 `mode=1` 且带 `07 08 02 <len> <SSID>` 的 `Configure_Infra_NetWork_Setting_Request`，说明用户填的家里 Wi-Fi 从未下发；
+- 日志中的 `00 09 80 00 07 01 ff 00` 读取响应 `FUJIPS-26ABE4` 是 `Get_NetWork_Info_Request` 返回的**打印机自身热点 SSID**（`HitiPPR_PrinterCommand.java:925-926`；`HitiPPR_GetWifiSetting.java:88-115` 解析 SSID/安全密钥），AP 与 Infra 模式都会返回；
+- 源码判定当前连接模式用的是**另一条命令** `Get_NetWork_Current_Config_Request` + `GetAttrWifiMode()`（`HitiPPR_GetWifiConfig.java:98` 读 `m_lpReadData[3]`），本应用未实现该读取。
+
+### 二、根因与勘误（承认此前实现偏离源码）
+
+| 项 | 此前实现 | 源码依据 | 结论 |
+|---|---|---|---|
+| 开关初值 | `readCurrent()` 用 `getNetworkInfo()` 的 SSID 非空推断 `routeEnabled = true` | `RouteSettingsActivity.initView()` 的 `routeSetting` SwitchButton 默认未选中，仅 `onCheckedChanged(:60-68)` 控制 `inputBoxLayout` 显隐；`getHistoryRouterInfo()` 只读 `route_info` 的 SSID/PWD | **误用响应语义**：开关一进页面被置为「开」 |
+| 配网分支 | `!routeEnabled` → `enableRouterMode`（开路由）；`routeEnabled` → `disableRouterMode`（关路由） | `RouteSettingsActivity.onClick(:96-113)`：未 checked → `closeInfraMode`；checked → `openInfraMode(ssid,pwd)` | **分支写反**，叠加开关初值错误后，填家里 Wi-Fi 点按钮实际下发 `Configure_AP(0)` |
+| 按钮文案 | 随开关动态变「开启路由模式 / 关闭路由模式 / 下发热点设置」 | `activity_route_settings.xml:27` `save` 固定 `@string/config_network`=配网；`activity_wifi_settings.xml` confirm 固定 `@string/wifi_setting`=Wi-Fi设置 | **自造动态文案** |
+| 开成功后置 false | 成功后把 `routeEnabled = false` | 源码成功后 `isRouteModeUpdata=true` → `settingFinishedDialog`（router_setting_completed + understand_the_message），随后 `finish()`；不改开关 | 造成用户看到「开关直接关闭」 |
+| 协议层 | `configureNetwork()` 第 11 字节 `mode=0`，与 `configureApMode()` 同值 | `HitiPPR_PrinterCommandNew.java:199-255` `Configure_Infra_NetWork_Setting_Request(1,ssid,pwd)` 用 `mode=1`；`HitiPPR_PrinterCommand.java:1070-1120` `Configure_NetWork_Setting_Request(ssid,pwd)` 用 `mode=0` 且带 SSID/密码 | **mode 值错**，即使调用也不是 Infra |
+| 「打印机Wi-Fi热点设置」语义 | 当作「关闭热点/切回 AP」，调 `configureApMode()` | `WifiSettingsActivity.onClick(:155-196)` → `PHPrinterManager.modifyPrinterSecurityInfo` → `PrintCommand.setSecurityInfo(job)` → `HitiPPR_SetWifiSetting(:319-324)`，即**修改打印机热点的 SSID/密码**，密码只接受 0/5/13 位 | **整页语义判错**：不是关热点，也不是切 AP |
+| 当前网络名/重新读取区块 | 自造区块，右侧用「配网」当刷新按钮 | 两个布局 XML 均无此元素 | **臆造 UI + 语义错配**，本批删除 |
+
+### 三、逐条对齐源码
+
+`PrinterDiscovery.ets`
+- `getNetworkInfo()` 注释明确为 `Get_NetWork_Info_Request`，标注**不得**用 SSID 推断路由模式；
+- 新增私有 `writeNetworkSetting(mode, ssid, password)` 统一组装 `00 09 80 00 07 02 01 08 01 01 <mode> 07 08 02 <len> <SSID> [01 08 03 01 00 08 08 04 <len> <PWD>] FF`；
+- `configureNetwork()` → `writeNetworkSetting(1, ...)`（Infra 配网）；`modifyPrinterSecurityInfo()` → `writeNetworkSetting(0, ...)`（热点安全数据）；`configureApMode()` 保持 12 字节无 SSID/密码，仅用于**切回 AP**；`enableRouterMode`/`disableRouterMode` 分别转调前两者。
+
+`WifiPage.ets`（完整重写，逐行对两个 Activity）
+- `routeEnabled` 改 `@StorageLink('routeEnabled')` 持久化，不再由 SSID 推断；
+- `aboutToAppear()` 从 `routerSsid`/`routerPwd` 回填历史路由器信息（对齐 `getHistoryRouterInfo`），`readCurrent()` **仅 ap 模式**执行用于预填 `ssidCache`；删除源码不存在的「当前网络名/重新读取」区块与 `currentSsid` 状态；
+- `buttonText()` 固定 `PrinterText.CONFIG_NETWORK` / `PrinterText.WIFI_SETTING`；
+- `configure()`：ap → 密码 0/5/13 校验 → `modifyPrinterSecurityInfo`，提示取 `toast50/51/53/54`；router → `!routeEnabled` 调 `disableRouterMode()`（成功 `toast58`、失败 `toast45`），`routeEnabled` 调 `enableRouterMode(ssid,pwd)`（成功 `router_setting_completed`、失败 `toast46`），成功后 `saveRouterInfo()`；
+- 未连接分别用 `toast47`（路由）/ `toast6`（热点）；输入区显隐、标签、hint、密码提示全部改源码常量；删除全部自造说明文字与状态文案。
+
+`PrinterErrors.ets` 新增 18 项逐字取自 `values-zh-rCN/strings.xml` 的常量：`config_network`、`wifi_setting`、`open_router_mode`、`printer_wifi_ssid`、`password`、`password_wifi`、`please_enter`、`please_input_a_password`、`this_password_accepts_only_5_or_13_characters`、`toast6`、`toast48/49/50/51/53/54/58`、`understand_the_message`。
+
+`SettingsStore.ets` / `Index.ets` 新增 `routeEnabled`/`routerSsid`/`routerPwd` 三个键与 `@StorageLink + @Watch('onPrefChanged')`，沿用 `preferences + flush` 方案，避免冷启动丢失（用户此前明确要求设置不丢）。
+
+`SettingsPage.ets` 两个入口由自造的「打印机Wi-Fi热点设置」「路由器模式(Infra Mode)设置」改为源码标题 `wifi_settings`=打印机Wi-Fi设置、`router_settings`=路由器设置。
+
+### 四、文字挤压修复（ArkUI 布局，无源码页面语义改动）
+
+- `ComposePage.ets`：版式卡片宽 72→100，名称 `fontSize(9)` + `width('100%')` + `maxLines(2)` + `lineHeight(12)` + 居中；三按钮拆为等宽一行（`layoutWeight(1)`），份数/日期、相纸/排版另起两行；
+- `PrintPage.ets`：三按钮等权；份数+画质、锐化+日期、光面/绒面三行改 `Flex({ wrap: FlexWrap.Wrap })`，`OptionChip` 用 `.margin({ right: 6, bottom: 6 })` 补子项间距（FlexWrap 无 space 参数）；
+- `components/BrandLogo.ets`：`FujiLogo` / `PrinciaoLogo` 加 `@StorageLink('appDarkMode') dark`，深色时文字用 `#E8E8E8`，修复深色主题下 `FUJIFILM` 只剩红色 `I` 的观感问题；
+- `WifiPage.ets` 开关长标签 `maxLines(2)`。
+
+### 五、边界（如实标注）
+
+- `printerType==21`（小俏印 2Pro）源码走 `RouteSettings2Activity` / `WifiSettings2Activity`，用 `AvocadoManager` BLE 配网、`setApPwd`（WLAN HTTP）与 NFC 写标签区（`WifiSettingsActivity:171-196`）；鸿蒙侧无该库，**未复刻**。本页按真机日志实证的 hiti TCP 协议栈（`192.168.5.1:54321` + `00 09 80` 报文）对齐一代链路。
+- 源码用 `Get_NetWork_Current_Config_Request` 读取当前 Wi-Fi 模式；本版开关以本地持久化为准，未实现该读取命令（属后续批次可补项）。
+- 文字挤压只改 ArkUI 布局属性，不改动任何页面结构、文案与打印流程语义；拼图模板网格、滤镜/换背景算法等渲染近似边界同 v0.0.28 记录。
+
+> 三套件 230/97/78 全绿（新增 H26–H29 覆盖 mode 分离、开关分支、文案逐字校验、持久化、布局防挤压；D11-29 断言随 Wi-Fi 页改用 toast50/45/46 更新；两个套件的 `menuLabels` 与 H7 正则随入口文案改源码标题同步更新）。版本升至 0.0.29。

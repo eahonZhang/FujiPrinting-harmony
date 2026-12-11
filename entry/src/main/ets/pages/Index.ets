@@ -49,6 +49,10 @@ struct Index {
   @StorageLink('autoOffSec') @Watch('onPrefChanged') prefAutoOffSec: number = 600;
   @StorageLink('dateStampMode') @Watch('onPrefChanged') prefDateStampMode: string = 'off';
   @StorageLink('modelSelected') @Watch('onPrefChanged') prefModelSelected: boolean = false;
+  // Wi-Fi 配网：开关与历史路由器信息纳入统一落盘（避免冷启动丢失）
+  @StorageLink('routeEnabled') @Watch('onPrefChanged') prefRouteEnabled: boolean = false;
+  @StorageLink('routerSsid') @Watch('onPrefChanged') prefRouterSsid: string = '';
+  @StorageLink('routerPwd') @Watch('onPrefChanged') prefRouterPwd: string = '';
   @StorageLink('printMode') printMode: string = '一般打印';
   @StorageLink('composeMode') composeMode: string = 'puzzle';
   @StorageLink('composeReturnPage') composeReturn: string = 'compose';

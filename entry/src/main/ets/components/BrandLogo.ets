@@ -4,13 +4,15 @@
 @Component
 export struct FujiLogo {
   @Prop logoSize: number = 34;
+  // 深色主题下把深色字改为浅色，避免在深色背景上「FUJIFILM」几乎看不见（只剩红色 I）
+  @StorageLink('appDarkMode') dark: boolean = false;
 
   build() {
     Row() {
       Text('FUJI')
         .fontSize(this.logoSize)
         .fontWeight(FontWeight.Bolder)
-        .fontColor('#1A1A1A')
+        .fontColor(this.dark ? '#E8E8E8' : '#1A1A1A')
         .letterSpacing(-1)
       Text('I')
         .fontSize(this.logoSize)
@@ -20,7 +22,7 @@ export struct FujiLogo {
       Text('FILM')
         .fontSize(this.logoSize)
         .fontWeight(FontWeight.Bolder)
-        .fontColor('#1A1A1A')
+        .fontColor(this.dark ? '#E8E8E8' : '#1A1A1A')
         .letterSpacing(-1)
     }
     .justifyContent(FlexAlign.Center)
@@ -30,13 +32,14 @@ export struct FujiLogo {
 @Component
 export struct PrinciaoLogo {
   @Prop logoSize: number = 26;
+  @StorageLink('appDarkMode') dark: boolean = false;
 
   build() {
     Row() {
       Text('Princiao')
         .fontSize(this.logoSize)
         .fontWeight(FontWeight.Lighter)
-        .fontColor('#3A3A3A')
+        .fontColor(this.dark ? '#E8E8E8' : '#3A3A3A')
         .letterSpacing(1)
       // 彩色圆点（品牌六色环意象）
       Row({ space: 2 }) {
@@ -49,7 +52,7 @@ export struct PrinciaoLogo {
       Text('SMART')
         .fontSize(this.logoSize * 0.72)
         .fontWeight(FontWeight.Bold)
-        .fontColor('#3A3A3A')
+        .fontColor(this.dark ? '#E8E8E8' : '#3A3A3A')
         .letterSpacing(2)
     }
     .justifyContent(FlexAlign.Center)

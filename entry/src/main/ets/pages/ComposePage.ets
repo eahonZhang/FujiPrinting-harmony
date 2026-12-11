@@ -364,11 +364,17 @@ export struct ComposePage {
       }
       .padding(4)
 
+      // 版式名含尺寸（如「二代身份证 (33mm×48mm)」），需约束在卡片内换行：
+      // 卡片加宽到 100 + Text 占满卡片宽 + 最多两行，避免第二行溢出边框、与相邻卡片文字叠在一起。
       Text(lu.name)
-        .fontSize(10)
+        .fontSize(9)
         .fontColor(this.currentLayout().id === lu.id ? ThemeHelper.accent(this.dark) : ThemeHelper.textHint(this.dark))
+        .width('100%')
+        .maxLines(2)
+        .textAlign(TextAlign.Center)
+        .lineHeight(12)
     }
-    .width(72)
+    .width(100)
     .padding({ top: 8, bottom: 8 })
     .border({
       width: 1,
@@ -440,7 +446,9 @@ export struct ComposePage {
         .scrollBar(BarState.Off)
       }
 
-      Row({ space: 10 }) {
+      // 三个按钮等宽平铺（layoutWeight 均分），不再与份数挤同一行，
+      // 避免主按钮被压成「选...」、「更换背景」压成「更换...」、「预览」压成「...」。
+      Row({ space: 8 }) {
         Button(this.photos.length === 0 ? '选择照片' : '重新选择')
           .fontSize(13)
           .fontColor(ThemeHelper.accent(this.dark))
@@ -460,7 +468,7 @@ export struct ComposePage {
             .border({ width: 1, color: ThemeHelper.accent(this.dark) })
             .height(36)
             .borderRadius(18)
-            .width(80)
+            .layoutWeight(1)
             .enabled(this.photos.length > 0 && this.phase !== 'printing' && this.phase !== 'composing')
             .onClick(() => {
               AppStorage.setOrCreate('composeReturnPage', 'compose');
@@ -474,7 +482,7 @@ export struct ComposePage {
             .border({ width: 1, color: ThemeHelper.accent(this.dark) })
             .height(36)
             .borderRadius(18)
-            .width(56)
+            .layoutWeight(1)
             .enabled(this.photos.length > 0 && this.phase !== 'printing' && this.phase !== 'composing')
             .onClick(() => {
               AppStorage.setOrCreate('composeReturnPage', 'compose');
@@ -482,29 +490,37 @@ export struct ComposePage {
               this.currentPage = 'idLayoutPreview';
             })
         }
-        Row({ space: 10 }) {
-          Text('份数').fontSize(12).fontColor(ThemeHelper.textSecondary(this.dark))
-          Text('−').fontSize(18).fontColor(ThemeHelper.textSecondary(this.dark))
-            .onClick(() => { if (this.copies > 1 && this.phase !== 'printing') this.copies--; })
-          Text(`${this.copies}`).fontSize(15).fontColor(ThemeHelper.textPrimary(this.dark))
-          Text('+').fontSize(18).fontColor(ThemeHelper.textSecondary(this.dark))
-            .onClick(() => { if (this.copies < 20 && this.phase !== 'printing') this.copies++; })
-        }
       }
       .width('88%')
       .margin({ top: 8 })
 
-      Row() {
-        Text(`相纸：${this.paperSize}`).fontSize(12).fontColor(ThemeHelper.textHint(this.dark))
-        Blank()
-        Text(`排版：${this.currentLayout().name}`).fontSize(12).fontColor(ThemeHelper.textHint(this.dark))
+      // 份数单独一行；信息拆两行，排版名（含尺寸）独占一行，不再与相纸/日期挤成重叠的一堆。
+      Row({ space: 10 }) {
+        Text('份数').fontSize(12).fontColor(ThemeHelper.textSecondary(this.dark))
+        Text('−').fontSize(18).fontColor(ThemeHelper.textSecondary(this.dark))
+          .onClick(() => { if (this.copies > 1 && this.phase !== 'printing') this.copies--; })
+        Text(`${this.copies}`).fontSize(15).fontColor(ThemeHelper.textPrimary(this.dark))
+        Text('+').fontSize(18).fontColor(ThemeHelper.textSecondary(this.dark))
+          .onClick(() => { if (this.copies < 20 && this.phase !== 'printing') this.copies++; })
         Blank()
         Text(this.dateStampMode === 'off' ? '无日期' : '日期水印')
           .fontSize(12)
           .fontColor(this.dateStampMode === 'off' ? ThemeHelper.textHint(this.dark) : ThemeHelper.accent(this.dark))
       }
       .width('88%')
-      .margin({ top: 10, bottom: 8 })
+      .margin({ top: 10 })
+
+      Row({ space: 12 }) {
+        Text(`相纸：${this.paperSize}`).fontSize(12).fontColor(ThemeHelper.textHint(this.dark))
+        Text(`排版：${this.currentLayout().name}`)
+          .fontSize(12)
+          .fontColor(ThemeHelper.textHint(this.dark))
+          .layoutWeight(1)
+          .maxLines(2)
+          .textAlign(TextAlign.End)
+      }
+      .width('88%')
+      .margin({ top: 6, bottom: 8 })
 
       // 状态与进度
       Column({ space: 6 }) {

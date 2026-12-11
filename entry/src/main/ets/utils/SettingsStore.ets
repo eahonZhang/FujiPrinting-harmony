@@ -36,7 +36,11 @@ const PREF_SPECS: PrefSpec[] = [
   { key: 'fujiAutoFix', def: false },
   { key: 'selectedModel', def: '小俏印（一代）' },
   { key: 'modelSelected', def: false },
-  { key: 'immersiveLightLevel', def: 'adaptive' }
+  { key: 'immersiveLightLevel', def: 'adaptive' },
+  // Wi-Fi 配网：路由器模式开关 + 历史 SSID/密码（源码 RouteSettingsActivity 的 route_info SharedPreferences）
+  { key: 'routeEnabled', def: false },
+  { key: 'routerSsid', def: '' },
+  { key: 'routerPwd', def: '' }
 ];
 
 export class SettingsStore {

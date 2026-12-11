@@ -95,17 +95,20 @@ console.log('\n=== D. 全屏设置页菜单点击回归 ===');
 const menuLabels = [
   ['打印机机型选择', 'this.pickModel()'],
   ['连接打印机', "this.currentPage = 'connect'"],
-  ['打印机Wi-Fi热点设置', "this.currentPage = 'wifi'"],
-  ['路由器模式(Infra Mode)设置', "this.currentPage = 'wifiRouter'"],
+  ['打印机Wi-Fi设置', "this.currentPage = 'wifi'"],
+  ['路由器设置', "this.currentPage = 'wifiRouter'"],
   ['自动关机设置', 'this.pickAutoOff()'],
   ['打印机固件更新', "this.currentPage = 'maintenance'"],
   ['打印机内置相册', "this.currentPage = 'printerAlbum'"],
   ['照片增加日期设置', 'this.pickDateStamp()']
 ];
+// 源码文案常量形态：this.RowItem(PrinterText.XXX, '', true)（v0.0.29 两个 Wi-Fi 入口改为逐字源码文案）
+const textConst = { '打印机Wi-Fi设置': 'WIFI_SETTINGS', '路由器设置': 'ROUTER_SETTINGS' };
 for (const [label, action] of menuLabels) {
   const atText = settings.indexOf(`Text('${label}'`);
   const atRow = settings.indexOf(`RowItem('${label}'`);
-  const at = Math.max(atText, atRow);
+  const atConst = textConst[label] ? settings.indexOf(`RowItem(PrinterText.${textConst[label]}`) : -1;
+  const at = Math.max(atText, atRow, atConst);
   const window = at >= 0 ? settings.slice(at, at + 800) : '';
   check(`D 设置页「${label}」有点击`, at >= 0 && window.includes(action));
 }

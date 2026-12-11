@@ -49,17 +49,20 @@ console.log('\n=== A. 菜单点击回归 ===');
 const menuLabels = [
   ['打印机机型选择', 'this.pickModel()'],
   ['连接打印机', "this.currentPage = 'connect'"],
-  ['打印机Wi-Fi热点设置', "this.currentPage = 'wifi'"],
-  ['路由器模式(Infra Mode)设置', "this.currentPage = 'wifiRouter'"],
+  ['打印机Wi-Fi设置', "this.currentPage = 'wifi'"],
+  ['路由器设置', "this.currentPage = 'wifiRouter'"],
   ['自动关机设置', 'this.pickAutoOff()'],
   ['打印机固件更新', "this.currentPage = 'maintenance'"],
   ['打印机内置相册', "this.currentPage = 'printerAlbum'"],
   ['照片增加日期设置', 'this.pickDateStamp()']
 ];
+// 源码文案常量形态：this.RowItem(PrinterText.XXX, '', true)（v0.0.29 两个 Wi-Fi 入口改为逐字源码文案）
+const textConst = { '打印机Wi-Fi设置': 'WIFI_SETTINGS', '路由器设置': 'ROUTER_SETTINGS' };
 for (const [label, action] of menuLabels) {
   const atText = settings.indexOf(`Text('${label}'`);
   const atRow = settings.indexOf(`RowItem('${label}'`);
-  const at = Math.max(atText, atRow);
+  const atConst = textConst[label] ? settings.indexOf(`RowItem(PrinterText.${textConst[label]}`) : -1;
+  const at = Math.max(atText, atRow, atConst);
   const window = at >= 0 ? settings.slice(at, at + 800) : '';
   check(`A1 设置页「${label}」有点击`, at >= 0 && window.includes(action));
 }
@@ -538,14 +541,17 @@ check('D11-32 状态偏移修复有源码依据注释（PrepareReadBuff(7,0) + (
   && /PrepareReadBuff\(17, 0\)/.test(discovery)
   && /offset=0 覆盖/.test(discovery)
   && /整帧\[17\]/.test(discovery));
-check('D11-29 ★维护/配网/设置 5 处 NACK 文案对齐源码 PrinterText.CONNECT',
+check('D11-29 ★维护/设置 NACK 文案对齐源码 CONNECT；Wi-Fi 页 v0.0.29 改用 toast50/45/46 等源码文案',
   (() => {
     const mtn = read('entry/src/main/ets/pages/MaintenancePage.ets');
     const wifi = read('entry/src/main/ets/pages/WifiPage.ets');
     const set = read('entry/src/main/ets/pages/SettingsPage.ets');
     return !/打印机未确认/.test(mtn + wifi + set)
       && (mtn.match(/PrinterText\.CONNECT/g) || []).length >= 4
-      && /PrinterText\.CONNECT/.test(wifi)
+      // v0.0.29：Wi-Fi 页不再用笼统的 CONNECT 兜底，错误分别取 toast50/toast45/toast46
+      && /PrinterText\.TOAST50_SECURITY_FAIL/.test(wifi)
+      && /PrinterText\.TOAST_ROUTE_OFF_FAIL/.test(wifi)
+      && /PrinterText\.TOAST_ROUTE_SWITCH_FAIL/.test(wifi)
       && (set.match(/PrinterText\.CONNECT/g) || []).length >= 2
       && /PrinterErrors/.test(set);
   })());
@@ -733,9 +739,9 @@ check('H6 日期选择器仍写回 dateStampMode（off/date/datetime 三态）',
   /idx === 0 \? 'off' : \(idx === 1 \? 'date' : 'datetime'\)/.test(settings));
 
 // H7-H12: 问题3 两个 WiFi 页面拆分 + 自动读取 + 源码报文/文案
-check('H7 两个入口分别指向 wifi 与 wifiRouter（不再是同一页）',
-  /打印机Wi-Fi热点设置[\s\S]{0,120}?currentPage = 'wifi'/.test(settings)
-  && /路由器模式\(Infra Mode\)设置[\s\S]{0,120}?currentPage = 'wifiRouter'/.test(settings));
+check('H7 两个入口分别指向 wifi 与 wifiRouter（文案逐字取自源码 wifi_settings/router_settings）',
+  /RowItem\(PrinterText\.WIFI_SETTINGS[\s\S]{0,160}?currentPage = 'wifi'/.test(settings)
+  && /RowItem\(PrinterText\.ROUTER_SETTINGS[\s\S]{0,160}?currentPage = 'wifiRouter'/.test(settings));
 check('H8 Index 渲染两个 mode 的 WifiPage（ap/router）',
   /pageStage === 'wifi'[\s\S]{0,120}?WifiPage\(\{ mode: 'ap' \}\)/.test(index)
   && /pageStage === 'wifiRouter'[\s\S]{0,120}?WifiPage\(\{ mode: 'router' \}\)/.test(index));
@@ -886,6 +892,84 @@ check('H25 拼图链全链路接通：主页/连接后入口→puzzleSelect，�
   && /NEXT_STEP: string = '下一步'/.test(printerTextSrc)
   && /TOAST_SELECT_ZOOM_IN: string = '请先选择放大图片'/.test(printerTextSrc)
   && /IMAGE_SAVE_FAILURE: string = '图片未保存成功，是否返回首页重新编辑？'/.test(printerTextSrc));
+
+// ===== v0.0.29：路由器模式 / Wi-Fi 热点设置按源码纠偏 + 多页文字挤压修复 =====
+// 证据：真机日志 07:47:18.510 TX req=00 09 80 00 07 02 01 08 01 01 00 ff（Configure_AP(0)，无 SSID/密码）
+const brandLogo = read('entry/src/main/ets/components/BrandLogo.ets');
+const settingsPageSrc = settings;
+
+check('H26 ★协议层区分 Infra(mode=1, 带 SSID/密码) / 热点安全数据(mode=0, 带 SSID/密码) / 切回 AP(无 SSID)',
+  /private async writeNetworkSetting\(mode: number, ssid: string, password: string\)/.test(discovery)
+  // 报文第 11 字节由 mode 决定，且 SSID/密码为可选 TLV
+  && /0x01, 0x08, 0x01, 0x01, mode & 0xFF,\s*0x07, 0x08, 0x02, ssid\.length & 0xFF/.test(discovery)
+  && /if \(password\.length > 0\)/.test(discovery)
+  && /async configureNetwork\(ssid: string, password: string\)[\s\S]{0,220}?writeNetworkSetting\(1, ssid, password\)/.test(discovery)
+  && /async modifyPrinterSecurityInfo\(ssid: string, password: string\)[\s\S]{0,220}?writeNetworkSetting\(0, ssid, password\)/.test(discovery)
+  // configureApMode 逐字对齐 HitiPPR_PrinterCommandNew.java:257，且不带 SSID/密码
+  && /configureApMode[\s\S]*?\[0x00, 0x09, 0x80, 0x00, 0x07, 0x02, 0x01, 0x08, 0x01, 0x01, 0x00, 0xFF\]/.test(discovery)
+  && !/configureApMode[\s\S]{0,300}?ssid\.length/.test(discovery)
+  && /async enableRouterMode\([\s\S]{0,160}?return this\.configureNetwork\(/.test(discovery)
+  && /async disableRouterMode\([\s\S]{0,160}?return this\.configureApMode\(/.test(discovery)
+  // getNetworkInfo 是 Get_NetWork_Info_Request，不得用于推断路由模式
+  && /Get_NetWork_Info_Request/.test(discovery)
+  && /不能/.test(discovery));
+
+check('H27 ★WifiPage 开关持久化、不再用 SSID 推断、按开关分支下发、固定源码按钮文案',
+  /@StorageLink\('routeEnabled'\) routeEnabled: boolean = false/.test(wifiPage)
+  && !/routeEnabled\s*=\s*ssid/.test(wifiPage)
+  && !/currentSsid/.test(wifiPage)                       // 源码布局无「当前网络名」区块，不臆造 UI
+  && !/Text\([^\n]*重新读取/.test(wifiPage)              // 不臆造「重新读取」按钮（注释说明不算）
+  && /private buttonText\(\): string \{[\s\S]{0,160}?PrinterText\.CONFIG_NETWORK : PrinterText\.WIFI_SETTING/.test(wifiPage)
+  && /Button\(this\.buttonText\(\)\)/.test(wifiPage)
+  // router：开关关→disableRouterMode / 开→enableRouterMode
+  && /if \(!this\.routeEnabled\) \{[\s\S]{0,260}?this\.discovery\.disableRouterMode\(\)/.test(wifiPage)
+  && /this\.discovery\.enableRouterMode\(this\.ssid, this\.password\)/.test(wifiPage)
+  // ap：源码 WifiSettingsActivity 是修改打印机热点安全数据，不是切 AP
+  && /this\.discovery\.modifyPrinterSecurityInfo\(this\.ssid, this\.password\)/.test(wifiPage)
+  && /len !== 0 && len !== 5 && len !== 13/.test(wifiPage)
+  && /PrinterText\.TOAST53_SSID_PREFIX/.test(wifiPage) && /PrinterText\.TOAST54_NFC_NEXT/.test(wifiPage)
+  // readCurrent 只在 ap 模式跑（源码 RouteSettingsActivity 不发读取命令）
+  && /if \(this\.busy \|\| this\.isRouter\(\)\)/.test(wifiPage)
+  && /aboutToAppear\(\): void \{[\s\S]*?this\.readCurrent\(\)/.test(wifiPage));
+
+check('H28 ★Wi-Fi 配网偏好持久化 + 文案逐字取自 strings.xml + 设置页入口改源码标题',
+  ['routeEnabled', 'routerSsid', 'routerPwd'].every(k => settingsStore.includes(`{ key: '${k}'`))
+  && ["@StorageLink('routeEnabled') @Watch('onPrefChanged')",
+      "@StorageLink('routerSsid') @Watch('onPrefChanged')",
+      "@StorageLink('routerPwd') @Watch('onPrefChanged')"].every(s => index.includes(s))
+  && /saveRouterInfo\(\): void \{[\s\S]{0,220}?SettingsStore\.persist\(\)/.test(wifiPage)
+  // 逐字校验新增源码文案常量
+  && [['CONFIG_NETWORK', '配网', 'config_network'],
+      ['WIFI_SETTING', 'Wi-Fi设置', 'wifi_setting'],
+      ['OPEN_ROUTER_MODE', '开启路由器（Infra Mode）模式', 'open_router_mode'],
+      ['PWD_ONLY_5_OR_13', '此密码仅接受5或13个字符', 'this_password_accepts_only_5_or_13_characters'],
+      ['TOAST6_CONNECT_FIRST', '请先连接打印机', 'toast6'],
+      ['TOAST50_SECURITY_FAIL', '修改打印机安全数据失败', 'toast50'],
+      ['TOAST51_MODIFYING', '正在修改Wi-Fi设置', 'toast51'],
+      ['TOAST53_SSID_PREFIX', 'SSID 修改为：', 'toast53'],
+      ['TOAST54_NFC_NEXT', '请继续修改NFC设置', 'toast54'],
+      ['TOAST58_DONE', '设置完成!', 'toast58'],
+      ['UNDERSTAND', '知道了', 'understand_the_message']]
+    .every(([k, v, xml]) => printerTextSrc.includes(`${k}: string = '${v}'`)
+      && stringsXml.includes(`name="${xml}">${v}<`))
+  && /RowItem\(PrinterText\.WIFI_SETTINGS, '', true\)/.test(settingsPageSrc)
+  && /RowItem\(PrinterText\.ROUTER_SETTINGS, '', true\)/.test(settingsPageSrc));
+
+check('H29 ★多页文字挤压修复：等权按钮 / FlexWrap.Wrap / 限行省略 / 深色 Logo 可读',
+  // ComposePage：版式卡片加宽、名称限 2 行居中、三按钮等权、信息行拆分
+  /\.width\(100\)/.test(composeSrc)
+  && /Text\(lu\.name\)[\s\S]{0,260}?\.maxLines\(2\)/.test(composeSrc)
+  && /\.lineHeight\(12\)/.test(composeSrc)
+  && (composeSrc.match(/\.layoutWeight\(1\)/g) || []).length >= 3
+  // PrintPage：选项行改 FlexWrap.Wrap，Flex 子项用 margin 补间距
+  && /Flex\(\{ wrap: FlexWrap\.Wrap, justifyContent: FlexAlign\.Start \}\)/.test(printPageSrc)
+  && /\.margin\(\{ right: 6, bottom: 6 \}\)/.test(printPageSrc)
+  && (printPageSrc.match(/\.layoutWeight\(1\)/g) || []).length >= 3
+  // BrandLogo：深色主题下 FUJI/FILM/Princiao/SMART 改浅色
+  && /@StorageLink\('appDarkMode'\) dark: boolean = false/.test(brandLogo)
+  && (brandLogo.match(/this\.dark \? '#E8E8E8'/g) || []).length >= 4
+  // WifiPage 长标签限行
+  && /\.maxLines\(2\)/.test(wifiPage));
 
 console.log(`\n=== 结果：${pass} 通过，${fail} 失败 ===\n`);
 process.exit(fail === 0 ? 0 : 1);

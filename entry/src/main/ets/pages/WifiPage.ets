@@ -2,19 +2,42 @@ import { ThemeHelper } from '../utils/ThemeHelper';
 import { FujiLogo } from '../components/BrandLogo';
 import { FoundPrinter, PrinterDiscovery } from '../utils/PrinterDiscovery';
 import { PrinterText } from '../utils/PrinterErrors';
+import { SettingsStore } from '../utils/SettingsStore';
 import { NavBar } from '../components/NavBar';
 
 /**
- * Wi-Fi 设置页：对应原 App 两个独立页面，用 mode 区分，避免两个入口进同一张页面分不清。
- * - mode='ap'     → WifiSettingsActivity（打印机 Wi-Fi 设置，源码 Configure_AP_NetWork_Setting_Request(0)，
- *                   把打印机切回自身热点/关闭路由模式），标题取 wifi_settings。
- * - mode='router' → RouteSettingsActivity（路由器设置，源码 Configure_Infra_NetWork_Setting_Request(1,...)
- *                   开路由模式下发家里路由器，Configure_AP(0) 关路由模式），标题取 router_settings。
- * 进入页面即自动读取打印机当前网络，无需手动点「读取」。
+ * Wi-Fi 设置页（严格对齐安卓源码两条独立链路，用 mode 区分）：
+ *
+ * mode='router' → RouteSettingsActivity（一代，printerType==1，MainActivity:1152-1160）
+ *   - 开关 open_router_mode「开启路由器（Infra Mode）模式」控制输入区显隐（:60-68）
+ *   - save 按钮固定文案 config_network「配网」（activity_route_settings.xml:27）
+ *   - onClick(:96-113)：开关关 → closeInfraMode → setWifiMode(job,0) → Configure_AP(0)；
+ *                       开关开 → openInfraMode(ssid,pwd) → setWifiMode(job,1) → Configure_Infra(1,...)
+ *   - 未连接 toast47；关失败 toast45；开失败 toast46；
+ *     开成功弹 settingFinishedDialog 显示 router_setting_completed + understand_the_message；
+ *     关成功 toast58「设置完成!」
+ *
+ * mode='ap' → WifiSettingsActivity（一代，MainActivity:1210-1220）
+ *   - SSID 预填 ssidCache（:73）；密码仅接受 0/5/13 位（:157-160）
+ *   - 按钮 wifi_setting「Wi-Fi设置」→ modifyPrinterSecurityInfo → setSecurityInfo(job)
+ *     → HitiPPR_SetWifiSetting → Configure_NetWork_Setting_Request(mode=0, 带 SSID/密码)
+ *   - 未连接 toast6；命令失败 toast50；进行中 toast51；
+ *     成功 setSecurityInfoDone → toast53「SSID 修改为：」+ 新 SSID + toast54「请继续修改NFC设置」
+ *
+ * 关键勘误（v0.0.29）：此前用 getNetworkInfo() 读到的 SSID 非空去推断 routeEnabled，
+ * 但该响应是「打印机自身热点配置」(Get_NetWork_Info_Request)，AP/Infra 模式都会返回，
+ * 导致开关一进页面被置为「开」、填完家里 Wi-Fi 点「配网」实际走关分支下发
+ * Configure_AP(0)（真机日志 07:47:18 的 00 09 80 00 07 02 01 08 01 01 00 FF），
+ * 家里 Wi-Fi 从未下发，成功后又把开关置 false —— 开关「直接关闭」、热点不消失。
+ *
+ * 边界：源码 printerType==21（小俏印 2Pro）走 RouteSettings2Activity / WifiSettings2Activity，
+ * 用 AvocadoManager 蓝牙 BLE 配网与 setApPwd（WLAN HTTP），鸿蒙侧无该库，未复刻；
+ * 本页按真机日志实证的 hiti TCP 协议栈（192.168.5.1:54321 + 00 09 80 报文）对齐一代链路。
+ * 二代 NFC 写标签区（WifiSettingsActivity:171-196）同样未复刻。
  */
 @Component
 export struct WifiPage {
-  /** 页面模式：ap=打印机热点设置，router=路由器模式设置 */
+  /** 页面模式：ap=打印机 Wi-Fi 设置，router=路由器设置 */
   @Prop mode: string = 'ap';
   // 主题唯一驱动源，对齐 legado3-harmony
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
@@ -27,9 +50,9 @@ export struct WifiPage {
 
   @State ssid: string = '';
   @State password: string = '';
-  @State currentSsid: string = '';
   @State busy: boolean = false;
-  @State routeEnabled: boolean = false;
+  /** 开关状态：源码 SwitchButton 默认未选中；此处持久化避免重进丢失（用户明确要求设置不丢） */
+  @StorageLink('routeEnabled') routeEnabled: boolean = false;
   @State statusText: string = '';
 
   private discovery: PrinterDiscovery = PrinterDiscovery.getInstance();
@@ -40,6 +63,10 @@ export struct WifiPage {
 
   private title(): string {
     return this.isRouter() ? PrinterText.ROUTER_SETTINGS : PrinterText.WIFI_SETTINGS;
+  }
+
+  private buttonText(): string {
+    return this.isRouter() ? PrinterText.CONFIG_NETWORK : PrinterText.WIFI_SETTING;
   }
 
   private printer(): FoundPrinter {
@@ -54,43 +81,50 @@ export struct WifiPage {
   }
 
   aboutToAppear(): void {
-    this.statusText = this.isRouter()
-      ? '请先让手机连接打印机热点，再开启路由器模式并填写家里 Wi-Fi 信息'
-      : '请先让手机连接打印机热点，再设置打印机 Wi-Fi 热点';
-    // 进入即自动读取当前网络配置，不再显示「未知打印机网络」等用户手动点读取
+    // 源码 RouteSettingsActivity.getHistoryRouterInfo() / WifiSettingsActivity ssidCache：
+    // 从本地回填上次填写的家里路由器 SSID/密码，不读取打印机模式来设置开关。
+    this.ssid = (AppStorage.get('routerSsid') as string) ?? '';
+    this.password = (AppStorage.get('routerPwd') as string) ?? '';
+    this.statusText = '';
+    // ap 模式预填 ssidCache；router 模式源码不发任何读取命令，绝不用于推断 routeEnabled。
     this.readCurrent();
   }
 
+  /**
+   * Get_NetWork_Info_Request（HitiPPR_PrinterCommand.java:925-926）读取打印机自身热点 SSID，
+   * 对应 MainActivity.mSSID（:606 printerMessage.message / :816 getWifiName()）经 intent extra
+   * ssidKey 传入 WifiSettingsActivity，用于 wifiSettingPrinterSsid.setText(ssidCache)（:73）。
+   * router 模式（RouteSettingsActivity）源码 onCreate 只读 route_info 与 intent SSID/PWD，
+   * 不调用本命令，故直接跳过。
+   */
   async readCurrent(): Promise<void> {
-    if (this.busy) {
+    if (this.busy || this.isRouter()) {
       return;
     }
     this.busy = true;
-    this.statusText = '正在读取打印机当前网络配置…';
     try {
       if (!(await this.discovery.openSession(this.printer()))) {
-        this.statusText = PrinterText.TOAST_PRINTER_NOT_CONNECTED;
-        this.currentSsid = '';
         return;
       }
       const ssid = await this.discovery.getNetworkInfo();
-      this.currentSsid = ssid;
-      if (this.isRouter()) {
-        // 路由器模式：已读到家里路由器 SSID 说明路由模式已开
-        this.routeEnabled = ssid.length > 0;
-        this.statusText = ssid.length > 0 ? `打印机当前已连接路由器：${ssid}` : '打印机当前处于热点模式（未开启路由器模式）';
-      } else {
-        this.statusText = ssid.length > 0 ? `打印机当前网络 SSID：${ssid}` : '已连接打印机，热点使用默认配置';
+      if (this.ssid.length === 0 && ssid.length > 0) {
+        this.ssid = ssid;
       }
     } finally {
       this.busy = false;
     }
   }
 
+  /** 保存历史路由器信息（源码 RouteSettingsActivity.saveRouterInfo:79-84） */
+  private saveRouterInfo(): void {
+    AppStorage.setOrCreate('routerSsid', this.ssid);
+    AppStorage.setOrCreate('routerPwd', this.password);
+    void SettingsStore.persist();
+  }
+
   /**
-   * 下发配置：
-   * - ap    模式：Configure_AP(0)，把打印机切回自身热点（源码 WifiSettingsActivity 确认）。
-   * - router模式：开=Configure_Infra(1, ssid, pwd)；关=Configure_AP(0)（源码 RouteSettingsActivity）。
+   * 点「配网」/「Wi-Fi设置」按钮统一下发（源码两个 Activity 的 save / confirm 按钮）。
+   * Toggle 只控制输入区显隐，不在此处下发；源码亦如此（onCheckedChanged:60-68）。
    */
   async configure(): Promise<void> {
     if (this.busy) {
@@ -99,36 +133,47 @@ export struct WifiPage {
     this.busy = true;
     try {
       if (!(await this.discovery.openSession(this.printer()))) {
-        this.statusText = PrinterText.TOAST_PRINTER_NOT_CONNECTED;
+        // 源码：RouteSettingsActivity 用 toast47，WifiSettingsActivity 用 toast6
+        this.statusText = this.isRouter()
+          ? PrinterText.TOAST_PRINTER_NOT_CONNECTED : PrinterText.TOAST6_CONNECT_FIRST;
         return;
       }
+
       if (!this.isRouter()) {
-        // 打印机 Wi-Fi 热点设置：切回 AP 模式
-        this.statusText = '正在恢复打印机热点设置…';
-        const ok = await this.discovery.configureApMode();
-        this.statusText = ok ? '打印机热点设置已下发，打印机会重启并恢复自身热点。' : PrinterText.CONNECT;
-        return;
-      }
-      // 路由器模式：开/关
-      if (!this.routeEnabled) {
-        if (this.ssid.length === 0) {
-          this.statusText = '请填写路由器 Wi-Fi 名称';
+        // ===== 打印机 Wi-Fi 设置（WifiSettingsActivity）=====
+        // 密码仅接受 0/5/13 位（:157-160），否则 this_password_accepts_only_5_or_13_characters
+        const len: number = this.password.length;
+        if (len !== 0 && len !== 5 && len !== 13) {
+          this.statusText = PrinterText.PWD_ONLY_5_OR_13;
           return;
         }
-        this.statusText = '正在下发路由器模式配置，请勿断开…';
-        const ok = await this.discovery.enableRouterMode(this.ssid, this.password);
-        this.statusText = ok ? PrinterText.ROUTER_SETTING_COMPLETED : PrinterText.TOAST_ROUTE_SWITCH_FAIL;
-        if (ok) {
-          this.currentSsid = this.ssid;
-        }
-      } else {
-        this.statusText = '正在关闭路由器模式…';
+        this.statusText = PrinterText.TOAST51_MODIFYING;
+        const ok = await this.discovery.modifyPrinterSecurityInfo(this.ssid, this.password);
+        // 成功 setSecurityInfoDone(:386-403)：toast53 + 新 SSID + toast54
+        this.statusText = ok
+          ? `${PrinterText.TOAST53_SSID_PREFIX}${this.ssid}${PrinterText.TOAST54_NFC_NEXT}`
+          : PrinterText.TOAST50_SECURITY_FAIL;
+        return;
+      }
+
+      // ===== 路由器设置（RouteSettingsActivity.onClick:96-113）=====
+      if (!this.routeEnabled) {
+        // 开关关 → closeInfraMode → setWifiMode(job,0) → Configure_AP(0)
         const ok = await this.discovery.disableRouterMode();
-        this.statusText = ok ? '路由器模式已关闭，打印机会恢复自身热点。' : PrinterText.TOAST_ROUTE_OFF_FAIL;
-        if (ok) {
-          this.routeEnabled = false;
-          this.currentSsid = '';
-        }
+        // 失败 toast45「关闭路由模式失败」；成功 setWifiModeDone → toast58「设置完成!」
+        this.statusText = ok ? PrinterText.TOAST58_DONE : PrinterText.TOAST_ROUTE_OFF_FAIL;
+        return;
+      }
+      // 开关开 → openInfraMode(ssid,pwd) → setWifiMode(job,1) → Configure_Infra(1,...)
+      if (this.ssid.length === 0) {
+        this.statusText = PrinterText.PLEASE_ENTER;
+        return;
+      }
+      const ok = await this.discovery.enableRouterMode(this.ssid, this.password);
+      // 失败 toast46「切换路由模式失败」；成功 settingFinishedDialog → router_setting_completed
+      this.statusText = ok ? PrinterText.ROUTER_SETTING_COMPLETED : PrinterText.TOAST_ROUTE_SWITCH_FAIL;
+      if (ok) {
+        this.saveRouterInfo();
       }
     } finally {
       this.busy = false;
@@ -146,34 +191,18 @@ export struct WifiPage {
       .width('88%')
       .margin({ bottom: 14 })
 
-      // 当前配置（进入即自动读取）
-      Column({ space: 6 }) {
-        Row() {
-          Text(this.currentSsid.length > 0 ? `打印机当前网络：${this.currentSsid}` : '正在读取打印机网络…')
-            .fontSize(13)
-            .fontColor(ThemeHelper.textSecondary(this.dark))
-            .layoutWeight(1)
-          Text(this.busy ? '请稍候…' : '重新读取')
-            .fontSize(13)
-            .fontColor(ThemeHelper.accent(this.dark))
-            .onClick(() => { this.readCurrent(); })
-        }
-        .width('100%')
-      }
-      .width('88%')
-      .padding(12)
-      .backgroundColor(ThemeHelper.subtleBg(this.dark))
-      .borderRadius(10)
-      .margin({ bottom: 18 })
+      // 源码两个布局均无「当前网络名 / 重新读取」区块，故不臆造该 UI；
+      // Get_NetWork_Info_Request 仅用于 ap 模式预填 ssidCache（见 readCurrent）。
 
-      // 路由器模式：开/关切换；热点设置：说明文字
+      // 路由器模式开关（源码 open_router_mode，仅控制输入区显隐）
       if (this.isRouter()) {
         Row() {
-          Text('路由器模式')
-            .fontSize(16)
+          Text(PrinterText.OPEN_ROUTER_MODE)
+            .fontSize(14)
             .fontWeight(FontWeight.Medium)
             .fontColor(ThemeHelper.textPrimary(this.dark))
             .layoutWeight(1)
+            .maxLines(2)
           Toggle({ type: ToggleType.Switch, isOn: this.routeEnabled })
             .selectedColor(ThemeHelper.accent(this.dark))
             .onChange((isOn: boolean) => { this.routeEnabled = isOn; })
@@ -182,15 +211,16 @@ export struct WifiPage {
         .padding({ top: 6, bottom: 6 })
       }
 
-      // 输入区（开启路由器模式时填写家里路由器信息；热点设置隐藏）
+      // 输入区：router 模式仅开关打开时显示（源码 inputBoxLayout setVisibility 0/8）；
+      // ap 模式常显（源码 wifi_settings_edit_wifi 常显）
       if (!this.isRouter() || this.routeEnabled) {
         Column({ space: 12 }) {
           Column({ space: 6 }) {
-            Text(this.isRouter() ? '路由器 Wi-Fi 名称（SSID）' : '打印机热点名称（SSID，可选）')
+            Text(this.isRouter() ? 'Wi-Fi SSID' : PrinterText.PRINTER_WIFI_SSID)
               .fontSize(12)
               .fontColor(ThemeHelper.textHint(this.dark))
               .width('100%')
-            TextInput({ placeholder: this.isRouter() ? '例如 HOME-2.4G' : '留空则使用默认热点名', text: this.ssid })
+            TextInput({ placeholder: PrinterText.PLEASE_ENTER, text: this.ssid })
               .fontSize(15)
               .height(44)
               .backgroundColor(ThemeHelper.subtleBg(this.dark))
@@ -200,45 +230,44 @@ export struct WifiPage {
           .width('100%')
 
           Column({ space: 6 }) {
-            Text(this.isRouter() ? 'Wi-Fi 密码' : '热点密码（可选）')
+            Text(this.isRouter() ? PrinterText.PASSWORD_WIFI : PrinterText.PASSWORD)
               .fontSize(12)
               .fontColor(ThemeHelper.textHint(this.dark))
               .width('100%')
-            TextInput({ placeholder: '请输入密码', text: this.password })
+            TextInput({ placeholder: PrinterText.PLEASE_INPUT_PASSWORD, text: this.password })
               .type(InputType.Password)
               .fontSize(15)
               .height(44)
               .backgroundColor(ThemeHelper.subtleBg(this.dark))
               .borderRadius(8)
               .onChange((v: string) => { this.password = v; })
+            if (!this.isRouter()) {
+              // 源码 wifi_setting_printer_pwd_tip：this_password_accepts_only_5_or_13_characters
+              Text(PrinterText.PWD_ONLY_5_OR_13)
+                .fontSize(11)
+                .fontColor(ThemeHelper.textHint(this.dark))
+                .width('100%')
+            }
           }
           .width('100%')
         }
         .width('88%')
       }
 
-      Text(this.isRouter()
-        ? '说明：打印机只支持 2.4G Wi-Fi；开启路由模式后打印机会连接家里路由器，请把手机切回该 Wi-Fi 后重新搜索打印机。'
-        : '说明：此热点不可用于上网，打印过程中请保持手机连接。点击下发会把打印机恢复为自身热点模式。')
-        .fontSize(11)
-        .fontColor(ThemeHelper.textHint(this.dark))
-        .lineHeight(17)
-        .width('88%')
-        .margin({ top: 10, bottom: 10 })
-
-      // 状态
+      // 状态（成功/失败/进行中，全部取自源码 strings.xml）
       Column() {
         Text(this.statusText)
           .fontSize(13)
           .fontColor(ThemeHelper.textHint(this.dark))
           .textAlign(TextAlign.Center)
           .lineHeight(20)
+          .width('100%')
       }
       .width('88%')
       .layoutWeight(1)
       .justifyContent(FlexAlign.Center)
 
-      Button(this.busy ? '处理中…' : (this.isRouter() ? (this.routeEnabled ? '开启路由模式' : '关闭路由模式') : '下发热点设置'))
+      Button(this.buttonText())
         .fontSize(16)
         .fontColor(Color.White)
         .backgroundColor(ThemeHelper.accent(this.dark))

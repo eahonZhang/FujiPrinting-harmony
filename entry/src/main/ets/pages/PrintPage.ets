@@ -416,6 +416,8 @@ export struct PrintPage {
         color: $$.active ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark)
       })
       .borderRadius(12)
+      // 所在容器为 FlexWrap.Wrap（无 space 参数），由子项自带间距，避免换行后 chip 贴在一起
+      .margin({ right: 6, bottom: 6 })
       .onClick(() => { $$.onTap(); })
   }
 
@@ -488,7 +490,8 @@ export struct PrintPage {
         .scrollBar(BarState.Off)
       }
 
-      Row({ space: 10 }) {
+      // 三个按钮等宽平铺，避免「选择照片（n/20）」被 layoutWeight 压成省略号
+      Row({ space: 8 }) {
         Button(`选择照片（${this.photos.length}/${MAX_PHOTOS}）`)
           .fontSize(13)
           .fontColor(ThemeHelper.accent(this.dark))
@@ -507,7 +510,7 @@ export struct PrintPage {
           .border({ width: 1, color: ThemeHelper.accent(this.dark) })
           .height(36)
           .borderRadius(18)
-          .width(60)
+          .layoutWeight(1)
           .enabled(this.photos.length > 0 && this.phase !== 'printing' && this.phase !== 'converting')
           .onClick(() => {
             // 主链打印预览：返回仍回打印确认页（源码 PrintPreViewActivity finish 回来源页）
@@ -520,7 +523,7 @@ export struct PrintPage {
           .backgroundColor(ThemeHelper.chipBg(this.dark))
           .height(36)
           .borderRadius(18)
-          .width(56)
+          .layoutWeight(1)
           .enabled(this.photos.length > 0 && this.phase !== 'printing' && this.phase !== 'converting')
           .onClick(() => {
             this.photos = [];
@@ -531,9 +534,9 @@ export struct PrintPage {
       .width('88%')
       .margin({ top: 8 })
 
-      // 份数 + 质量 + 锐化
-      Row() {
-        Text('份数').fontSize(13).fontColor(ThemeHelper.textSecondary(this.dark))
+      // 份数 + 质量 + 锐化：改为自动换行 Flex，元素宽度不足时换到下一行，不再互相挤压
+      Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
+        Text('份数').fontSize(13).fontColor(ThemeHelper.textSecondary(this.dark)).margin({ right: 10, bottom: 6 })
         Row({ space: 12 }) {
           Text('−').fontSize(20).fontColor(ThemeHelper.textSecondary(this.dark))
             .onClick(() => { if (this.copies > 1 && this.phase !== 'printing') this.copies--; })
@@ -541,8 +544,7 @@ export struct PrintPage {
           Text('+').fontSize(20).fontColor(ThemeHelper.textSecondary(this.dark))
             .onClick(() => { if (this.copies < 20 && this.phase !== 'printing') this.copies++; })
         }
-        .margin({ left: 10 })
-        Blank()
+        .margin({ right: 18, bottom: 6 })
         // 画质文案对齐源码 activity_print2.xml:40-42 normal_quality=标准 / fine_quality=HOD。
         // 源码 fine→isHOD=true→job.isFine→setPrintSetting（Print2ProActivity:988/PrintActivity:531）。
         this.OptionChip({ label: PrinterText.QUALITY_NORMAL, active: this.printQuality === 'standard', onTap: () => { this.printQuality = 'standard'; } })
@@ -551,15 +553,15 @@ export struct PrintPage {
       .width('88%')
       .padding({ top: 10, bottom: 4 })
 
-      Row({ space: 8 }) {
-        Text('锐化').fontSize(13).fontColor(ThemeHelper.textSecondary(this.dark))
+      Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
+        Text('锐化').fontSize(13).fontColor(ThemeHelper.textSecondary(this.dark)).margin({ right: 8, bottom: 6 })
         this.OptionChip({ label: '弱', active: this.printSharpen === 1, onTap: () => { this.printSharpen = 1; } })
         this.OptionChip({ label: '中', active: this.printSharpen === 2, onTap: () => { this.printSharpen = 2; } })
         this.OptionChip({ label: '强', active: this.printSharpen === 3, onTap: () => { this.printSharpen = 3; } })
-        Blank()
         Text(this.dateStampMode === 'off' ? '无日期' : (this.dateStampMode === 'date' ? '日期水印' : '日期时间'))
           .fontSize(12)
           .fontColor(this.dateStampMode === 'off' ? ThemeHelper.textHint(this.dark) : ThemeHelper.accent(this.dark))
+          .margin({ left: 12, bottom: 6 })
           .onClick(() => {
             if (this.dateStampMode === 'off') {
               this.dateStampMode = 'date';
@@ -574,8 +576,8 @@ export struct PrintPage {
       .padding({ top: 4, bottom: 8 })
 
       // 表面效果：光面/绒面（源码 activity_print2.xml:32-33 smooth/suede）
-      Row({ space: 8 }) {
-        Text('效果').fontSize(13).fontColor(ThemeHelper.textSecondary(this.dark))
+      Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
+        Text('效果').fontSize(13).fontColor(ThemeHelper.textSecondary(this.dark)).margin({ right: 8, bottom: 6 })
         this.OptionChip({ label: PrinterText.TEXTURE_SMOOTH, active: this.printTexture === 'smooth', onTap: () => { this.printTexture = 'smooth'; } })
         this.OptionChip({ label: PrinterText.TEXTURE_SUEDE, active: this.printTexture === 'suede', onTap: () => { this.printTexture = 'suede'; } })
       }

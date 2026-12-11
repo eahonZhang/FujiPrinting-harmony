@@ -1054,7 +1054,15 @@ export class PrinterDiscovery {
     return this.isSuccess(resp);
   }
 
-  /** 读取当前 Wi-Fi 配置（SSID / 密码，响应为 TLV 字符串） */
+  /**
+   * 读取打印机自身热点（AP）的 SSID —— 对应 Get_NetWork_Info_Request
+   * (HitiPPR_PrinterCommand.java:925-926: byte[]{0,9,0x80,0,7,1,0xFF,0})。
+   * 注意：该响应是「打印机热点配置」（HitiPPR_GetWifiSetting.java:88-115 解析 SSID/安全密钥），
+   * 无论打印机处于 AP 还是 Infra 模式都会返回这段 SSID，
+   * 因此**不能**用「SSID 是否非空」反推路由模式开关状态。
+   * 源码判定当前连接模式用 Get_NetWork_Current_Config_Request + GetAttrWifiMode()
+   * (HitiPPR_GetWifiConfig.java:98 读 m_lpReadData[3])，是另一条命令。
+   */
   async getNetworkInfo(): Promise<string> {
     const resp = await this.transact(REQ_NETWORK_INFO, 7, 2000);
     if (resp.length < 7 || !this.isSuccess(resp)) {
@@ -1065,12 +1073,15 @@ export class PrinterDiscovery {
   }
 
   /**
-   * 配置路由器 Wi-Fi（对应 Configure_NetWork_Setting_Request）。
-   * 报文: 00 09 80 00 07 02 01 08 01 01 00 07 08 02 <len> <SSID> [01 08 03 01 00 08 08 04 <len> <PWD>] FF
+   * 组装带 SSID/密码的网络设置报文（第 11 字节 mode 决定命令语义）。
+   * 依据 HitiPPR_PrinterCommandNew.java:199-255 与 HitiPPR_PrinterCommand.java:1070-1120：
+   *   mode=1 → Configure_Infra_NetWork_Setting_Request(1, ssid, pwd)：切 Infra，连家里路由器
+   *   mode=0 → Configure_NetWork_Setting_Request(ssid, pwd)：修改打印机自身热点 SSID/密码
+   * 报文: 00 09 80 00 07 02 01 08 01 01 <mode> 07 08 02 <len> <SSID> [01 08 03 01 00 08 08 04 <len> <PWD>] FF
    */
-  async configureNetwork(ssid: string, password: string): Promise<boolean> {
-    const req: number[] = [0x00, 0x09, 0x80, 0x00, 0x07, 0x02, 0x01, 0x08, 0x01, 0x01, 0x00, 0x07, 0x08, 0x02,
-      ssid.length & 0xFF];
+  private async writeNetworkSetting(mode: number, ssid: string, password: string): Promise<boolean> {
+    const req: number[] = [0x00, 0x09, 0x80, 0x00, 0x07, 0x02, 0x01, 0x08, 0x01, 0x01, mode & 0xFF,
+      0x07, 0x08, 0x02, ssid.length & 0xFF];
     for (let i = 0; i < ssid.length; i++) {
       req.push(ssid.charCodeAt(i) & 0xFF);
     }
@@ -1085,11 +1096,26 @@ export class PrinterDiscovery {
     return this.isSuccess(resp);
   }
 
+  /** 开启路由模式：Configure_Infra_NetWork_Setting_Request(1, ssid, pwd)（mode 必须为 1） */
+  async configureNetwork(ssid: string, password: string): Promise<boolean> {
+    return this.writeNetworkSetting(1, ssid, password);
+  }
+
   /**
-   * 切换打印机为热点（AP）模式（对应源码 Configure_AP_NetWork_Setting_Request(0)）。
-   * 报文逐字对齐 HitiPPR_PrinterCommandNew.java:257：
-   *   byte[]{0, 9, 0x80, 0, 7, 2, 1, 8, 1, 1, mode=0, 0xFF}
-   * 用于「打印机 Wi-Fi 热点设置」：关闭路由模式、恢复打印机自身热点。
+   * 修改打印机自身热点的 SSID/密码：Configure_NetWork_Setting_Request(ssid, pwd)（mode=0）。
+   * 对应 WifiSettingsActivity.onClick → PHPrinterManager.modifyPrinterSecurityInfo
+   * → PrintCommand.setSecurityInfo(job) → HitiPPR_SetWifiSetting（:319-324）。
+   * 注意与 configureApMode() 不同：本命令**带** SSID/密码，configureApMode 不带。
+   */
+  async modifyPrinterSecurityInfo(ssid: string, password: string): Promise<boolean> {
+    return this.writeNetworkSetting(0, ssid, password);
+  }
+
+  /**
+   * 关闭路由模式、切回 AP：Configure_AP_NetWork_Setting_Request(0)
+   * (HitiPPR_PrinterCommandNew.java:257-259: byte[]{0,9,0x80,0,7,2,1,8,1,1,0,0xFF})。
+   * 对应 RouteSettingsActivity.onClick 里 !routeSetting.isChecked() → closeInfraMode → setWifiMode(job,0)。
+   * 该命令**不带** SSID/密码，作用是把打印机切回自身热点，并非「关闭热点」。
    */
   async configureApMode(): Promise<boolean> {
     const req: number[] = [0x00, 0x09, 0x80, 0x00, 0x07, 0x02, 0x01, 0x08, 0x01, 0x01, 0x00, 0xFF];

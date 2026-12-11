@@ -91,6 +91,42 @@ export class PrinterText {
   static readonly TOAST_ROUTE_SWITCH_FAIL: string = '切换路由模式失败';
   /** toast47 (strings.xml:590) */
   static readonly TOAST_PRINTER_NOT_CONNECTED: string = '打印机未连接';
+  /** config_network (strings.xml:222) —— 路由器设置页 save 按钮文案，固定不随开关变化 */
+  static readonly CONFIG_NETWORK: string = '配网';
+  /** wifi_setting (strings.xml:658) —— 打印机 Wi-Fi 设置页确认按钮文案 */
+  static readonly WIFI_SETTING: string = 'Wi-Fi设置';
+  /** open_router_mode (strings.xml:309) —— 开关标签 */
+  static readonly OPEN_ROUTER_MODE: string = '开启路由器（Infra Mode）模式';
+  /** printer_wifi_ssid (strings.xml:417) */
+  static readonly PRINTER_WIFI_SSID: string = '打印机 Wi-Fi SSID';
+  /** password (strings.xml:316) */
+  static readonly PASSWORD: string = '密码';
+  /** password_wifi (strings.xml:318) */
+  static readonly PASSWORD_WIFI: string = 'Wi-Fi 密码';
+  /** please_enter (strings.xml:344) */
+  static readonly PLEASE_ENTER: string = '请输入Wi-Fi SSID';
+  /** please_input_a_password (strings.xml:345) */
+  static readonly PLEASE_INPUT_PASSWORD: string = '请输入密码';
+  /** this_password_accepts_only_5_or_13_characters (strings.xml:539) —— 一代热点密码校验 */
+  static readonly PWD_ONLY_5_OR_13: string = '此密码仅接受5或13个字符';
+  /** toast6 (strings.xml:604) */
+  static readonly TOAST6_CONNECT_FIRST: string = '请先连接打印机';
+  /** toast48 (strings.xml:591) */
+  static readonly TOAST48_ROUTE_OFF_OK: string = '关闭路由模式成功';
+  /** toast49 (strings.xml:592) */
+  static readonly TOAST49_ROUTE_ON_OK: string = '开启路由模式成功';
+  /** toast50 (strings.xml:594) */
+  static readonly TOAST50_SECURITY_FAIL: string = '修改打印机安全数据失败';
+  /** toast51 (strings.xml:595) */
+  static readonly TOAST51_MODIFYING: string = '正在修改Wi-Fi设置';
+  /** toast53 (strings.xml:597) */
+  static readonly TOAST53_SSID_PREFIX: string = 'SSID 修改为：';
+  /** toast54 (strings.xml:598) */
+  static readonly TOAST54_NFC_NEXT: string = '请继续修改NFC设置';
+  /** toast58 (strings.xml:602) */
+  static readonly TOAST58_DONE: string = '设置完成!';
+  /** understand_the_message (strings.xml:636) —— 配网成功对话框按钮 */
+  static readonly UNDERSTAND: string = '知道了';
 
   // ===== 打印确认页画质文案（源码 activity_print2.xml:40-42 + strings.xml）=====
   /** normal_quality (values-zh-rCN/strings.xml) —— 标准画质 */

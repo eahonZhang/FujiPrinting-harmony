@@ -197,12 +197,13 @@ export struct SettingsPage {
             .width('100%')
             .onClick(() => { this.currentPage = 'connect'; })
             Row() {
-              this.RowItem('打印机Wi-Fi热点设置', '', true)
+              // 入口文案逐字取自源码 strings.xml：wifi_settings / router_settings
+              this.RowItem(PrinterText.WIFI_SETTINGS, '', true)
             }
             .width('100%')
             .onClick(() => { this.currentPage = 'wifi'; })
             Row() {
-              this.RowItem('路由器模式(Infra Mode)设置', '', true)
+              this.RowItem(PrinterText.ROUTER_SETTINGS, '', true)
             }
             .width('100%')
             .onClick(() => { this.currentPage = 'wifiRouter'; })
