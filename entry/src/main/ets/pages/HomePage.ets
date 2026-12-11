@@ -36,6 +36,9 @@ export struct HomePage {
     this.themeTick += 1;
   }
   onPrintMode: (mode: string) => void = () => {};
+  /** 仅连接打印机（不进入打印流程）：源码 AddPrinterActivity 独立入口。
+   *  用户只想连上打印机/切换 Wi-Fi 时，可直接进连接页，连成后回主页。 */
+  onConnectClick: () => void = () => {};
 
   /** 源码 fragment_main_new3.xml main_help_layout 的 5 项说明（逐字文案，图标不入库用文字近似） */
   private readonly helpTitles: string[] = [PrinterText.HELP_GENERAL_TITLE, PrinterText.HELP_PUZZLE_TITLE,
@@ -159,6 +162,26 @@ export struct HomePage {
             .fontColor(ThemeHelper.textHint(this.dark))
             .textAlign(TextAlign.Center)
             .lineHeight(18)
+
+          // 仅连接/切换打印机：不进入任何打印模式，连成后回主页（pendingMode 置空由 Index 处理）
+          Text(PrinterText.SWITCH_PRINTER)
+            .fontSize(14)
+            .fontColor(Color.White)
+            .backgroundColor(ThemeHelper.accent(this.dark))
+            .padding({ left: 22, right: 22, top: 8, bottom: 8 })
+            .borderRadius(18)
+            .margin({ top: 12 })
+            .onClick(() => { this.onConnectClick(); })
+        } else {
+          // 已连接也允许切换/重新连接打印机
+          Text(PrinterText.SWITCH_PRINTER)
+            .fontSize(13)
+            .fontColor(ThemeHelper.accent(this.dark))
+            .padding({ left: 18, right: 18, top: 6, bottom: 6 })
+            .borderRadius(16)
+            .border({ width: 1, color: ThemeHelper.accent(this.dark) })
+            .margin({ top: 10 })
+            .onClick(() => { this.onConnectClick(); })
         }
       }
       .layoutWeight(1)

@@ -658,6 +658,13 @@ struct Index {
           this.modelReturn = '';
           this.currentPage = 'connect';
         }
+      },
+      onConnectClick: () => {
+        // 仅连接打印机/切换 Wi-Fi：pendingMode 置空，连成后 afterConnected() 回主页，
+        // 不强制进入任何选照片/打印流程。
+        this.pendingMode = '';
+        this.modelReturn = '';
+        this.currentPage = 'connect';
       }
     })
   }

@@ -20,10 +20,17 @@ const AUTH_KEY: string = 'hiti';                    // 认证秘钥
 // PrintActivity.java:686 均硬编码 TYPE_P462），故默认 4 帧；按机型换算见 framesPerPhotoFor()。
 const FRAMES_PER_PHOTO: number = 4;
 
-// mDNS/NSD 服务类型（HiTi 机型 = 小俏印一代）
+// mDNS/NSD 服务类型。
+// 反编译实证（REVERSE_ENGINEERING.md §三 / DiscoverPrinter.java:50-58）：
+//   _htipp._tcp / _htconf._tcp → HiTi 机型
+//   _ffipp._tcp / _ffconf._tcp → FUJIFILM 机型（小俏印即 FUJIFILM 品牌）
+// 原实现只搜 ht 前缀，导致「路由器模式」下（直连 IP 192.168.5.1 失效、只能靠 mDNS
+// 发现家里 Wi-Fi 网段设备）完全搜不到打印机。现两套前缀都搜，覆盖全部机型。
 const SERVICE_TYPES: string[] = [
-  '_htipp._tcp.',   // IPP 服务
-  '_htconf._tcp.'   // 配置服务
+  '_htipp._tcp.',   // HiTi - IPP 服务
+  '_htconf._tcp.',  // HiTi - 配置服务
+  '_ffipp._tcp.',   // FUJIFILM - IPP 服务（小俏印一代）
+  '_ffconf._tcp.'   // FUJIFILM - 配置服务
 ];
 
 // ============ 参考安卓版实现得到的固定请求报文（hex 原文） ============

@@ -17,7 +17,7 @@ const DOMAIN: number = 0x0000;
  */
 export class AppVersion {
   /** 读取失败时的兜底值（仅极端情况：API 抛异常）。正常安装路径必走 app.json5 真值。 */
-  private static readonly FALLBACK: string = '0.0.36';
+  private static readonly FALLBACK: string = '0.0.37';
 
   static get(): string {
     try {
