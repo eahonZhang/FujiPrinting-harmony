@@ -209,6 +209,17 @@ export class PrinterDiscovery {
    * 只有一个收发事务在跑，responseBuffer 不会被并发清空/读取。
    */
   private txLock: Promise<void> = Promise.resolve();
+  /**
+   * 建连串行锁（对齐安卓单连接设计 / HitiPPR_PrinterCommand.Reconnection sleep1000）：
+   * 守护重连(onPassiveLinkLost)、connGuard 失败重连、打印 openSession 可能并发进入，
+   * 若两条链同时执行 close→connect→authenticate，会对同一网络栈发起重复 connect，
+   * 真机日志表现为 socket.connect 返回 2301115 "Operation in progress"。
+   * 此锁把"判断复用→关闭→建连→认证→登记会话"整体串行化：后到者等前者完成后
+   * 命中 sessionKey 复用，不再重复建连。必须用独立锁而非 txLock：因为内部
+   * authenticate() 会获取 txLock，若 openSession 本身也用 txLock 就会自嵌套死锁。
+   * 当前锁序为 connectLock→txLock 单向，不存在 txLock→connectLock 的反向路径，安全。
+   */
+  private connectLock: Promise<void> = Promise.resolve();
   /** 最近一次打印失败的具体阶段（供 UI 精确提示，避免笼统的"发送失败"） */
   lastPrintError: string = '';
 
@@ -508,30 +519,60 @@ export class PrinterDiscovery {
   }
 
   /**
+   * 把建连关键区串行化：与 withLock 同构，但用独立的 connectLock，
+   * 避免与事务锁互相嵌套。后到者排队，前者完成后命中 sessionKey 直接复用。
+   */
+  private async withConnectLock<T>(fn: () => Promise<T>): Promise<T> {
+    const previous: Promise<void> = this.connectLock;
+    let release: () => void = () => {};
+    this.connectLock = new Promise<void>((resolve: () => void): void => {
+      release = resolve;
+    });
+    await previous;
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  }
+
+  /**
    * 打开会话：建连 + 认证。已连接同一台设备则复用。
    * 会话保持不关闭，供打印后继续轮询状态。
+   * 整个"判断→关闭→建连→认证→登记"在 connectLock 内原子执行，杜绝并发重复建连。
    */
   async openSession(printer: FoundPrinter): Promise<boolean> {
     const key = `${printer.address}:${printer.port}`;
-    if (this.tcpClient !== undefined && this.sessionKey === key) {
-      DebugLog.log(TAG, `openSession reuse ${key}`);
-      return true;
-    }
-    this.close();
-    DebugLog.log(TAG, `openSession start ${key}`);
-    if (!(await this.connect(printer.address, printer.port))) {
-      DebugLog.log(TAG, `openSession connect failed ${key}`);
-      return false;
-    }
-    if (!(await this.authenticate())) {
-      hilog.error(DOMAIN, TAG, 'auth failed');
-      DebugLog.log(TAG, `openSession AUTH FAILED ${key}`);
+    return await this.withConnectLock(async (): Promise<boolean> => {
+      // 双检：锁内再判一次，可能前一个排队者已经建好同一会话。
+      if (this.tcpClient !== undefined && this.sessionKey === key) {
+        DebugLog.log(TAG, `openSession reuse ${key}`);
+        return true;
+      }
+      // 需要重建时先退避，避免刚被动断链的 socket 尚未从系统网络栈释放就立即重连。
+      // 依据：安卓 HitiPPR_PrinterCommand.Reconnection() 的 sleep(1000)/InitSocket()。
+      // 这里首次建连（无会话、非被动掉线）不退避，仅"曾有会话被清掉"的重连场景退避，
+      // 避免拖慢首次连接。socketGeneration>0 表示此前建过连。
+      if (this.sessionKey.length === 0 && this.socketGeneration > 0) {
+        DebugLog.log(TAG, `openSession backoff 800ms before reconnect ${key}`);
+        await sleep(800);
+      }
       this.close();
-      return false;
-    }
-    this.sessionKey = key;
-    DebugLog.log(TAG, `openSession OK ${key}`);
-    return true;
+      DebugLog.log(TAG, `openSession start ${key}`);
+      if (!(await this.connect(printer.address, printer.port))) {
+        DebugLog.log(TAG, `openSession connect failed ${key}`);
+        return false;
+      }
+      if (!(await this.authenticate())) {
+        hilog.error(DOMAIN, TAG, 'auth failed');
+        DebugLog.log(TAG, `openSession AUTH FAILED ${key}`);
+        this.close();
+        return false;
+      }
+      this.sessionKey = key;
+      DebugLog.log(TAG, `openSession OK ${key}`);
+      return true;
+    });
   }
 
   /**

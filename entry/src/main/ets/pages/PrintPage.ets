@@ -12,6 +12,7 @@ import { DebugLog } from '../utils/DebugLog';
 import { PrinterText } from '../utils/PrinterErrors';
 import { I2Switch } from '../utils/I2Switch';
 import { AmbientLight } from '../components/AmbientLight';
+import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 
 const TAG: string = 'PrintPage';
 const DOMAIN: number = 0x0000;
@@ -94,6 +95,8 @@ export struct PrintPage {
 
   private discovery: PrinterDiscovery = PrinterDiscovery.getInstance();
   private statusTimer: number = -1;
+  /** 打印启动重入保护：忙等待/编码期间禁止重复触发 doPrint（对齐安卓 busy 检查单流程） */
+  private printStarting: boolean = false;
 
   aboutToAppear(): void {
     this.consumePicked();
@@ -343,12 +346,43 @@ export struct PrintPage {
     }
   }
 
+  /**
+   * 打印前等待打印机空闲（对齐安卓 MobileUtility.When_Printer_Is_Busy:542-568 与
+   * HitiPPR_GetPSC:247-265：printerStatus!=1 或 busy 标志置位即视为忙，
+   * 忙时延后 2s 重查 RE_CHECK_IF_BUSY，不直接下发）。
+   * 这里做有上限的等待，避免打印机长期不空闲时永久卡住：最多 10 次 × 2s = 20s。
+   * 返回 true=可继续打印；false=超时仍忙，已给出 PrinterText.BUSY 提示。
+   */
+  private async waitWhileBusy(): Promise<boolean> {
+    const MAX_RECHECK: number = 10;
+    const INTERVAL_MS: number = 2000;
+    for (let i = 0; i < MAX_RECHECK; i++) {
+      const st: PrinterStatus = await this.discovery.getPrinterStatus();
+      // 对齐安卓 GetPSC:249-265：status=1(待机)且 busy 位未置才是空闲。
+      // 读不到有效应答(st.ok=false)时不拦截——安卓"在线只看应答"，避免误判挡住可用打印机。
+      const busy: boolean = st.ok && (st.busy || st.statusCode === 2);
+      if (!busy) {
+        DebugLog.log(TAG, `BUSY wait cleared at recheck=${i} code=${st.statusCode} busy=${st.busy}`);
+        return true;
+      }
+      DebugLog.log(TAG, `BUSY wait ${i + 1}/${MAX_RECHECK} code=${st.statusCode} busy=${st.busy}`);
+      this.statusText = PrinterText.PRINT_BUSY;
+      await new Promise<void>((resolve: () => void): void => {
+        setTimeout(resolve, INTERVAL_MS);
+      });
+    }
+    this.statusText = PrinterText.BUSY;
+    ImmersiveHelper.showToast(PrinterText.BUSY);
+    DebugLog.log(TAG, 'BUSY wait timeout -> abort print');
+    return false;
+  }
+
   async doPrint(): Promise<void> {
     if (this.photos.length === 0) {
       this.statusText = PrinterText.NO_SEL_PHOTO;
       return;
     }
-    if (this.phase === 'printing' || this.phase === 'converting') {
+    if (this.printStarting || this.phase === 'printing' || this.phase === 'converting') {
       return;
     }
     // 对齐安卓 MainActivity$34.onResponse：判定在线只看"是否收到有效应答"，不看状态码。
@@ -359,6 +393,18 @@ export struct PrintPage {
       if (!go) {
         return;
       }
+    }
+    // 打印前等待打印机空闲，避免与本机其它流程/其它设备的任务争用唯一打印会话。
+    // 用 printStarting 保护忙等待期间不被重复点击触发多个等待循环。
+    this.printStarting = true;
+    let idle: boolean = false;
+    try {
+      idle = await this.waitWhileBusy();
+    } finally {
+      this.printStarting = false;
+    }
+    if (!idle) {
+      return;
     }
     const printer = this.currentPrinter();
     DebugLog.log(TAG, `PRINT_TAP photos=${this.photos.length} copies=${this.copies} paper=${this.paperSize} quality=${this.printQuality} statusCode=${this.printerStatusCode} printer=${printer.address}:${printer.port}`);
