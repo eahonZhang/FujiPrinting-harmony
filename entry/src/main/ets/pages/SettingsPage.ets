@@ -363,7 +363,7 @@ export struct SettingsPage {
             .padding({ top: 10, bottom: 10 })
             .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
           }
-          .width('100%')
+          .width('calc(100% - 32vp)')
           .padding({ left: 14, right: 14, top: 6, bottom: 6 })
           .backgroundColor(LightStyle.glassBg(this.dark, this.lightLevel))
           .backdropBlur(LightStyle.blurRadius(this.lightLevel))

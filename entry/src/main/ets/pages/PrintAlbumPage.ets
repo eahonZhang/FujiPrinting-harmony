@@ -284,8 +284,8 @@ export struct PrintAlbumPage {
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
     }
-    .width('31%')
-    .margin({ right: '3.5%', bottom: 10 })
+    .width('30%')
+    .margin({ right: '3%', bottom: 10 })
   }
 
   build() {

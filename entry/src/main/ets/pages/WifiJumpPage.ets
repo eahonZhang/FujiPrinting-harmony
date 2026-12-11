@@ -62,7 +62,7 @@ export struct WifiJumpPage {
           .width('100%')
           .lineHeight(20)
       }
-      .width('100%')
+      .width('calc(100% - 24vp)')
       .padding(16)
       .backgroundColor(ThemeHelper.cardBg(this.dark))
       .borderRadius(8)

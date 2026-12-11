@@ -420,7 +420,7 @@ export struct GeneralSettingsPage {
           .alignItems(HorizontalAlign.Start)
           .margin({ top: 24, bottom: 40 })
         }
-        .width('100%')
+        .width('calc(100% - 32vp)')
         .padding({ left: 14, right: 14, top: 6, bottom: 6 })
         .backgroundColor(LightStyle.glassBg(this.dark, this.lightLevel))
         .backdropBlur(LightStyle.blurRadius(this.lightLevel))

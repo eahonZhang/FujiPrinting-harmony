@@ -1627,5 +1627,89 @@ check('L9 ★玻璃卡片落地核心页（半透明底+backdropBlur+高光描�
         && /LightStyle\.shadowColor\(this\.dark, this\.lightLevel\)/.test(s);
     }));
 
+// =====================================================================
+// M 系列：v0.0.33 屏幕适配回归 —— 全宽卡片右侧边界不得被裁
+// 根因（OpenHarmony 尺寸设置文档）：width('100%') 参考父容器内容区，
+// 「子组件交叉轴的大小与 margin 的和为整体」→ 100% + 左右 margin 必然溢出父范围被裁。
+// 修复：width('calc(100% - 2*margin vp)')（API 10+ calc 支持百分比与 vp 混合运算）。
+// =====================================================================
+console.log('\n--- M 系列：屏幕适配（全宽卡片右边界可见）---');
+
+// 把源码切成一条条链式样式块（注释/空行透明），用于判定同一组件是否同时声明冲突属性
+function styleChains(src) {
+  const out = [];
+  let cur = [];
+  for (const line of src.split('\n')) {
+    const t = line.trim();
+    if (t.startsWith('.')) { cur.push(t); continue; }
+    if (t === '' || t.startsWith('//') || t.startsWith('/*') || t.startsWith('*')) { continue; }
+    if (cur.length) { out.push(cur.join('\n')); cur = []; }
+  }
+  if (cur.length) { out.push(cur.join('\n')); }
+  return out;
+}
+
+// M1 全量防回归：任何页面都不允许再出现 width('100%') + 左右 margin 的组合
+const overflowPages = [];
+for (const f of allPageFiles) {
+  const s = read(`entry/src/main/ets/pages/${f}`);
+  for (const blk of styleChains(s)) {
+    if (/\.width\('100%'\)/.test(blk)
+      && /\.margin\(\{[^}]*left:[^}]*right:/.test(blk)) {
+      overflowPages.push(f);
+    }
+  }
+}
+check('M1 ★全量排查：无任何页面残留 width(100%) + 左右 margin 的溢出写法',
+  overflowPages.length === 0,
+  overflowPages.length ? `溢出页面: ${overflowPages.join(', ')}` : '');
+
+// M2 六张玻璃卡片（含截图里的「关于」「通用设置」）改用 calc 扣除左右留白
+const fitPages = ['AboutPage', 'GeneralSettingsPage', 'SettingsPage', 'ThemePage', 'ColorBandRemindPage'];
+check('M2 ★六张全宽玻璃卡片宽度改为 calc(100% - 32vp)，WifiJumpPage 为 calc(100% - 24vp)',
+  fitPages.every((n) => /\.width\('calc\(100% - 32vp\)'\)/.test(
+    read(`entry/src/main/ets/pages/${n}.ets`)))
+  && /\.width\('calc\(100% - 24vp\)'\)/.test(
+    read('entry/src/main/ets/pages/WifiJumpPage.ets')));
+
+// M3 杜绝「删掉 margin 假装修好」：左右留白与玻璃描边/圆角/阴影全部保留
+check('M3 ★修复保留左右各 16vp 留白与玻璃卡片完整样式链（不是靠删样式绕过）',
+  fitPages.every((n) => {
+    const s = read(`entry/src/main/ets/pages/${n}.ets`);
+    return /\.margin\(\{ left: 16, right: 16/.test(s)
+      && /\.border\(\{ width: 1, color: LightStyle\.glassEdge/.test(s)
+      && /\.borderRadius\(20\)/.test(s)
+      && /\.shadow\(\{ radius: LightStyle\.shadowRadius/.test(s);
+  })
+  && /\.margin\(\{ left: 12, right: 12/.test(read('entry/src/main/ets/pages/WifiJumpPage.ets')));
+
+// M4 同类宽度问题：网格项百分比 + margin 累计不得超过 100%（内置相册原为 31%+3.5% → 3 列 103.5%）
+check('M4 ★网格列宽累计 ≤100%（PrintAlbum 30%+3%×3=99%、AlbumPicker 23%+2%×4=100%、Puzzle 31%+1%+1%×3=99%）',
+  (() => {
+    const a = read('entry/src/main/ets/pages/PrintAlbumPage.ets');
+    const b = read('entry/src/main/ets/pages/AlbumPickerPage.ets');
+    const c = read('entry/src/main/ets/pages/PuzzleSelectPage.ets');
+    return /\.width\('30%'\)/.test(a) && /\.margin\(\{ right: '3%', bottom: 10 \}\)/.test(a)
+      && /\.width\('23%'\)/.test(b) && /\.margin\(\{ right: '2%', bottom: 8 \}\)/.test(b)
+      && /\.width\('31%'\)/.test(c) && /\.margin\(\{ left: '1%', right: '1%'/.test(c);
+  })());
+
+// M5 修复只动宽度：每页恰好一处 calc，留白数值与扣减值匹配；根背景/文案/门槛锚点仍在
+check('M5 ★修复只动宽度：每页恰好一处 calc、留白与扣减值匹配、pageBg/源码文案/连接门槛锚点仍在',
+  fitPages.every((n) => {
+    const s = read(`entry/src/main/ets/pages/${n}.ets`);
+    return (s.match(/\.width\('calc\(100% - 32vp\)'\)/g) || []).length === 1
+      && /\.margin\(\{ left: 16, right: 16/.test(s)
+      && /backgroundColor\(ThemeHelper\.pageBg\(this\.dark\)\)/.test(s);
+  })
+  && (() => {
+    const s = read('entry/src/main/ets/pages/WifiJumpPage.ets');
+    return (s.match(/\.width\('calc\(100% - 24vp\)'\)/g) || []).length === 1
+      && /\.margin\(\{ left: 12, right: 12/.test(s)
+      && /backgroundColor\(ThemeHelper\.pageBg\(this\.dark\)\)/.test(s)
+      && /PrinterText\.WIFI_SETTING/.test(s);
+  })()
+  && /private requireConnected\(\): boolean/.test(read('entry/src/main/ets/pages/SettingsPage.ets')));
+
 console.log(`\n=== 结果：${pass} 通过，${fail} 失败 ===\n`);
 process.exit(fail === 0 ? 0 : 1);

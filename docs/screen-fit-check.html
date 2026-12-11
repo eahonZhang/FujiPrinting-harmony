@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>屏幕适配验证 · 全宽卡片右边界</title>
+<style>
+  :root{
+    --board:#0b0e14; --board2:#141922; --line:#26303f; --ink:#eef2f8; --ink2:#9aa8bc;
+    --accent:#ff5a67; --ok:#39d39f; --w:360px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1100px 620px at 12% -12%,#1b2433,var(--board));
+    color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"HarmonyOS Sans","PingFang SC",sans-serif;
+    min-height:100vh;padding:26px 20px 60px}
+  .wrap{max-width:1120px;margin:0 auto}
+  h1{font-size:22px;margin:0 0 8px}
+  .sub{color:var(--ink2);font-size:13px;line-height:1.75;max-width:820px}
+  .quote{margin:16px 0 22px;padding:13px 16px;border-left:3px solid var(--accent);
+    background:#121722;border-radius:0 12px 12px 0;font-size:12.5px;color:#c7d2e2;line-height:1.7}
+  .ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:22px;
+    background:var(--board2);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+  .seg{display:inline-flex;background:#0a0e15;border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px}
+  .seg button{border:0;background:transparent;color:var(--ink2);font-size:12.5px;padding:7px 13px;
+    border-radius:8px;cursor:pointer}
+  .seg button.on{background:#e60012;color:#fff;font-weight:600}
+  .ctl .lbl{font-size:12px;color:var(--ink2);margin-right:2px}
+  .stage{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+  @media(max-width:860px){.stage{grid-template-columns:1fr}}
+  .panel{background:var(--board2);border:1px solid var(--line);border-radius:20px;padding:18px}
+  .ptitle{font-size:14px;font-weight:600;margin:0 0 4px;display:flex;align-items:center;gap:9px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+  .dot.ok{background:var(--ok)}
+  .pdesc{font-size:11.5px;color:var(--ink2);margin:0 0 14px;line-height:1.6}
+  .phone{width:var(--w);margin:0 auto;background:#000;border-radius:34px;padding:8px;
+    box-shadow:0 18px 46px #0009;transition:width .25s}
+  .screen{height:520px;border-radius:27px;overflow:hidden;position:relative;
+    background:linear-gradient(160deg,#1d222c 0%,#12161d 55%,#101319 100%)}
+  .ambient{position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(70% 45% at 78% 12%,#ff5a6730,transparent 70%),
+               radial-gradient(60% 40% at 12% 82%,#5b8cff24,transparent 72%)}
+  .statusbar{height:30px;display:flex;align-items:center;justify-content:space-between;
+    padding:0 18px;font-size:11px;color:#cfd7e4;position:relative;z-index:3}
+  .navbar{height:46px;display:flex;align-items:center;justify-content:center;
+    font-size:16px;font-weight:600;position:relative;z-index:3}
+  .navbar .back{position:absolute;left:18px;font-size:18px;color:#cfd7e4}
+  .scroll{position:relative;z-index:4;height:calc(100% - 76px);overflow-y:auto;padding:0}
+  .scroll::-webkit-scrollbar{width:0}
+  /* 卡片：border-box 语义，与 ArkUI 一致；margin 在 width 之外额外占位 */
+  .card{position:relative;box-sizing:border-box;margin:12px 16px 22px;padding:18px 16px;
+    border-radius:20px;border:1px solid #ffffff2e;
+    background:linear-gradient(160deg,#ffffff12,#ffffff06);
+    backdrop-filter:blur(16px) saturate(150%);
+    box-shadow:0 10px 26px #ff5a6722,0 3px 10px #0006}
+  .before .card{width:100%}
+  .after  .card{width:calc(100% - 32px)}
+  .card .line{height:9px;border-radius:5px;background:#ffffff1c;margin-bottom:10px}
+  .card .line.s{width:62%}
+  .card .line.t{width:88%}
+  .card .row{display:flex;justify-content:space-between;font-size:12px;color:#c9d3e2;
+    padding:9px 0;border-bottom:.5px solid #ffffff16}
+  .card .row:last-child{border-bottom:0}
+  .card .row b{font-weight:500;color:#8f9db2}
+  .card .hd{font-size:12px;color:var(--accent);margin:14px 0 8px;text-align:center}
+  /* 右边界标记：超出屏幕即被裁，直观显示「边界看不到」 */
+  .edge{position:absolute;top:0;bottom:0;width:2px;background:var(--accent);z-index:5}
+  .after .edge{background:var(--ok)}
+  .badge{position:absolute;top:8px;right:10px;z-index:6;font-size:10px;padding:3px 7px;
+    border-radius:6px;background:#e60012;color:#fff;letter-spacing:.3px}
+  .after .badge{background:#1a7f60}
+  table{width:100%;border-collapse:collapse;margin-top:22px;font-size:12.5px}
+  th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line)}
+  th{color:var(--ink2);font-weight:500}
+  td.g{color:var(--ok)} td.r{color:var(--accent)}
+  .foot{margin-top:22px;font-size:11.5px;color:var(--ink2);line-height:1.8}
+  code{font-family:ui-monospace,Menlo,monospace;background:#1b2330;padding:2px 6px;border-radius:5px;color:#c8d6ea}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>屏幕适配验证 · 全宽卡片右边界</h1>
+  <div class="sub">
+    v0.0.32 引入的玻璃卡片用了 <code>width('100%') + margin({ left:16, right:16 })</code>。
+    v0.0.33 改为 <code>width('calc(100% - 32vp)') + margin 16vp</code>。
+    本页按 CSS <code>box-sizing:border-box</code> 复现两种盒模型，并在多种屏宽下实测卡片右边界坐标。
+    页面为布局示意，非 App 界面；App 内所有提示文案仍逐字取自源码 strings.xml。
+  </div>
+  <div class="quote">
+    OpenHarmony《尺寸设置》原文：「在 Row、Column、Flex 交叉轴上布局时，子组件交叉轴的大小与 margin 的和为整体」；
+    「若子组件的宽大于父组件的宽，则会画出父组件的范围」；width 自 API 10 起支持 calc 计算特性。
+    因此 100% + 左右 margin 必然整体宽于父容器，右侧描边/圆角被裁切；calc 扣除留白后整体正好等于父宽。
+  </div>
+
+  <div class="ctl">
+    <span class="lbl">设备屏宽</span>
+    <div class="seg" id="seg">
+      <button data-w="320">320 vp</button>
+      <button data-w="360" class="on">360 vp</button>
+      <button data-w="420">420 vp</button>
+    </div>
+    <span class="lbl" id="hint">切换屏宽后数值实时重算，验证 calc 是响应式而非写死宽度</span>
+  </div>
+
+  <div class="stage">
+    <div class="panel before" data-type="before">
+      <div class="ptitle"><span class="dot"></span>修复前 · 右边界被裁</div>
+      <div class="pdesc">width: 100% + margin 0 16px = 屏宽 + 32px，右侧 16px 超出屏幕</div>
+      <div class="phone"><div class="screen">
+        <div class="ambient"></div>
+        <div class="statusbar"><span>16:33</span><span>▮▮▮ 5G ▯</span></div>
+        <div class="navbar"><span class="back">‹</span>关于</div>
+        <div class="scroll">
+          <div class="card">
+            <div class="edge"></div><span class="badge">边界在屏外</span>
+            <div class="line s"></div><div class="line t"></div><div class="line"></div>
+            <div class="hd">项目说明</div>
+            <div class="line t"></div><div class="line"></div><div class="line s"></div>
+            <div class="hd">功能范围</div>
+            <div class="line"></div><div class="line t"></div><div class="line s"></div>
+            <div class="hd">信息</div>
+            <div class="row"><b>应用版本</b><span>0.0.33</span></div>
+            <div class="row"><b>目标平台</b><span>HarmonyOS NEXT</span></div>
+          </div>
+        </div>
+      </div></div>
+    </div>
+
+    <div class="panel after" data-type="after">
+      <div class="ptitle"><span class="dot ok"></span>修复后 · 四周留白对称</div>
+      <div class="pdesc">width: calc(100% - 32px) + margin 0 16px = 屏宽，左右各留 16px</div>
+      <div class="phone"><div class="screen">
+        <div class="ambient"></div>
+        <div class="statusbar"><span>16:33</span><span>▮▮▮ 5G ▯</span></div>
+        <div class="navbar"><span class="back">‹</span>关于</div>
+        <div class="scroll">
+          <div class="card" style="margin-top:12px">
+            <div class="edge"></div><span class="badge">边界可见</span>
+            <div class="line s"></div><div class="line t"></div><div class="line"></div>
+            <div class="hd">项目说明</div>
+            <div class="line t"></div><div class="line"></div><div class="line s"></div>
+            <div class="hd">功能范围</div>
+            <div class="line"></div><div class="line t"></div><div class="line s"></div>
+            <div class="hd">信息</div>
+            <div class="row"><b>应用版本</b><span>0.0.33</span></div>
+            <div class="row"><b>目标平台</b><span>HarmonyOS NEXT</span></div>
+          </div>
+          <div class="card">
+            <div class="edge"></div>
+            <div class="row"><b>消息通知</b><span>开关</span></div>
+            <div class="row"><b>光感强度</b><span>跟随系统</span></div>
+            <div class="row"><b>清理缓存</b><span>1KB</span></div>
+          </div>
+        </div>
+      </div></div>
+    </div>
+  </div>
+
+  <table id="metrics">
+    <thead><tr><th>状态</th><th>屏宽</th><th>卡片左边界</th><th>卡片右边界</th><th>超出屏宽</th><th>右边界可见</th></tr></thead>
+    <tbody></tbody>
+  </table>
+
+  <div class="foot">
+    测量方式：<code>getBoundingClientRect()</code> 取卡片右边界相对屏幕左边距离，与屏宽比较；
+    竖线为卡片右边界标记，超出屏幕的部分会被 <code>overflow:hidden</code> 裁掉（与设备屏幕一致）。
+    本页是 CSS 等价示意；ArkTS 侧已通过 <code>assembleHap</code> 编译与静态断言，最终观感需 HarmonyOS NEXT 真机确认。
+  </div>
+</div>
+
+<div id="PROBE" style="display:none"></div>
+<script>
+  function placeEdge(){
+    document.querySelectorAll('.card').forEach(function(card){
+      var edge=card.querySelector('.edge');
+      if(edge){ edge.style.left=(card.offsetWidth-1)+'px'; }
+    });
+  }
+  function measure(){
+    var rows=[], out=[];
+    document.querySelectorAll('.screen').forEach(function(sc){
+      var card=sc.querySelector('.card');
+      var sr=sc.getBoundingClientRect(), cr=card.getBoundingClientRect();
+      var left=cr.left-sr.left, right=cr.right-sr.left, over=right-sr.width;
+      var visible=right<=sr.width+0.5;
+      var type=sc.closest('.panel').dataset.type;
+      out.push({type:type, screenWidth:+sr.width.toFixed(1), left:+left.toFixed(1),
+        right:+right.toFixed(1), overflow:+over.toFixed(1), rightEdgeVisible:visible});
+      rows.push('<tr><td>'+(type==='before'?'修复前':'修复后')+'</td><td>'+sr.width.toFixed(0)+' px</td>'
+        +'<td>'+left.toFixed(1)+' px</td><td>'+right.toFixed(1)+' px</td>'
+        +'<td class="'+(over>0.5?'r':'g')+'">'+over.toFixed(1)+' px</td>'
+        +'<td class="'+(visible?'g':'r')+'">'+(visible?'是':'否（被裁）')+'</td></tr>');
+    });
+    document.querySelector('#metrics tbody').innerHTML=rows.join('');
+    document.getElementById('PROBE').textContent=JSON.stringify(out);
+    return out;
+  }
+  document.querySelectorAll('#seg button').forEach(function(b){
+    b.addEventListener('click',function(){
+      document.querySelectorAll('#seg button').forEach(function(x){x.classList.remove('on')});
+      b.classList.add('on');
+      document.documentElement.style.setProperty('--w', b.dataset.w+'px');
+      placeEdge(); measure();
+    });
+  });
+  placeEdge(); measure();
+</script>
+</body>
+</html>

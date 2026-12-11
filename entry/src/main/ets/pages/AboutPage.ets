@@ -85,7 +85,7 @@ export struct AboutPage {
             .fontSize(11).fontColor(ThemeHelper.textHint(this.dark)).lineHeight(17)
             .margin({ top: 20, bottom: 30 })
         }
-        .width('100%')
+        .width('calc(100% - 32vp)')
         .padding({ left: 16, right: 16, top: 12, bottom: 24 })
         .backgroundColor(LightStyle.glassBg(this.dark, this.lightLevel))
         .backdropBlur(LightStyle.blurRadius(this.lightLevel))

@@ -129,7 +129,7 @@ export struct ColorBandRemindPage {
             Text(this.toast).fontSize(13).fontColor(ThemeHelper.accent(this.dark)).width('100%')
           }
         }
-        .width('100%')
+        .width('calc(100% - 32vp)')
         .padding(16)
         .backgroundColor(LightStyle.glassBg(this.dark, this.lightLevel))
         .backdropBlur(LightStyle.blurRadius(this.lightLevel))

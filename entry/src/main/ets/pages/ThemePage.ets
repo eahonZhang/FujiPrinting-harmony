@@ -85,7 +85,7 @@ export struct ThemePage {
         this.ThemeOption('浅色', '始终使用浅色主题', 'light', '☀')
         this.ThemeOption('深色', '始终使用深色主题', 'dark', '☾')
       }
-      .width('100%')
+      .width('calc(100% - 32vp)')
       .padding({ left: 14, right: 14, top: 8, bottom: 8 })
       .backgroundColor(LightStyle.glassBg(this.dark, this.lightLevel))
       .backdropBlur(LightStyle.blurRadius(this.lightLevel))

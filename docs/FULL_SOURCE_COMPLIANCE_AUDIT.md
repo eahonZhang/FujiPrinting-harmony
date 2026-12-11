@@ -710,3 +710,36 @@ v0.0.19 修了「Index.setOrCreate 覆盖偏好」，v0.0.20 修了「notificati
 - `hvigorw assembleHap` 编译冒烟与正式构建均 `BUILD SUCCESSFUL`；
 - 版本升至 **0.0.32**（versionCode 10000032 / versionName 0.0.32 / `AppVersion.FALLBACK`）；
 - 详见 `docs/LIGHT_UI_REDESIGN_20261211.md` 与可交互预览 `docs/light-ui-preview.html`。
+
+---
+
+## v0.0.33 —— 屏幕适配修复（全宽卡片右边界被裁）（2026-12-11）
+
+### 触发与结论
+
+用户截图反馈「关于」「通用设置」两页玻璃卡片右边看不到边界，要求排查其他页面是否有同样问题。
+排查结论：**同一个 bug 影响 7 个页面**（6 张玻璃卡片 + `WifiJumpPage` 普通卡片），另有 1 处同类宽度累加问题（`PrintAlbumPage` 网格 3 列累计 103.5%）。
+
+### 根因（有官方文档依据，非推测）
+
+v0.0.32 追加玻璃样式链时，把 `.margin({ left: 16, right: 16 })` 加在已为 `.width('100%')` 的容器上。
+OpenHarmony《尺寸设置》明确「子组件交叉轴的大小与 margin 的和为整体」「子组件宽大于父宽会画出父组件范围」，
+即整体宽度 = 100% + 32vp，右侧 16vp 被裁 —— 左圆角可见、右描边/圆角/阴影不可见，与截图完全一致。
+`width('100%') + padding 左右` 不溢出（内边距包含在组件尺寸内），故 `AddDatePage` / `ProfilePage` / `CleanModePage` 等用父级 padding 提供留白的页面不受影响。
+
+### 修复（只动一行宽度）
+
+- 6 张玻璃卡片：`width('100%')` → `width('calc(100% - 32vp)')`（`WifiJumpPage` 为 24vp）；
+- 左右 margin、玻璃底/模糊/描边/圆角/阴影、强度联动全部保留，杜绝「删样式假装修好」；
+- `PrintAlbumPage` 网格项 `31% + 3.5%` → `30% + 3%`（3 列 99%，不再换行错乱）；
+- **零新增文案、零改动语义/门槛/数据源**：所有 `PrinterText`、`requireConnected`、`toast6`、根 `pageBg` 原样。
+
+### 依据与验证
+
+- `calc` 为 ArkUI API 10+ 官方能力（width 支持百分比与 vp 混合运算），`hvigorw assembleHap` 编译通过；
+- 三套件 **266 / 98 / 78** 全绿；新增 M1–M5 断言：M1 全量禁止 `width('100%') + 左右 margin` 残留、
+  M2/M3 校验 calc 与留白成对保留、M4 网格累计 ≤100%、M5 校验锚点未动；
+- 浏览器按 border-box 等价复现并实测三档屏宽：修复前右边界恒 +16px 溢出、边界不可见；
+  修复后恒为屏宽 −16px、边界可见且随屏宽自适应（详见 `docs/screen-fit-check.html`）；
+- 版本升至 **0.0.33**（versionCode 10000033 / versionName 0.0.33 / `AppVersion.FALLBACK`）；
+- 详见 `docs/SCREEN_FIT_FIX_20261211.md`。真机观感（calc / backdropBlur）仍需 HarmonyOS NEXT 设备确认。
