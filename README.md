@@ -19,39 +19,52 @@
 ```
 fuji-print-harmony/
 ├── AppScope/
-│   ├── app.json5                         # 应用包名/版本
+│   ├── app.json5                         # 应用包名/版本（当前 0.0.35）
 │   └── resources/base/media/app_icon.png # 应用图标
 ├── build-profile.json5                   # 构建配置（SDK 26，无签名配置 → 未签名 HAP）
 ├── hvigor/hvigor-config.json5            # hvigor 6.26.4 + modelVersion 6.0.0
 ├── hvigorfile.ts / oh-package.json5      # 构建脚本与依赖
-├── REVERSE_ENGINEERING.md                # ★ APK 协议协议分析报告
-├── DECOMPILED_SOURCE.txt                 # ★ 参考安卓版的 Java 源码（证据留存）
+├── build.sh                              # ★ 一键构建未签名 HAP（带版本号+时间戳，支持 BUILD_MODE=release）
+├── REVERSE_ENGINEERING.md                # ★ APK 协议逆向分析报告
 └── entry/src/main/
     ├── module.json5                      # 权限声明（网络/Wi-Fi/蓝牙/位置/相册）
     ├── resources/base/                   # 字符串、颜色、图标
     └── ets/
         ├── entryability/EntryAbility.ets
-        ├── pages/
-        │   ├── Index.ets                 # 主入口/页面切换/全局状态
+        ├── pages/                        # 共 31 个页面，主要如下
+        │   ├── Index.ets                 # 主入口/页面切换/全局状态/悬浮 Tab/沉浸式布局
         │   ├── ModelSelectPage.ets       # 界面①：机型选择
         │   ├── HomePage.ets              # 界面②：功能主页
-        │   ├── ConnectPrinterPage.ets    # 连接/发现设备流程
+        │   ├── ProfilePage.ets           # 界面③：「我的」入口页
+        │   ├── ThemePage.ets             # 主题：浅色/深色/跟随系统
+        │   ├── AboutPage.ets             # 关于页
+        │   ├── SettingsPage.ets          # 打印设置全屏页
+        │   ├── GeneralSettingsPage.ets   # 通用设置全屏页
         │   ├── PrintPage.ets             # ★ 一般打印：多选照片→批量打→进度轮询
         │   ├── ComposePage.ets           # ★ 拼图/证件照/模板：网格合成后打印
-        │   ├── WifiPage.ets              # ★ Wi-Fi 配网（路由器 SSID/密码下发）
-        │   ├── MaintenancePage.ets       # ★ 维护：清洁/卡纸/复位/自动关机/机型能力
         │   ├── AlbumPickerPage.ets       # ★ 自建相册：按日期分组网格 + 多选
         │   ├── PhotoEditPage.ets         # ★ 照片编辑：裁剪/旋转/滤镜/调色/水印
         │   ├── PrintAlbumPage.ets        # ★ 打印机内置相册（Albums）浏览
-        │   └── WebDocPage.ets            # ★ 内置帮助/隐私/协议/许可（Web 组件）
+        │   ├── WebDocPage.ets            # ★ 内置帮助/隐私/协议/许可（Web 组件）
+        │   ├── ConnectPrinterPage.ets    # 连接/发现设备流程
+        │   ├── WifiPage.ets              # ★ Wi-Fi 配网（路由器 SSID/密码下发）
+        │   ├── MaintenancePage.ets       # ★ 维护：清洁/卡纸/复位/自动关机/机型能力
+        │   └── …（其余为拼图/证件照/模板的编辑与预览子页，如 PuzzleEditPage、PrintPreviewPage、TemplateEditPage、IdLayoutPreviewPage 等）
         ├── components/
+        │   ├── AmbientLight.ets          # ★ 环境光晕背景（红/蓝光斑，沉浸式光感来源）
+        │   ├── NavBar.ets                # 通用导航栏
         │   ├── BrandLogo.ets
         │   ├── PrinterIllustration.ets
-        │   ├── PrintModeIcon.ets
-        │   └── SettingsPage.ets          # 界面③：通用设置（全屏）
+        │   └── PrintModeIcon.ets
         ├── dialogs/NearbyPermissionDialog.ets  # 「发现附近设备」权限弹窗
-        ├── dialogs/…                     # 权限弹窗
-        └── utils/
+        └── utils/                        # 共 18 个工具类，主要如下
+            ├── SystemBarHelper.ets       # ★ 状态栏/导航栏沉浸式（全屏+透明系统栏+光晕延伸+状态栏高度）
+            ├── ImmersiveHelper.ets       # ★ 光感特效（悬浮材质/流光/Toast/动画，四档可调）
+            ├── LightStyle.ets            # 光感强度样式计算
+            ├── ThemeHelper.ets           # 主题配色（含系统栏图标色）
+            ├── ThemeStore.ets            # 主题持久化
+            ├── SettingsStore.ets         # 用户偏好统一持久化
+            ├── AppVersion.ets            # 版本读取（兜底 0.0.35）
             ├── PermissionHelper.ets      # 动态权限申请
             ├── NotificationHelper.ets    # ★ 打印任务通知（开始/进度/完成/失败）
             ├── ImageUtil.ets             # ★ 相册多选 + JPEG 转码 + 网格排版合成
@@ -72,7 +85,7 @@ fuji-print-harmony/
 - JDK：Temurin/OpenJDK 21（华为云镜像）
 - npm 源：`registry=npmmirror` + `@ohos:registry=repo.harmonyos.com`（pnpm 只在前者，@ohos 包只在后者）
 
-编译产物：`entry/build/default/outputs/default/entry-default-unsigned.hap`，由 `./build.sh` 自动复制为带版本号+时间戳的 `fuji-print-v<版本>-build<时间戳>-unsigned.hap` 到 `/workspace/dist/`。
+编译产物：`entry/build/default/outputs/default/entry-default-unsigned.hap`，由 `./build.sh` 自动复制为带版本号+时间戳的 `fuji-print-v<版本>-build<时间戳>-unsigned.hap` 到项目内 `dist/`（可用 `DIST_DIR` 环境变量覆盖输出目录），并在同目录维护一个指向最新产物的软链 `fuji-print-latest.hap`。release 模式（`BUILD_MODE=release bash build.sh`）产物名额外带 `-release` 标记，两者均为未签名 HAP。
 HAP 内含 `ets/modules.abc`（ArkTS 字节码 218KB）、`module.json`、`resources.index` 等标准结构，`unzip -t` 校验通过。
 
 ### 复现步骤（命令行，无 DevEco）
@@ -174,6 +187,7 @@ $env:DEVECO_SDK_HOME = "C:\Program Files\Huawei\DevEco Studio\sdk"
 | **消息通知**（打印提交/进度/完成/失败推送，点击回应用，开关可关，系统授权 + try/catch 静默降级） | `NotificationHelper` + `PrintPage` | ✅ 新增 |
 | 全屏子页面层：机型/设置/打印等子页脱离悬浮 Tab，确定按钮不再被遮挡 | `Index.FullScreenPage` | ✅ 新增 |
 | 光感特效：HDS 悬浮材质 + thermoCtrl + 双边缘流光 + 光感 Toast/SnackBar + 组件沉浸材质 + 弹簧滚动/动画（四档可调，API 兼容回退） | `ImmersiveHelper` | ✅ 新增 |
+| **状态栏 / 导航栏沉浸**：全屏布局 + 系统栏透明，页面背景与光晕延伸至安全区，消除状态栏/底部与内容区的色差；图标色随深浅主题切换（顶部内容下移一个状态栏高度避让） | `SystemBarHelper` + `Index` | ✅ 新增（⚠️ 观感待真机确认） |
 | 「发现附近设备」权限说明弹窗 + 系统权限申请 | `NearbyPermissionDialog` | ✅ |
 | 设备发现：mDNS（`_htipp._tcp`/`_htconf._tcp`）+ 直连 `192.168.5.1` | `PrinterDiscovery` | ✅ 双模式 |
 | PPR 协议：认证 / 建作业 / 开始作业 / 发数据 | `PrinterDiscovery` | ✅ 参考安卓版实现 |
@@ -204,7 +218,7 @@ $env:DEVECO_SDK_HOME = "C:\Program Files\Huawei\DevEco Studio\sdk"
 
 ## 五、协议参考安卓版实现成果
 
-富士打印，使用台湾 HiTi（诚研）打印引擎，富士只做封装。详见 **`REVERSE_ENGINEERING.md`** 与 **`DECOMPILED_SOURCE.txt`**：
+富士打印，使用台湾 HiTi（诚研）打印引擎，富士只做封装。详见 **`REVERSE_ENGINEERING.md`**（协议逆向分析报告）：
 
 | 项目 | 参考安卓版实现结果 |
 | --- | --- |
