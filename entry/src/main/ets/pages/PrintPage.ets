@@ -63,8 +63,8 @@ export struct PrintPage {
   /** 纹理：光面 smooth→isTexture=false→bTxtr=0；绒面 suede→isTexture=true→bTxtr=1。
    *  源码 Print2Activity:1093-1097 + SendPhotoPrinbiz.SetTextTurePrint(585-589)。 */
   @StorageLink('printTexture') printTexture: string = 'smooth';
-  /** 富士自动修正全局开关（打印设置页）：打印转码时注入编辑引擎，不再只写不读 */
-  @StorageLink('fujiAutoFix') fujiAutoFix: boolean = false;
+  /** 富士自动修正：统一读 I2SharedPreference 的 classType 开关（I2Switch.fixGet），
+   *  由设置页 i2_switch 的 masterSwitch 经 I2Switch.setMaster 同步，不再维护独立数据源。 */
   /** 照片队列放在 AppStorage：切到相册/编辑页后返回时组件重建，@State 会丢失 */
   @StorageLink('printPhotos') photos: PrintPhoto[] = [];
 
@@ -82,7 +82,7 @@ export struct PrintPage {
   @State printState: string = PrinterText.NOTPRINT;
   @State progressPrinted: number = 0;
   @State progressTotal: number = 0;
-  @State printerStatusText: string = '正在读取打印机状态…';
+  @State printerStatusText: string = PrinterText.GETTING_DATA_FROM_PRINTER;
   @State printerInfoText: string = '';
   @State readingStatus: boolean = false;
   /** 最近一次读到的打印机状态码：0=初始化中 1=就绪 2=打印中 3=暂停（-1=未读到） */
@@ -135,7 +135,7 @@ export struct PrintPage {
     this.photos = next;
     this.pickedUris = [];
     this.phase = 'idle';
-    this.statusText = `已选择 ${this.photos.length} 张照片`;
+    this.statusText = `${this.photos.length}${PrinterText.PHOTOS_UNIT}`;
   }
 
   /** 接收编辑页返回的新图 */
@@ -154,7 +154,7 @@ export struct PrintPage {
         stamped: this.dateStampMode !== 'off'
       };
       this.photos = next;
-      this.statusText = `第 ${idx + 1} 张已应用编辑`;
+      this.statusText = PrinterText.EDIT_SAVE_OK;
     }
     this.editedUri = '';
     this.editIndex = -1;
@@ -205,12 +205,12 @@ export struct PrintPage {
     }
     const remain: number = MAX_PHOTOS - this.photos.length;
     if (remain <= 0) {
-      this.statusText = `最多选择 ${MAX_PHOTOS} 张`;
+      this.statusText = PrinterText.TOAST9_MAX_PHOTOS;
       return;
     }
     AppStorage.setOrCreate('pickerMax', remain);
     AppStorage.setOrCreate('pickerReturnPage', 'print');
-    AppStorage.setOrCreate('pickerTitle', '选择要打印的照片');
+    AppStorage.setOrCreate('pickerTitle', PrinterText.SELECT_PHOTO);
     this.currentPage = 'album';
   }
 
@@ -232,7 +232,7 @@ export struct PrintPage {
     const next: PrintPhoto[] = this.photos.slice();
     next.splice(index, 1);
     this.photos = next;
-    this.statusText = this.photos.length > 0 ? `已选择 ${this.photos.length} 张照片` : PrinterText.SELECT_PHOTO;
+    this.statusText = this.photos.length > 0 ? `${this.photos.length}${PrinterText.PHOTOS_UNIT}` : PrinterText.SELECT_PHOTO;
   }
 
   /** 读取打印机状态与信息（silent=轮询刷新，不覆盖已有文本避免闪烁） */
@@ -242,7 +242,7 @@ export struct PrintPage {
     }
     this.readingStatus = true;
     if (!silent) {
-      this.printerStatusText = '正在连接打印机…';
+      this.printerStatusText = PrinterText.CONNECTING_NOW;
       this.printerInfoText = '';
     }
     try {
@@ -295,8 +295,8 @@ export struct PrintPage {
     const opt = new EditOptions();
     opt.cropRatio = '2:3';
     opt.sharpen = this.printSharpen;
-    // 全局"富士自动修正"开关在此真正生效：注入编辑引擎的 autoEnhance 处理链
-    opt.autoEnhance = this.fujiAutoFix;
+    // 源码 PhotoPreviewActivity 按 classType 读 I2SharedPreference 的自动修正开关（imageMeiji 近似）
+    opt.autoEnhance = I2Switch.fixGet(I2Switch.classTypeOf(this.printMode));
     if (this.dateStampMode !== 'off' && !item.stamped) {
       opt.dateStamp = this.dateStampMode;
       opt.stampColor = AppStorage.get<string>('stampColor') ?? 'white';
@@ -314,14 +314,14 @@ export struct PrintPage {
    * 完全不读状态码——状态只作展示，不参与"能否打印"的判定。
    * 因此这里不再以状态码拦截，仅在完全读不到打印机（从未成功建立会话）时才提示。
    */
-  private async confirmNotReady(stateDesc: string): Promise<boolean> {
+  private async confirmNotReady(): Promise<boolean> {
     try {
       const res: promptAction.ShowDialogSuccessResponse = await promptAction.showDialog({
-        title: '打印机状态：' + stateDesc,
-        message: '当前无法确认打印机是否在线，直接打印可能失败。请检查打印机热点或 Wi-Fi 连接。仍要继续打印吗？',
+        title: PrinterText.PLEASE_CONNECT_NETWORK,
+        message: PrinterText.CONNECT,
         buttons: [
-          { text: '暂不打印', color: '#666666' },
-          { text: '继续打印', color: '#E60012' }
+          { text: PrinterText.CANCEL, color: '#666666' },
+          { text: PrinterText.DETERMINE, color: '#E60012' }
         ]
       });
       return res.index === 1;
@@ -332,7 +332,7 @@ export struct PrintPage {
 
   async doPrint(): Promise<void> {
     if (this.photos.length === 0) {
-      this.statusText = '请先选择照片';
+      this.statusText = PrinterText.NO_SEL_PHOTO;
       return;
     }
     if (this.phase === 'printing' || this.phase === 'converting') {
@@ -342,7 +342,7 @@ export struct PrintPage {
     // 0.0.11 已修正状态码偏移（整帧[17]=payload[10]，真机空闲=1）。此处仍只在从未读到
     // 有效应答(-1)时才提示：状态仅作展示，不拦截打印，确保任何状态下可用打印机都能打印。
     if (this.printerStatusCode < 0) {
-      const go: boolean = await this.confirmNotReady('未能确认在线');
+      const go: boolean = await this.confirmNotReady();
       if (!go) {
         return;
       }
@@ -359,11 +359,11 @@ export struct PrintPage {
     const quality: number = this.printQuality === 'high' ? 96 : 88;
     const images: Uint8Array[] = [];
     for (let i = 0; i < this.photos.length; i++) {
-      this.statusText = `正在转换照片 ${i + 1}/${this.photos.length}`;
+      this.statusText = PrinterText.PLEASE_WAIT;
       const jpeg = await this.encodeOne(this.photos[i], size, quality);
       if (!jpeg) {
         this.phase = 'error';
-        this.statusText = `第 ${i + 1} 张照片转换失败`;
+        this.statusText = PrinterText.IMAGE_PROCESSING_FAILURE;
         return;
       }
       images.push(jpeg);
@@ -385,7 +385,7 @@ export struct PrintPage {
     this.phase = 'printing';
     // 源码 PrintActivity:748/:856 printState=printing；:870 发送中为 sending
     this.printState = PrinterText.PRINT_STATE_PRINTING;
-    this.statusText = `正在发送到打印机（共 ${this.progressTotal} 张）…`;
+    this.statusText = PrinterText.DATA_DELIVERY;
     // 实况窗：打印开始（失败静默降级，不影响打印主流程）
     LiveViewHelper.start(this.progressTotal);
     // 消息通知：任务已提交（开关关闭时静默跳过）
@@ -393,7 +393,7 @@ export struct PrintPage {
     const result: PrintProgress = await this.discovery.printBatch(this.currentPrinter(), images, opt, (p: PrintProgress) => {
       this.progressPrinted = p.printed;
       this.progressTotal = p.total;
-      this.statusText = `正在打印 ${p.printed}/${p.total}`;
+      this.statusText = `${PrinterText.PRINT_BUSY} ${p.printed}/${p.total}`;
       // 实况窗 / 消息通知：仅在整数百分比变化时推送，减少高频系统查询与刷新
       const pct: number = p.total > 0 ? Math.min(100, Math.max(0, Math.round(p.printed * 100 / p.total))) : 0;
       if (pct !== lastNotifiedPct) {
@@ -407,7 +407,7 @@ export struct PrintPage {
       this.phase = 'done';
       // 源码 :706/:885 printState=print_completed，随后 :804/:927 回落 ready
       this.printState = PrinterText.PRINT_COMPLETED_STATE;
-      this.statusText = `打印完成，共 ${result.total} 张`;
+      this.statusText = `${PrinterText.PRINT_DONE} ${result.total}${PrinterText.PHOTOS_UNIT}`;
     } else {
       this.phase = 'error';
       // 错误文案直接取自源码错误码映射（PrinterErrors.ets / strings.xml），不臆造、不重复拼接

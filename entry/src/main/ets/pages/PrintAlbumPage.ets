@@ -41,7 +41,7 @@ export struct PrintAlbumPage {
   @StorageLink('isConnected') isConnected: boolean = false;
 
   @State phase: string = 'idle';     // idle | loading | ready | empty | unsupported | error
-  @State hint: string = '正在连接打印机…';
+  @State hint: string = PrinterText.CONNECTING_NOW;
   @State productId: string = '';
   @State thumbs: AlbumThumb[] = [];
   @State previewPm: image.PixelMap | undefined = undefined;
@@ -94,7 +94,7 @@ export struct PrintAlbumPage {
 
   async load(): Promise<void> {
     this.phase = 'loading';
-    this.hint = '正在连接打印机…';
+    this.hint = PrinterText.CONNECTING_NOW;
     try {
       if (!(await this.discovery.openSession(this.printer()))) {
         this.phase = 'error';
@@ -103,24 +103,24 @@ export struct PrintAlbumPage {
       }
       this.isConnected = true;
       this.productId = await this.discovery.getProductId();
-      this.hint = '正在读取内置存储…';
+      this.hint = PrinterText.GETTING_DATA_FROM_PRINTER;
       this.storageId = await this.discovery.getStorageId();
       if (this.storageId < 0) {
         this.phase = 'unsupported';
-        this.hint = '该机型不支持内置相册浏览（一代小俏印无屏幕/内置存储）';
+        this.hint = PrinterText.ERROR_FIND_NO_STORAGEID;
         return;
       }
       const meta = await this.discovery.getAlbumMeta(this.storageId);
       if (!meta.ok) {
         this.phase = 'unsupported';
-        this.hint = `打印机未返回相册信息（存储 ID ${this.storageId}）`;
+        this.hint = PrinterText.GET_ALBUM_FAILED;
         return;
       }
       const count: number = Math.min(meta.count, MAX_ITEMS);
       const items = await this.discovery.getAlbumData(this.storageId, 0, count > 0 ? count : MAX_ITEMS);
       if (items.length === 0) {
         this.phase = 'empty';
-        this.hint = meta.count > 0 ? `相册中有 ${meta.count} 张照片，但条目解析失败` : '打印机内置存储中没有照片';
+        this.hint = PrinterText.GET_ALBUM_FAILED;
         return;
       }
       const list: AlbumThumb[] = [];
@@ -129,7 +129,7 @@ export struct PrintAlbumPage {
       }
       this.thumbs = list;
       this.phase = 'ready';
-      this.hint = `共 ${meta.count > 0 ? meta.count : items.length} 张，已载入 ${items.length} 张`;
+      this.hint = `${items.length}${PrinterText.PHOTOS_UNIT}`;
       this.loadThumbs(items.length);
     } catch (err) {
       const e = err as BusinessErrorLike;
@@ -157,7 +157,7 @@ export struct PrintAlbumPage {
         fails++;
         // 连续失败说明该固件不支持缩略图命令，避免长时间空转
         if (fails >= 3) {
-          this.hint = '打印机未返回缩略图数据（该固件可能不支持内置相册命令）';
+          this.hint = PrinterText.GET_THUMBNAIL_FAIL;
           return;
         }
         continue;
@@ -181,14 +181,14 @@ export struct PrintAlbumPage {
   /** 打开原图预览 */
   async openFull(item: AlbumImage): Promise<void> {
     const seq: number = this.fullSeq;
-    this.hint = `正在读取原图 ${item.name}…`;
+    this.hint = PrinterText.THUMB_LOADING;
     const size = item.size > 0 ? item.size : await this.discovery.getThumbMeta(this.storageId, item.index);
     const bytes = await this.discovery.getImageData(this.storageId, item.index, size);
     if (seq !== this.fullSeq) {
       return;
     }
     if (!bytes) {
-      this.hint = '原图读取失败（打印机未返回 JPEG 数据）';
+      this.hint = PrinterText.DECODE_FAILURE;
       return;
     }
     const pm = await ImageEditor.bytesToPixelMap(bytes);
@@ -197,13 +197,13 @@ export struct PrintAlbumPage {
       return;
     }
     if (!pm) {
-      this.hint = '原图解码失败';
+      this.hint = PrinterText.CREATE_BITMAP_FILE_FORMAT;
       return;
     }
     this.releasePreview();
     this.previewPm = pm;
     this.previewName = item.name;
-    this.hint = '已载入原图';
+    this.hint = PrinterText.COMPLETE;
   }
 
   /** 把内置存储中的照片直接送去打印 */
@@ -213,12 +213,12 @@ export struct PrintAlbumPage {
       return;
     }
     this.printing = true;
-    this.printText = '正在读取原图…';
+    this.printText = PrinterText.THUMB_LOADING;
     try {
       const size = item.size > 0 ? item.size : await this.discovery.getThumbMeta(this.storageId, item.index);
       const bytes = await this.discovery.getImageData(this.storageId, item.index, size);
       if (!bytes) {
-        this.printText = '原图读取失败';
+        this.printText = PrinterText.DECODE_FAILURE;
         return;
       }
       const target: TargetSize = ImageUtil.targetSizeForPaper(this.paperSize);
@@ -226,10 +226,10 @@ export struct PrintAlbumPage {
       // 完成提示的宽高与实际发送的字节一致，不再造假。
       const jpeg = await ImageEditor.bytesToSizedJpeg(bytes, target.width, target.height, 92);
       if (!jpeg) {
-        this.printText = '原图转码失败';
+        this.printText = PrinterText.IMAGE_PROCESSING_FAILURE;
         return;
       }
-      this.printText = '正在发送到打印机…';
+      this.printText = PrinterText.DATA_DELIVERY;
       const opt = new PrintJobOptions();
       opt.copies = 1;
       // 0.0.13：介质码走源码映射（6英寸=纸张类型2→bMSize=1），不再自造 4=6寸
@@ -237,9 +237,9 @@ export struct PrintAlbumPage {
       opt.bMSize = PrintJobOptions.mediaSize(paperType);
       opt.bPrintLayout = PrintJobOptions.printLayout(paperType);
       const result: PrintProgress = await this.discovery.printBatch(this.printer(), [jpeg], opt, (p: PrintProgress) => {
-        this.printText = `正在打印 ${p.printed}/${p.total}`;
+        this.printText = `${PrinterText.PRINT_BUSY} ${p.printed}/${p.total}`;
       });
-      this.printText = result.done ? `打印完成（${target.width}×${target.height}）` : (result.error.length > 0 ? result.error : '打印未完成');
+      this.printText = result.done ? PrinterText.PRINT_DONE : (result.error.length > 0 ? result.error : PrinterText.CONNECT);
     } finally {
       this.printing = false;
     }

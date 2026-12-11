@@ -1,7 +1,6 @@
 import { NavBar } from '../components/NavBar';
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
-import { PrinterDiscovery, PrinterInfo } from '../utils/PrinterDiscovery';
 
 /**
  * 剩余色带提醒设置页 —— 严格对齐安卓 ColorBandRemindActivity（102 行）。
@@ -23,7 +22,13 @@ import { PrinterDiscovery, PrinterInfo } from '../utils/PrinterDiscovery';
  *   is_save_photos_num / is_save_photos_desc2 / leftover_printed_remind / return_to_zerot / return_to_zero。
  *
  * 鸿蒙：printedPhotosNumber 与 colorBandRemind 走 SettingsStore 持久化；
- * 序列号复用 Get_Printer_Info_Request（:885 getPrinterInfo）读取，字段边界属已标注边界。
+ * 序列号严格对齐源码 :46 —— 直接显示连接时缓存的 MainActivity.serialNumber
+ * （鸿蒙由 ConnectPrinterPage.afterConnected → getPrinterInfo() 写入 AppStorage('printerSerial')），
+ * 本页不再发起任何协议请求。
+ *
+ * 注意：activity_printer_settings.xml:37 ribbon_reminding_layout 为 visibility="gone" 且
+ * MainActivity 无 setVisibility(0)，故源码中该页无可见入口；SettingsPage 已移除菜单项，
+ * 本页作为「不可达但完整实现」的本地页保留，不臆造入口。
  */
 @Component
 export struct ColorBandRemindPage {
@@ -34,24 +39,13 @@ export struct ColorBandRemindPage {
   @StorageLink('selectedModel') selectedModel: string = '小俏印（一代）';
   @StorageLink('printedPhotosNumber') printedPhotosNumber: number = 0;
   @StorageLink('colorBandRemind') colorBandRemind: boolean = false;
-  @State serial: string = '';
+  /** 源码 :46 显示 MainActivity.serialNumber（连接时缓存），本页不发协议 */
+  @StorageLink('printerSerial') serial: string = '';
   @State toast: string = '';
-  private discovery: PrinterDiscovery = PrinterDiscovery.getInstance();
 
   /** 源码 :37-40 */
   private bandNumber(): number {
     return this.selectedModel.includes('一代') ? 60 : 40;
-  }
-
-  aboutToAppear(): void {
-    void this.readSerial();
-  }
-
-  private async readSerial(): Promise<void> {
-    const info: PrinterInfo = await this.discovery.getPrinterInfo();
-    if (info.ok) {
-      this.serial = info.serial;
-    }
   }
 
   /** 源码 :77-89 returnToZero */

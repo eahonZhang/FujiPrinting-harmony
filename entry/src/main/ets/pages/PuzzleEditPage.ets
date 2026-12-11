@@ -169,7 +169,7 @@ export struct PuzzleEditPage {
     AppStorage.setOrCreate('puzzleReplaceMode', true);
     AppStorage.setOrCreate('pickerMax', 1);
     AppStorage.setOrCreate('pickerReturnPage', 'puzzleEdit');
-    AppStorage.setOrCreate('pickerTitle', '选择 1 张照片');
+    AppStorage.setOrCreate('pickerTitle', PrinterText.TOAST_SELECT_PHOTO);
     this.currentPage = 'album';
   }
 
@@ -268,7 +268,7 @@ export struct PuzzleEditPage {
           .margin({ bottom: 8 })
       }
 
-      Text(this.busy ? '正在生成拼图…' : '点击照片选中后可放大 / 缩小 / 替换 / 旋转')
+      Text(this.busy ? PrinterText.PLEASE_WAIT : PrinterText.OPERATING_INSTRUCTIONS)
         .fontSize(12)
         .fontColor(ThemeHelper.textHint(this.dark))
         .margin({ bottom: 16 })

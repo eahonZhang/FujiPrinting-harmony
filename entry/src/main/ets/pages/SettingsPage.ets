@@ -4,19 +4,31 @@ import { PickerHelper } from '../utils/PickerHelper';
 import { NavBar } from '../components/NavBar';
 import { FoundPrinter, PrinterDiscovery } from '../utils/PrinterDiscovery';
 import { PrinterText } from '../utils/PrinterErrors';
+import { I2Switch } from '../utils/I2Switch';
 import { fileIo } from '@kit.CoreFileKit';
 
 const TAG: string = 'SettingsPage';
 
 /**
- * 打印设置（仅打印业务相关）：机型、连接、Wi-Fi 配网、自动关机、固件、内置相册、日期、富士自动修正。
+ * 打印设置（仅打印业务相关）：严格对齐 activity_printer_settings.xml 的 16 个可见菜单项。
  * 与业务无关的通用项（消息通知、光感、清理缓存、帮助、开源许可）已迁至 GeneralSettingsPage。
+ *
+ * 源码入口级连接门槛（MainActivity.onClick）：未连接一律 Toast(toast6)「请先连接打印机」+ return，
+ * 根本不进设置页 —— 覆盖 auto_power_off_layout:1019 / clean_mode_layout:1030 /
+ * wifi_setting_layout:1207 / router_setting_layout(仅一代):1151 / ribbon_reminding_layout:1143。
+ * 源码不存在「先持久化、连接后再补发」机制；add_date_setting_layout:1016 等纯本地项无门槛。
+ *
+ * 移除的臆造入口（源码设置菜单无对应 id）：「添加打印机」「打印机内置相册」；
+ * 按 visibility="gone" 隐藏：「剩余色带提醒设置」「打印机固件降级」；
+ * 按「杜绝空实现」移除：「打印机固件更新」（源码 startUpdateDialog 依赖官方固件包，鸿蒙无法完成）。
  */
 @Component
 export struct SettingsPage {
   @StorageLink('selectedModel') selectedModel: string = '小俏印（一代）';
   @StorageLink('isConnected') isConnected: boolean = false;
-  @StorageLink('fujiAutoFix') fujiAutoFix: boolean = false;
+  /** 源码 i2_layout 的 i2_switch = I2SharedPreference.masterSwitch（总开关），
+   *  不再另设 fujiAutoFix 数据源；setMaster 同步 5 套 classType 开关。 */
+  @StorageLink('masterSwitch') masterSwitch: boolean = false;
   @StorageLink('currentPage') currentPage: string = 'profile';
   @StorageLink('dateStampMode') dateStampMode: string = 'off';
   @StorageLink('firmwareVersion') firmwareVersion: string = '';
@@ -60,7 +72,7 @@ export struct SettingsPage {
 
   private pickModel(): void {
     const models: string[] = ['小俏印（一代）', '小俏印 2Pro', '小俏印 2'];
-    PickerHelper.showSingle('打印机机型选择', models, models.indexOf(this.selectedModel), this.dark,
+    PickerHelper.showSingle(PrinterText.PRINTER_CHOOSE, models, models.indexOf(this.selectedModel), this.dark,
       (idx: number) => {
         if (idx >= 0 && idx < models.length) {
           this.selectedModel = models[idx];
@@ -78,47 +90,64 @@ export struct SettingsPage {
     };
   }
 
+  /** 源码 MainActivity.onClick 的入口级硬拦截：未连接弹 toast6 并 return，不进页面、不落盘待生效值。 */
+  private requireConnected(): boolean {
+    if (!this.isConnected) {
+      ImmersiveHelper.showToast(PrinterText.TOAST6_CONNECT_FIRST);
+      return false;
+    }
+    return true;
+  }
+
+  /** 源码 router_setting_layout:1151-1163 仅一代机(printerType==1)要求 isConnecting，2Pro 走 BLE 配网不拦。 */
+  private isGen1(): boolean {
+    return this.selectedModel.includes('一代');
+  }
+
   /** 秒数转文案（0xFFFF=关闭，其余按分钟显示），与维护页同一数据源 */
   private autoOffLabel(): string {
-    if (this.autoOffSec === 0xFFFF) return '从不';
+    // 源码只有 20分钟/60分钟/关闭 三态；autoOffSec 仅由已成功下发的值写入，不展示自造档位。
+    if (this.autoOffSec === 0xFFFF) return PrinterText.AUTO_OFF_OFF;
     if (this.autoOffSec === 1200) return PrinterText.TWENTY_MINUTES;
     if (this.autoOffSec === 3600) return PrinterText.SIXTY_MINUTES;
-    return `${Math.round(this.autoOffSec / 60)} 分钟`;
+    return PrinterText.AUTO_OFF_OFF;
   }
 
   private pickAutoOff(): void {
+    // 源码 MainActivity:1019-1028 未连接直接 toast6 并 return，不弹设置弹窗、不产生待下发值。
+    if (!this.requireConnected()) {
+      return;
+    }
     // 源码 AutoPoweroffSetting / AutoPoweroffSetting2 只有 twenty_minutes(20分钟) 与
-    // sixty_minutes(60分钟) 两个互斥开关 + confirm；activity_auto_poweroff_setting.xml 另有 toast76(关闭)。
-    const labels: string[] = [PrinterText.TWENTY_MINUTES, PrinterText.SIXTY_MINUTES, '从不'];
+    // sixty_minutes(60分钟) 两个互斥开关 + confirm；activity_auto_poweroff_setting.xml 另有「关闭」。
+    const labels: string[] = [PrinterText.TWENTY_MINUTES, PrinterText.SIXTY_MINUTES, PrinterText.AUTO_OFF_OFF];
     const values: number[] = [1200, 3600, 0xFFFF];
     const cur: number = values.indexOf(this.autoOffSec);
-    PickerHelper.showSingle('自动关机设置', labels, cur >= 0 ? cur : 0, this.dark, (idx: number) => {
+    PickerHelper.showSingle(PrinterText.AUTO_POWER_OFF, labels, cur >= 0 ? cur : 0, this.dark, (idx: number) => {
       if (idx >= 0 && idx < values.length) {
-        this.applyAutoOff(values[idx], labels[idx]);
+        void this.applyAutoOff(values[idx]);
       }
     });
   }
 
-  /** 真正下发并持久化自动关机设置（async 逻辑与同步回调解耦） */
-  private async applyAutoOff(seconds: number, label: string): Promise<void> {
-    // 未连接打印机时只持久化偏好，提示用户连接后生效（不再假装下发成功）
-    if (!this.isConnected) {
-      this.autoOffSec = seconds;
-      ImmersiveHelper.showToast('已保存，连接打印机后生效：' + label);
-      return;
-    }
-    // 已连接则真正下发到打印机，成功后才更新共享数据源并持久化
+  /** 源码 AutoPoweroffSetting:175 确认时 setAutoPowerOffTime(...) 即时下发；
+   *  成功 toast43「设置完成」、未连接 toast42、失败 PRINTER_II_SETSLEEPTIME_FAILURE。 */
+  private async applyAutoOff(seconds: number): Promise<void> {
     try {
       const connected: boolean = await this.discovery.openSession(this.pickerPrinter());
-      const ok: boolean = connected && await this.discovery.setAutoPowerOff(seconds);
+      if (!connected) {
+        ImmersiveHelper.showToast(PrinterText.TOAST42_CONNECT_THEN_SET);
+        return;
+      }
+      const ok: boolean = await this.discovery.setAutoPowerOff(seconds);
       if (ok) {
         this.autoOffSec = seconds;
-        ImmersiveHelper.showToast('自动关机已设置：' + label);
+        ImmersiveHelper.showToast(PrinterText.TOAST43_SETTING_DONE);
       } else {
-        ImmersiveHelper.showToast(PrinterText.CONNECT);
+        ImmersiveHelper.showToast(PrinterText.SET_SLEEPTIME_FAILURE);
       }
     } catch (_e) {
-      ImmersiveHelper.showToast(PrinterText.CONNECT);
+      ImmersiveHelper.showToast(PrinterText.SET_SLEEPTIME_FAILURE);
     }
   }
 
@@ -175,7 +204,7 @@ export struct SettingsPage {
 
   build() {
     Column({ space: 0 }) {
-      NavBar({ title: '打印设置', dark: this.dark, fontSize: 18, onBack: () => {
+      NavBar({ title: PrinterText.PRINTER_SETTINGS, dark: this.dark, fontSize: 18, onBack: () => {
         this.currentPage = 'profile';
       } })
       .width('100%')
@@ -188,11 +217,13 @@ export struct SettingsPage {
             // （"设置当下没变、退出重进才变"的根因）。这里让 Text 直接读 @StorageLink，天然响应式。
             Row() {
               Column({ space: 3 }) {
-                Text('打印机软件版本')
+                Text(PrinterText.PRINTER_VERSION)
                   .fontSize(16)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(ThemeHelper.textPrimary(this.dark))
-                Text(this.isConnected ? (this.firmwareVersion.length > 0 ? this.firmwareVersion : '已连接') : '未连接打印机')
+                Text(this.isConnected
+                  ? (this.firmwareVersion.length > 0 ? this.firmwareVersion : PrinterText.PRINTER_CONNECTION_STATE_ON)
+                  : PrinterText.PRINTER_CONNECTION_STATE_OFF)
                   .fontSize(13)
                   .fontColor(ThemeHelper.accent(this.dark))
               }
@@ -204,7 +235,7 @@ export struct SettingsPage {
             .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
             Row() {
               Column({ space: 3 }) {
-                Text('打印机机型选择')
+                Text(PrinterText.PRINTER_CHOOSE)
                   .fontSize(16)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(ThemeHelper.textPrimary(this.dark))
@@ -227,27 +258,31 @@ export struct SettingsPage {
             }
             .width('100%')
             .onClick(() => { this.currentPage = 'wifiJump'; })
-            Row() {
-              // AddPrinterActivity（AndroidManifest.xml:98 声明的 Wi-Fi 列表添加/切换打印机页）
-              this.RowItem(PrinterText.ADD_PRINTER, '', true)
-            }
-            .width('100%')
-            .onClick(() => { this.currentPage = 'addPrinter'; })
+            // 移除臆造入口「添加打印机」：activity_printer_settings.xml 无对应菜单 id，
+            // 源码 AddPrinterActivity 亦无任何 startActivity 调用点（不可达 Activity）。
             Row() {
               // 菜单项文案逐字取自源码 strings.xml:657 wifi_mode_settings
               this.RowItem(PrinterText.WIFI_MODE_SETTINGS, '', true)
             }
             .width('100%')
-            .onClick(() => { this.currentPage = 'wifi'; })
+            .onClick(() => {
+              // 源码 MainActivity:1207-1211 wifi_setting_layout 未连接 toast6 硬拦截
+              if (!this.requireConnected()) { return; }
+              this.currentPage = 'wifi';
+            })
             Row() {
               // 菜单项文案逐字取自源码 strings.xml:447 router_mode_settings
               this.RowItem(PrinterText.ROUTER_MODE_SETTINGS, '', true)
             }
             .width('100%')
-            .onClick(() => { this.currentPage = 'wifiRouter'; })
+            .onClick(() => {
+              // 源码 :1151-1163 仅一代机(printerType==1)要求 isConnecting；2Pro 走 BLE 配网不拦
+              if (this.isGen1() && !this.requireConnected()) { return; }
+              this.currentPage = 'wifiRouter';
+            })
             Row() {
               Column({ space: 3 }) {
-                Text('自动关机设置')
+                Text(PrinterText.AUTO_POWER_OFF)
                   .fontSize(16)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(ThemeHelper.textPrimary(this.dark))
@@ -264,51 +299,33 @@ export struct SettingsPage {
             .padding({ top: 14, bottom: 14 })
             .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
             .onClick(() => { this.pickAutoOff(); })
-            Row() {
-              this.RowItem('打印机固件更新', '需官方固件包，暂未开放', true)
-            }
-            .width('100%')
-            .onClick(() => { this.currentPage = 'maintenance'; })
-            Row() {
-              this.RowItem('打印机内置相册', '浏览打印机存储中的照片', true)
-            }
-            .width('100%')
-            .onClick(() => {
-              AppStorage.setOrCreate('albumReturn', 'settings');
-              this.currentPage = 'printerAlbum';
-            })
+            // 移除两个入口（杜绝空实现 / 臆造入口）：
+            // - 「打印机固件更新」：源码 update_layout:1270 走 startUpdateDialog，依赖官方签名固件包，
+            //   鸿蒙无法完成；保留可点入口即为空实现，故不显示（亦不再用自造的「暂未开放」文案）。
+            // - 「打印机内置相册」：activity_printer_settings.xml 无对应菜单 id，属臆造入口。
+            // - 「打印机固件降级」update_layout_roll 源码 visibility=gone，同样不显示。
 
-            // 源码 MainActivity:1016 add_date_setting_layout → AddDateActivity；
+            // 源码 MainActivity:1016 add_date_setting_layout → AddDateActivity（无连接门槛，纯本地）；
             // 日期格式/位置/颜色在该页设置，打印确认页的 add_date_button 才负责水印开关。
             Row() {
               this.RowItem(PrinterText.ADD_DATE_SETTING, '', true)
             }
             .width('100%')
             .onClick(() => { this.currentPage = 'addDate'; })
-            // 源码 :1143 ribbon_reminding_layout → ColorBandRemindActivity
-            Row() {
-              this.RowItem(PrinterText.RIBBON_REMINDING, '', true)
-            }
-            .width('100%')
-            .onClick(() => { this.currentPage = 'colorBand'; })
+            // 隐藏「剩余色带提醒设置」：activity_printer_settings.xml:37 ribbon_reminding_layout
+            // android:visibility="gone"，且 MainActivity 全文无 setVisibility(0) → 源码恒隐藏。
+            // ColorBandRemindActivity 作为不可达但完整实现的本地页保留，不再提供菜单入口。
             // 源码 :1030 clean_mode_layout → CleanModeActivity（未连接时 toast6）
             Row() {
               this.RowItem(PrinterText.CLEAN_MODE, '', true)
             }
             .width('100%')
             .onClick(() => {
-              if (!this.isConnected) {
-                ImmersiveHelper.showToast(PrinterText.TOAST6_CONNECT_FIRST);
-                return;
-              }
+              if (!this.requireConnected()) { return; }
               this.currentPage = 'cleanMode';
             })
-            // 源码 :1300 update_layout_roll → 固件降级（鸿蒙维护页标注"需官方固件包，暂未开放"）
-            Row() {
-              this.RowItem(PrinterText.UPDATE_FIRMWARE_ROLL, '需官方固件包，暂未开放', true)
-            }
-            .width('100%')
-            .onClick(() => { this.currentPage = 'maintenance'; })
+            // 隐藏「打印机固件降级」：update_layout_roll 源码 visibility="gone"（:46），
+            // 仅在二代机+需降级时由 :805-809 置可见；鸿蒙无固件包，永不满足显示条件。
             // 源码 :1077 help_layout → WebviewActivity(info_cn.html)，标题 help
             Row() {
               this.RowItem(PrinterText.HELP, '', true)
@@ -326,16 +343,17 @@ export struct SettingsPage {
             .width('100%')
             .onClick(() => { this.showClearDialog = true; })
 
-            // 开关项：富士自动修正（打印画质业务）
+            // 源码 i2_layout / i2_switch = I2SharedPreference.masterSwitch 总开关。
+            // 统一到 I2Switch.setMaster：同步 5 套 classType 开关并落盘，不再维护 fujiAutoFix 第二数据源。
             Row() {
-              Text('富士自动修正功能')
+              Text(PrinterText.I2_SETTING_TITLE)
                 .fontSize(16)
                 .fontWeight(FontWeight.Medium)
                 .fontColor(ThemeHelper.textPrimary(this.dark))
                 .layoutWeight(1)
-              Toggle({ type: ToggleType.Switch, isOn: this.fujiAutoFix })
+              Toggle({ type: ToggleType.Switch, isOn: this.masterSwitch })
                 .selectedColor(ThemeHelper.accent(this.dark))
-                .onChange((isOn: boolean) => { this.fujiAutoFix = isOn; })
+                .onChange((isOn: boolean) => { I2Switch.setMaster(isOn); })
             }
             .width('100%')
             .padding({ top: 10, bottom: 10 })

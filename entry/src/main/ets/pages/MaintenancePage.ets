@@ -20,14 +20,13 @@ export struct MaintenancePage {
   @StorageLink('printerPort') printerPort: number = 54321;
   @StorageLink('firmwareVersion') firmwareVersion: string = '';
 
-  @State statusText: string = '点击下方按钮连接打印机';
+  @State statusText: string = PrinterText.PRINTER_CONNECTION_STATE_OFF;
   @State statusDetail: string = '';
   @State uncleanCount: number = -1;
   @State busy: boolean = false;
   // 与打印设置页共用同一持久化数据源（秒；0xFFFF=关闭），避免两处各存一套互不同步
   @StorageLink('autoOffSec') autoOffSec: number = 600;
   @State productId: string = '';
-  @State capabilityText: string = '';
 
   private discovery: PrinterDiscovery = PrinterDiscovery.getInstance();
 
@@ -54,7 +53,7 @@ export struct MaintenancePage {
       return;
     }
     this.busy = true;
-    this.statusText = '正在读取打印机状态…';
+    this.statusText = PrinterText.GETTING_DATA_FROM_PRINTER;
     try {
       if (!(await this.ensureSession())) {
         return;
@@ -77,10 +76,6 @@ export struct MaintenancePage {
         this.firmwareVersion = info.firmware;
       }
       this.productId = await this.discovery.getProductId();
-      const caps = await this.discovery.getCapabilities();
-      if (caps.length > 0) {
-        this.capabilityText = `能力集 ${caps.length} 字节 · 机型 ${this.productId.length > 0 ? this.productId : '未知'}`;
-      }
       const n = await this.discovery.getUncleanNumber();
       this.uncleanCount = n;
     } finally {
@@ -99,7 +94,7 @@ export struct MaintenancePage {
         return;
       }
       const ok = await this.discovery.runCleanMode();
-      this.statusText = ok ? '清洁指令已执行，等待打印机完成' : PrinterText.CONNECT;
+      this.statusText = ok ? PrinterText.TOAST44_CLEAN_DONE : PrinterText.CONNECT;
     } finally {
       this.busy = false;
     }
@@ -110,13 +105,13 @@ export struct MaintenancePage {
       return;
     }
     this.busy = true;
-    this.statusText = '正在执行卡纸恢复…';
+    this.statusText = PrinterText.JAMPAPER_DOING;
     try {
       if (!(await this.ensureSession())) {
         return;
       }
       const ok = await this.discovery.recoverPaperJam();
-      this.statusText = ok ? '卡纸恢复指令已执行' : PrinterText.CONNECT;
+      this.statusText = ok ? PrinterText.JAMPAPER_DONE : PrinterText.CONNECT;
     } finally {
       this.busy = false;
     }
@@ -127,13 +122,13 @@ export struct MaintenancePage {
       return;
     }
     this.busy = true;
-    this.statusText = '正在复位打印机…';
+    this.statusText = PrinterText.PLEASE_WAIT;
     try {
       if (!(await this.ensureSession())) {
         return;
       }
       const ok = await this.discovery.errorRecovery();
-      this.statusText = ok ? '打印机已复位' : PrinterText.CONNECT;
+      this.statusText = ok ? PrinterText.ERROR_PRINTER_CHECKED : PrinterText.CONNECT;
     } finally {
       this.busy = false;
     }
@@ -144,7 +139,7 @@ export struct MaintenancePage {
       return;
     }
     this.busy = true;
-    this.statusText = seconds === 0xFFFF ? '正在关闭自动关机…' : `正在设置 ${Math.round(seconds / 60)} 分钟自动关机…`;
+    this.statusText = PrinterText.PLEASE_WAIT;
     try {
       if (!(await this.ensureSession())) {
         return;
@@ -152,13 +147,20 @@ export struct MaintenancePage {
       const ok = await this.discovery.setAutoPowerOff(seconds);
       if (ok) {
         this.autoOffSec = seconds;
-        this.statusText = seconds === 0xFFFF ? '已关闭自动关机' : `已设置 ${Math.round(seconds / 60)} 分钟自动关机`;
+        this.statusText = PrinterText.TOAST43_SETTING_DONE;
       } else {
-        this.statusText = PrinterText.CONNECT;
+        this.statusText = PrinterText.SET_SLEEPTIME_FAILURE;
       }
     } finally {
       this.busy = false;
     }
+  }
+
+  /** 自动关机当前档位展示：只用源码的 20分钟/60分钟/关闭 三态，不拼接自造「N 分钟」 */
+  private autoOffText(): string {
+    if (this.autoOffSec === 1200) return `${PrinterText.AUTO_POWER_OFF}${PrinterText.TWENTY_MINUTES}`;
+    if (this.autoOffSec === 3600) return `${PrinterText.AUTO_POWER_OFF}${PrinterText.SIXTY_MINUTES}`;
+    return `${PrinterText.AUTO_POWER_OFF}${PrinterText.AUTO_OFF_OFF}`;
   }
 
   @Builder
@@ -191,7 +193,7 @@ export struct MaintenancePage {
     Column({ space: 0 }) {
       FujiLogo({ logoSize: 26 }).margin({ top: 16, bottom: 14 })
 
-      NavBar({ title: '打印机维护', dark: this.dark, fontSize: 19, onBack: () => {
+      NavBar({ title: PrinterText.MAINTAIN, dark: this.dark, fontSize: 19, onBack: () => {
         // 方案1：共享单例会话不随页面返回断开
         this.currentPage = 'settings';
       } })
@@ -205,7 +207,7 @@ export struct MaintenancePage {
             .fontSize(13)
             .fontColor(ThemeHelper.textSecondary(this.dark))
             .layoutWeight(1)
-          Text(this.busy ? '处理中…' : '刷新')
+          Text(this.busy ? PrinterText.BUSY : PrinterText.GETTING_DATA_FROM_PRINTER)
             .fontSize(13)
             .fontColor(ThemeHelper.accent(this.dark))
             .onClick(() => { this.readStatus(); })
@@ -217,26 +219,17 @@ export struct MaintenancePage {
             .fontColor(ThemeHelper.textHint(this.dark))
             .width('100%')
         }
-        if (this.uncleanCount >= 0) {
-          Text(`距上次清洁已打印 ${this.uncleanCount} 张`)
+        // 源码 CleanModeActivity 的 onGetUnCleanNumber：超过 120 张才提示清洁（CLEAN_MODE_HINT）
+        if (this.uncleanCount > 120) {
+          Text(PrinterText.CLEAN_MODE_HINT)
             .fontSize(11)
             .fontColor(ThemeHelper.textHint(this.dark))
             .width('100%')
         }
-        if (this.capabilityText.length > 0) {
-          Text(this.capabilityText)
-            .fontSize(11)
-            .fontColor(ThemeHelper.textHint(this.dark))
-            .width('100%')
-        }
-        if (this.autoOffSec >= 0) {
-          Text(this.autoOffSec === 0xFFFF ? '自动关机：已关闭'
-            : `自动关机：${this.autoOffSec === 1200 ? PrinterText.TWENTY_MINUTES
-              : (this.autoOffSec === 3600 ? PrinterText.SIXTY_MINUTES : `${Math.round(this.autoOffSec / 60)} 分钟`)}`)
-            .fontSize(11)
-            .fontColor(ThemeHelper.textHint(this.dark))
-            .width('100%')
-        }
+        Text(this.autoOffText())
+          .fontSize(11)
+          .fontColor(ThemeHelper.textHint(this.dark))
+          .width('100%')
       }
       .width('88%')
       .padding(12)
@@ -244,18 +237,19 @@ export struct MaintenancePage {
       .borderRadius(10)
       .margin({ bottom: 8 })
 
-      // 源码 MainActivity:1030 clean_mode_layout → CleanModeActivity（4 步引导后才下发清洁）
-      this.actionRow(PrinterText.CLEAN_MODE, '出现白线/断线时使用', '进入', () => { this.currentPage = 'cleanMode'; })
-      this.actionRow('卡纸恢复', '卡纸后让打印机退出纸张', '执行', () => { this.fixPaperJam(); })
-      this.actionRow('打印机复位', '清除错误状态', '执行', () => { this.recoverError(); })
-      this.actionRow('内置相册浏览', '浏览打印机存储中的照片（带屏/带卡机型）', '进入', () => {
-        AppStorage.setOrCreate('albumReturn', 'maintenance');
-        this.currentPage = 'printerAlbum';
-      })
+      // 源码 MainActivity:1030 clean_mode_layout → CleanModeActivity（4 步引导后才下发清洁）。
+      // 描述与动作文案全部取自 strings.xml，不再使用自造说明。
+      this.actionRow(PrinterText.CLEAN_MODE, PrinterText.CLEAN_MODE_HINT, PrinterText.DETERMINE,
+        () => { this.currentPage = 'cleanMode'; })
+      this.actionRow(PrinterText.PAPER_JAM_TITLE, PrinterText.PAPER_JAM_WAITING, PrinterText.DETERMINE,
+        () => { this.fixPaperJam(); })
+      this.actionRow(PrinterText.RESET, PrinterText.ERROR_PRINTER_CHECKED, PrinterText.DETERMINE,
+        () => { this.recoverError(); })
+      // 移除臆造入口「内置相册浏览」：源码设置/维护菜单无此项，且描述为自造文案。
 
       Column({ space: 0 }) {
         Row() {
-          Text('自动关机')
+          Text(PrinterText.AUTO_POWER_OFF)
             .fontSize(15)
             .fontColor(ThemeHelper.textPrimary(this.dark))
           Blank()
@@ -278,7 +272,7 @@ export struct MaintenancePage {
             .border({ width: 1, color: this.autoOffSec === 3600 ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark) })
             .borderRadius(14)
             .onClick(() => { if (!this.busy) this.setAutoOff(3600); })
-          Text('关闭')
+          Text(PrinterText.AUTO_OFF_OFF)
             .fontSize(13)
             .fontColor(this.autoOffSec === 0xFFFF ? ThemeHelper.accent(this.dark) : ThemeHelper.textSecondary(this.dark))
             .padding({ left: 14, right: 14, top: 6, bottom: 6 })
@@ -292,11 +286,8 @@ export struct MaintenancePage {
       .width('88%')
 
       Blank()
-
-      Text('固件升级需完整固件包，风险较高，暂未开放')
-        .fontSize(11)
-        .fontColor(ThemeHelper.textHint(this.dark))
-        .margin({ bottom: 26 })
+      // 删除「固件升级需完整固件包，风险较高，暂未开放」：自造文案 + 标注未实现的假入口，
+      // 按「杜绝空实现」一并移除；固件能力属已知边界，见审计文档。
     }
     .width('100%')
     .height('100%')

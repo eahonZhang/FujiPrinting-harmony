@@ -113,7 +113,7 @@ export struct ComposePage {
   @StorageLink('composeLayoutId') layoutId: string = '';
   @StorageLink('composePhotos') photos: ComposePhoto[] = [];
   @State phase: string = 'idle';       // idle | composing | printing | done | error
-  @State statusText: string = '请选择照片并选择排版';
+  @State statusText: string = PrinterText.SELECT_PHOTO;
   @State progressPrinted: number = 0;
   @State progressTotal: number = 0;
   @State copies: number = 1;
@@ -133,7 +133,7 @@ export struct ComposePage {
     if (this.composeMode === 'template') {
       AppStorage.setOrCreate('pickerMax', 9);
       AppStorage.setOrCreate('pickerReturnPage', 'templatePreview');
-      AppStorage.setOrCreate('pickerTitle', '选择照片');
+      AppStorage.setOrCreate('pickerTitle', PrinterText.SELECT_PHOTOS);
       this.currentPage = 'album';
       return;
     }
@@ -188,7 +188,7 @@ export struct ComposePage {
     this.photos = next;
     this.pickedUris = [];
     this.phase = 'idle';
-    this.statusText = `已选择 ${next.length}/${need} 张照片`;
+    this.statusText = `${next.length}/${need}${PrinterText.PHOTOS_UNIT}`;
   }
 
   private consumeEdited(): void {
@@ -214,7 +214,7 @@ export struct ComposePage {
   private openPicker(need: number): void {
     AppStorage.setOrCreate('pickerMax', need);
     AppStorage.setOrCreate('pickerReturnPage', 'compose');
-    AppStorage.setOrCreate('pickerTitle', `选择 ${need} 张照片`);
+    AppStorage.setOrCreate('pickerTitle', `${need}${PrinterText.PHOTOS_UNIT}`);
     this.currentPage = 'album';
   }
 
@@ -235,7 +235,7 @@ export struct ComposePage {
     const next: ComposePhoto[] = this.photos.slice();
     next.splice(index, 1);
     this.photos = next;
-    this.statusText = next.length > 0 ? `已选择 ${next.length} 张照片` : '请选择照片并选择排版';
+    this.statusText = next.length > 0 ? `${next.length}${PrinterText.PHOTOS_UNIT}` : PrinterText.SELECT_PHOTO;
   }
 
   private buildUris(lu: LayoutOption): string[] {
@@ -259,14 +259,14 @@ export struct ComposePage {
   async doComposeAndPrint(): Promise<void> {
     const lu = this.currentLayout();
     if (this.photos.length === 0) {
-      this.statusText = '请先选择照片';
+      this.statusText = PrinterText.NO_SEL_PHOTO;
       return;
     }
     if (this.phase === 'printing' || this.phase === 'composing') {
       return;
     }
     this.phase = 'composing';
-    this.statusText = '正在合成排版图…';
+    this.statusText = PrinterText.PLEASE_WAIT;
     this.progressPrinted = 0;
     this.progressTotal = this.copies;
 
@@ -283,12 +283,12 @@ export struct ComposePage {
     const jpeg = await ImageUtil.composeGridToJpeg(uris, lu.cols, lu.rows, target, 92, lu.fit, lu.gap, stamp, stampColor);
     if (!jpeg) {
       this.phase = 'error';
-      this.statusText = '排版合成失败，请更换照片重试';
+      this.statusText = PrinterText.IMAGE_PROCESSING_FAILURE;
       return;
     }
 
     this.phase = 'printing';
-    this.statusText = `正在发送到打印机（${Math.round(jpeg.length / 1024)} KB）…`;
+    this.statusText = PrinterText.DATA_DELIVERY;
 
     const opt = new PrintJobOptions();
     opt.copies = this.copies;
@@ -310,7 +310,7 @@ export struct ComposePage {
     const result: PrintProgress = await this.discovery.printBatch(printer, [jpeg], opt, (p: PrintProgress) => {
       this.progressPrinted = p.printed;
       this.progressTotal = p.total;
-      this.statusText = `正在打印 ${p.printed}/${p.total}`;
+      this.statusText = `${PrinterText.PRINT_BUSY} ${p.printed}/${p.total}`;
     });
 
     if (result.done) {
@@ -318,7 +318,7 @@ export struct ComposePage {
       this.statusText = `${PrinterText.PRINT_COMPLETED}，${PrinterText.REMOVE_PHOTO}`;
     } else {
       this.phase = 'error';
-      this.statusText = result.error.length > 0 ? `打印中断：${result.error}` : '打印未完成';
+      this.statusText = result.error.length > 0 ? result.error : PrinterText.CONNECT;
     }
     hilog.info(DOMAIN, TAG, `compose print done=${result.done} err=${result.error}`);
   }
@@ -400,7 +400,7 @@ export struct ComposePage {
       this.layoutId = lu.id;
       this.photos = [];
       this.phase = 'idle';
-      this.statusText = `已选择「${lu.name}」，请选择照片`;
+      this.statusText = PrinterText.SELECT_PHOTO;
     })
   }
 

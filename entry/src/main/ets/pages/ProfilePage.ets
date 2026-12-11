@@ -1,4 +1,5 @@
 import { FujiLogo } from '../components/BrandLogo';
+import { PrinterText } from '../utils/PrinterErrors';
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 import { HdsSceneController, HdsVisualComponent } from '@kit.UIDesignKit';
@@ -122,7 +123,7 @@ export struct ProfilePage {
             Column({ space: 5 }) {
               Text('富士小俏印').fontSize(16).fontWeight(FontWeight.Medium)
                 .fontColor(ThemeHelper.textPrimary(this.dark))
-              Text(this.isConnected ? `${this.selectedModel} · 已连接` : `${this.selectedModel} · 未连接`)
+              Text(this.isConnected ? PrinterText.PRINTER_CONNECTION_STATE_ON : PrinterText.PRINTER_CONNECTION_STATE_OFF)
                 .fontSize(12).fontColor(ThemeHelper.textSecondary(this.dark))
               Text(`版本 ${AppVersion.get()}`).fontSize(11).fontColor(ThemeHelper.textHint(this.dark))
             }

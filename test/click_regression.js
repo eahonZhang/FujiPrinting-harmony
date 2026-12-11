@@ -46,6 +46,7 @@ const connect = read('entry/src/main/ets/pages/ConnectPrinterPage.ets');
 const discovery = read('entry/src/main/ets/utils/PrinterDiscovery.ets');
 const reverseDoc = read('REVERSE_ENGINEERING.md');
 // 断言锚点指向反编译 strings.xml，不写死实现侧文案
+const printerTextSrc = read('entry/src/main/ets/utils/PrinterErrors.ets');
 const stringsXml = read('reference/android/resources/res/values-zh-rCN/strings.xml');
 const xmlText = (n) => {
   const m = stringsXml.match(new RegExp(`name="${n}">([^<]*)<`));
@@ -98,40 +99,33 @@ check('C7 选中态有边框/背景/放大反馈',
   /selectedBorder/.test(model) && /selectedBg/.test(model) && /\.scale\(/.test(model));
 
 console.log('\n=== D. 全屏设置页菜单点击回归 ===');
+// v0.0.31：菜单清单严格按 activity_printer_settings.xml 可见项，锚点用 PrinterText 常量，
+// 已移除固件更新/内置相册/添加打印机（臆造或空实现）与色带提醒/固件降级（visibility=gone）。
 const menuLabels = [
-  ['打印机机型选择', 'this.pickModel()'],
-  [xmlText('switch_printer'), "this.currentPage = 'wifiJump'"],
-  [xmlText('wifi_mode_settings'), "this.currentPage = 'wifi'"],
-  [xmlText('router_mode_settings'), "this.currentPage = 'wifiRouter'"],
-  ['自动关机设置', 'this.pickAutoOff()'],
-  ['打印机固件更新', "this.currentPage = 'maintenance'"],
-  ['打印机内置相册', "this.currentPage = 'printerAlbum'"],
-  [xmlText('add_date_setting'), "this.currentPage = 'addDate'"]
+  ['打印机机型选择', 'this.pickModel()', 'Text(PrinterText.PRINTER_CHOOSE)'],
+  ['连接打印机', "this.currentPage = 'wifiJump'", 'RowItem(PrinterText.SWITCH_PRINTER'],
+  ['打印机Wi-Fi热点设置', "this.currentPage = 'wifi'", 'RowItem(PrinterText.WIFI_MODE_SETTINGS'],
+  ['路由器模式设置', "this.currentPage = 'wifiRouter'", 'RowItem(PrinterText.ROUTER_MODE_SETTINGS'],
+  ['自动关机设置', 'this.pickAutoOff()', 'Text(PrinterText.AUTO_POWER_OFF)'],
+  ['照片增加日期设置', "this.currentPage = 'addDate'", 'RowItem(PrinterText.ADD_DATE_SETTING'],
+  ['清洁模式', "this.currentPage = 'cleanMode'", 'RowItem(PrinterText.CLEAN_MODE'],
+  ['使用帮助', "this.currentPage = 'web'", 'RowItem(PrinterText.HELP'],
+  ['清理缓存', 'this.showClearDialog = true', 'RowItem(PrinterText.CLEAR_CACHE']
 ];
-// 源码文案常量形态：this.RowItem(PrinterText.XXX, '', true)，键取自 strings.xml
-const textConst = {
-  [xmlText('switch_printer')]: 'SWITCH_PRINTER',
-  [xmlText('wifi_mode_settings')]: 'WIFI_MODE_SETTINGS',
-  [xmlText('router_mode_settings')]: 'ROUTER_MODE_SETTINGS',
-  [xmlText('add_date_setting')]: 'ADD_DATE_SETTING'
-};
-for (const [label, action] of menuLabels) {
-  const atText = settings.indexOf(`Text('${label}'`);
-  const atRow = settings.indexOf(`RowItem('${label}'`);
-  const atConst = textConst[label] ? settings.indexOf(`RowItem(PrinterText.${textConst[label]}`) : -1;
-  const at = Math.max(atText, atRow, atConst);
-  const window = at >= 0 ? settings.slice(at, at + 800) : '';
+for (const [label, action, anchor] of menuLabels) {
+  const at = settings.indexOf(anchor);
+  const window = at >= 0 ? settings.slice(at, at + 900) : '';
   check(`D 设置页「${label}」有点击`, at >= 0 && window.includes(action));
 }
-const menuIdx = Math.max(settings.indexOf("Text('打印机机型选择'"), settings.indexOf("RowItem('打印机机型选择'"));
+const menuIdx = Math.max(settings.indexOf("Text(PrinterText.PRINTER_CHOOSE)"), settings.indexOf("RowItem(PrinterText.PRINTER_CHOOSE)"));
 const menuWindow = settings.slice(menuIdx - 20, menuIdx + 800);
 check('D2 机型选择绑定 onClick 经 pickModel() 底部下拉框',
   /onClick\([\s\S]{0,800}?this\.pickModel\(\)/.test(menuWindow)
-  && /private pickModel\(\)[\s\S]{0,200}?PickerHelper\.showSingle\('打印机机型选择'/.test(settings)
+  && /private pickModel\(\)[\s\S]{0,200}?PickerHelper\.showSingle\(PrinterText\.PRINTER_CHOOSE/.test(settings)
   && /this\.selectedModel = models\[idx\]/.test(settings),
   menuWindow.slice(0, 180).replace(/\n/g, ' '));
 check('D3 机型选择项包在 Row() 内（非裸调用，静态/内联写法均可）',
-  /Row\(\)\s*\{\s*\n\s*(this\.RowItem\('打印机机型选择'|Column\(\{ space: 3 \}\)\s*\{\s*\n\s*Text\('打印机机型选择')/.test(settings));
+  /Row\(\)\s*\{\s*\n\s*Column\(\{ space: 3 \}\)\s*\{\s*\n\s*Text\(PrinterText\.PRINTER_CHOOSE\)/.test(settings));
 console.log('\n=== D-G. 通用设置（非业务项）迁移回归 ===');
 for (const label of ['清理缓存', '使用帮助', '开源许可与声明']) {
   check(`D-G 通用设置页含「${label}」`,
@@ -142,7 +136,8 @@ check('D-G2 通用设置页消息通知开关 + 授权请求',
 check('D-G3 光感强度仅在通用设置页出现一次（无重复标题行）',
   (generalSettings.match(/Text\('光感强度'\)|RowItem\('光感强度'/g) || []).length === 1
   && !settings.includes('光感强度'));
-check('D-G4 打印设置标题已改名', /NavBar\(\{ title: '打印设置'/.test(settings));
+check('D-G4 打印设置标题逐字取源码 printer_settings', /NavBar\(\{ title: PrinterText\.PRINTER_SETTINGS/.test(settings)
+  && printerTextSrc.includes(`PRINTER_SETTINGS: string = '${xmlText('printer_settings')}'`));
 
 console.log('\n=== E. 版本号与包名回归（界面动态读取 app.json5） ===');
 const appVer = (app.match(/"versionName":\s*"([^"]+)"/) || [])[1];

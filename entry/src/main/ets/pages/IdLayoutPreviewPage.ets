@@ -50,7 +50,7 @@ export struct IdLayoutPreviewPage {
         title: PrinterText.LAYOUT_PREVIEW,
         dark: this.dark,
         fontSize: 19,
-        rightText: '下一步',
+        rightText: PrinterText.NEXT_STEP,
         onBack: () => { this.currentPage = this.composeReturn; },
         onRight: () => {
           // 源码 LayoutPreviewActivity:519 topNext → IDPhotoPreViewActivity（打印预览）

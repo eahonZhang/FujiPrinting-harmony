@@ -907,6 +907,14 @@ export class PrinterDiscovery {
         info.productName = s;
       }
     }
+    // 源码 MainActivity 连接后由 getPrinterInfo2() 把序列号存入静态字段 serialNumber，
+    // ColorBandRemindActivity:46 直接显示该缓存值、不再发协议。这里等价缓存到 AppStorage。
+    if (info.ok && info.serial.length > 0) {
+      AppStorage.setOrCreate('printerSerial', info.serial);
+    }
+    if (info.ok && info.firmware.length > 0) {
+      AppStorage.setOrCreate('firmwareVersion', info.firmware);
+    }
     return info;
   }
 

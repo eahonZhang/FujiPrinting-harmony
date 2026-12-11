@@ -33,7 +33,6 @@ const PREF_SPECS: PrefSpec[] = [
   { key: 'notifPermissionAsked', def: false },
   { key: 'autoOffSec', def: 600 },
   { key: 'dateStampMode', def: 'off' },
-  { key: 'fujiAutoFix', def: false },
   { key: 'selectedModel', def: '小俏印（一代）' },
   { key: 'modelSelected', def: false },
   { key: 'immersiveLightLevel', def: 'adaptive' },
@@ -64,9 +63,9 @@ const PREF_SPECS: PrefSpec[] = [
   // 首开隐私对话框：StartActivity 的 ShareDataLocal.setUserAgreed
   { key: 'userAgreed', def: false },
   // 添加打印机：AddPrinterActivity 的 mCurrentWifi / getSavedPrinter
-  { key: 'currentWifiSsid', def: '' },
-  // i2 总开关（activity_printer_settings.xml:61 默认 checked=true；I2SharedPreference.checkMasterSwitch）
-  { key: 'i2MasterSwitch', def: true }
+  // i2 总开关统一为 masterSwitch（I2Switch.setMaster 同步 5 套 classType 开关），
+  // 不再另设 fujiAutoFix / i2MasterSwitch 冗余键。
+  { key: 'currentWifiSsid', def: '' }
 ];
 
 export class SettingsStore {

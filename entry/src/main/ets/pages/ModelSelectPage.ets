@@ -56,7 +56,7 @@ export struct ModelSelectPage {
     AppStorage.setOrCreate('modelSelected', true);
     AppStorage.setOrCreate('currentPage', 'home');
     this.currentPage = 'home';
-    ImmersiveHelper.showToast('已选择：' + this.selectedModel);
+    ImmersiveHelper.showToast(this.selectedModel);
   }
 
   private back(): void {
@@ -143,7 +143,7 @@ export struct ModelSelectPage {
       FujiLogo({ logoSize: 32 })
         .margin({ top: this.modelReturn.length > 0 ? 4 : 18, bottom: 22 })
 
-      Text('请选择您的打印机型号：')
+      Text(PrinterText.PRINTER_SHOW_INFO)
         .fontSize(18)
         .fontWeight(FontWeight.Bold)
         .fontColor(ThemeHelper.textPrimary(this.dark))

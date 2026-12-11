@@ -51,7 +51,7 @@ struct Index {
   @StorageLink('isConnected') @Watch('onConnectedChanged') isConnected: boolean = false;
   @StorageLink('printerAddress') printerAddress: string = '192.168.5.1';
   @StorageLink('printerPort') printerPort: number = 54321;
-  @StorageLink('fujiAutoFix') @Watch('onPrefChanged') fujiAutoFix: boolean = false;
+  // 富士自动修正总开关统一为 masterSwitch（I2Switch.setMaster），不再维护 fujiAutoFix 第二数据源。
   // ↓ 用户偏好统一监听：任一页面改动下列 AppStorage 键，都会触发 onPrefChanged → SettingsStore.persist()
   //   （AppStorage 全局共享，@StorageLink 双向同步，故不必在每个写入点单独落盘，避免遗漏）
   @StorageLink('debugEnabled') @Watch('onPrefChanged') prefDebug: boolean = false;
@@ -79,7 +79,6 @@ struct Index {
   @StorageLink('printedPhotosNumber') @Watch('onPrefChanged') prefPrintedPhotosNumber: number = 0;
   @StorageLink('userAgreed') @Watch('onPrefChanged') userAgreed: boolean = false;
   @StorageLink('currentWifiSsid') @Watch('onPrefChanged') prefCurrentWifiSsid: string = '';
-  @StorageLink('i2MasterSwitch') @Watch('onPrefChanged') prefI2MasterSwitch: boolean = true;
   @State showFirstOpen: boolean = false;   // StartActivity app_first_open_dialog
   private uiContext: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
   @StorageLink('printMode') printMode: string = '一般打印';
@@ -142,7 +141,7 @@ struct Index {
     // StartActivity:141-207 首开隐私对话框：未同意(ShareDataLocal.getUserAgreed)时显示，
     // 同意写 setUserAgreed(true)；不同意 finish()。userAgreed 由 SettingsStore 恢复。
     this.showFirstOpen = !this.userAgreed;
-    // selectedModel / dateStampMode / fujiAutoFix / immersiveLightLevel / notificationEnabled
+    // selectedModel / dateStampMode / masterSwitch / immersiveLightLevel / notificationEnabled
     // 已由 EntryAbility 用 PersistentStorage.persistProp 恢复，这里绝不能再 setOrCreate 写默认值——
     // SDK 明确 setOrCreate 对已存在 key 也会写入新值，会把恢复的偏好覆盖成默认（冷启动丢设置的根因）。
     AppStorage.setOrCreate('isConnected', false);
@@ -165,7 +164,7 @@ struct Index {
     AppStorage.setOrCreate('editReturnPage', 'print');
     AppStorage.setOrCreate('pickerMax', 9);
     AppStorage.setOrCreate('pickerReturnPage', 'print');
-    AppStorage.setOrCreate('pickerTitle', '选择照片');
+    AppStorage.setOrCreate('pickerTitle', PrinterText.SELECT_PHOTOS);
     AppStorage.setOrCreate('webDocKey', 'help');
     AppStorage.setOrCreate('stampColor', 'white');
     AppStorage.setOrCreate('printQuality', 'standard');
@@ -519,7 +518,7 @@ struct Index {
       // → PhotoPreviewActivity → PrintPreViewActivity → PrintActivity
       AppStorage.setOrCreate('pickerMax', 9);
       AppStorage.setOrCreate('pickerReturnPage', 'photoPreview');
-      AppStorage.setOrCreate('pickerTitle', '选择照片');
+      AppStorage.setOrCreate('pickerTitle', PrinterText.SELECT_PHOTOS);
       this.currentPage = 'album';
     } else if (mode === '拼图打印') {
       // 源码 MainActivity:1120 → PuzzleSelectActivity（选模板）→ LocalAlbumActivity → PuzzlueActivity
@@ -534,7 +533,7 @@ struct Index {
       this.composeMode = 'template';
       AppStorage.setOrCreate('pickerMax', 9);           // FunctionConstant.PhotoAllowSelectNumber = 9
       AppStorage.setOrCreate('pickerReturnPage', 'templatePreview');
-      AppStorage.setOrCreate('pickerTitle', '选择照片');
+      AppStorage.setOrCreate('pickerTitle', PrinterText.SELECT_PHOTOS);
       this.currentPage = 'album';
     }
   }

@@ -61,7 +61,7 @@ export struct PhotoEditPage {
     const src = await ImageEditor.load(this.sourceUri, 1800);
     if (!src) {
       this.loading = false;
-      this.errorText = '无法读取该照片，请重新选择';
+      this.errorText = PrinterText.DECODE_FAILURE;
       return;
     }
     this.source = src;
@@ -157,7 +157,7 @@ export struct PhotoEditPage {
     const uri = await ImageEditor.exportToCache(src, this.opt, this.context.cacheDir, tw, th);
     this.saving = false;
     if (uri.length === 0) {
-      this.errorText = '保存编辑结果失败，请重试';
+      this.errorText = PrinterText.EDIT_SAVE_FAILURE;
       return;
     }
     AppStorage.setOrCreate('dateStampMode', this.opt.dateStamp);
@@ -480,7 +480,7 @@ export struct PhotoEditPage {
         title: '编辑照片',
         dark: this.dark,
         fontSize: 17,
-        rightText: this.saving ? '保存中…' : '完成',
+        rightText: this.saving ? PrinterText.PLEASE_WAIT : PrinterText.COMPLETE,
         rightHighlight: !this.saving,
         onBack: () => { this.currentPage = this.returnPage; },
         onRight: () => { this.confirm(); }

@@ -619,7 +619,7 @@ v0.0.19 修了「Index.setOrCreate 覆盖偏好」，v0.0.20 修了「notificati
 | `cancel` 取消作业 | `Print2Activity:1619 stopPrinterCommand → cancelJobList(:764) → PSPrinterManager.cancelJob(:447) → AvocadoManager.cancelJob`（`com.hannto.avocado`，报告 §4 已列依赖库缺失） | 保留 UI 与 `cancel` 状态标注、写调试日志，未复刻该 HTTP/JSON 协议 |
 | `is_save_picture_layout` | `activity_print.xml:74` 默认 `visibility=gone`，`PrintActivity` 全文无 `setVisibility(0)`，`isSave()` / `getIsSavePictureButton()` 无调用点（反编译失真边界） | 按 P1-6 回填需求仅在存在编辑图时显示；文案与偏好分流严格按源码，未臆造"保存进相册"的下游动作 |
 | NFC / 2Pro BLE 配网 / NFC 写标签 | 依赖 `com.hiti.nfc`、`com.hannto.avocado` 与蓝牙栈 | 用户明确跳过，未复刻 |
-| 固件升级/降级流程 | `MainActivity:1842/1941` 走 `PHPrinterManager.updateFirmware` 且需官方固件包 | 设置页保留"需官方固件包，暂未开放"的有据边界，未臆造固件流程 |
+| 固件升级/降级流程 | `MainActivity:1842/1941` 走 `PHPrinterManager.updateFirmware` 且需官方固件包 | v0.0.30 曾保留"需官方固件包，暂未开放"文案；**v0.0.31 按「杜绝空实现」移除设置页入口**，不保留可点但无实现的假入口 |
 | 渲染近似 | `PuzzleView`(1451行)、滤镜/换背景算法、文字对象、`StickerView` | 沿用"数据对齐 + 渲染近似"，代码与文档均标注 |
 
 ### 验证
@@ -627,3 +627,55 @@ v0.0.19 修了「Index.setOrCreate 覆盖偏好」，v0.0.20 修了「notificati
 - 三套件 **248 / 97 / 78** 全绿；新增 H30–H47 共 18 条断言，覆盖五批全部关键点，含 `strings.xml` 资源名逐字校验与 U+00A0 解码比对。
 - 第四批、第五批各有一次 `hvigorw assembleHap` 冒烟 `BUILD SUCCESSFUL`。
 - 版本升至 **0.0.30**（`AppScope/app.json5` versionCode 10000030 / versionName 0.0.30，`AppVersion.FALLBACK` 同步）。
+
+---
+
+## v0.0.31 —— 按「设置域连接门槛」专项审查全部纠偏（2026-12-11）
+
+> 触发：用户发现「多了一个色带提醒的设置」，并要求审查各配置的连接门槛与下发时机；审查报告见
+> `docs/SETTINGS_CONNECTION_GATE_REVIEW_20261211.md`。用户指令：**「全部按源码修，杜绝一切自造文案，口头承诺，空实现」**。
+
+### 取证结论（全部有源码行号支撑）
+
+- **色带提醒**：`ColorBandRemindActivity.java`、`activity_save_number_pictures.xml`、`ribbon_reminding` 文案、
+  `MainActivity:1143` 分支均真实存在，第三批据此补页本身有据；**但** `activity_printer_settings.xml:37`
+  `ribbon_reminding_layout` 为 `android:visibility="gone"`，`MainActivity` 全文只有 `:366 setOnClickListener` 与
+  `:1143 onClick`、**无任何 `setVisibility(0)`**，`onResume:435-488` 的可见性控制不含该项 → **源码恒隐藏**。
+  另源码 `:46` 显示 `MainActivity.serialNumber`（连接时缓存静态值），整页纯 `ShareDataLocal`、无协议下发。
+- **连接门槛**：`MainActivity.onClick` 对需要打印机执行的设置是**入口级硬拦截**——未连接
+  `Toast.makeText(..., R.string.toast6 /* 请先连接打印机 */, 0)` + `return`，**根本不进页面**：
+  `auto_power_off_layout:1019`、`clean_mode_layout:1030`、`wifi_setting_layout:1207`、
+  `router_setting_layout(仅一代):1151`、`ribbon_reminding_layout:1143`、
+  `update_layout/roll:1270/1300`(toast78 同值)。`add_date_setting_layout:1016`、`clear_cache:1038`、
+  `i2_layout`、`switch_printer*`、文档/帮助入口**无门槛**。
+- **源码不存在「先持久化、连接后再补发」机制**：只有纯本地偏好（日期三项、I2 开关、色带统计、
+  `route_info` 历史 SSID/密码、份数/水印/光面绒面）会落盘，且在**打印/配网那一刻作为参数随命令使用**。
+
+### 本版修复（审查报告 §6 全部执行）
+
+| 项 | 处置 |
+|---|---|
+| P0 色带入口 | `SettingsPage` 移除 `RIBBON_REMINDING` 菜单项；`ColorBandRemindPage` 改 `@StorageLink('printerSerial')` 读缓存、删 `getPrinterInfo()` 协议调用，页面作为「不可达但完整实现」保留 |
+| P0 自动关机 | 新增 `requireConnected()`（`toast6` 硬拦截）于 `pickAutoOff`；删除 `'已保存，连接打印机后生效'` **空头承诺**（原实现存 `autoOffSec` 后永无重放）；改为 `openSession → setAutoPowerOff → TOAST43_SETTING_DONE` 即时下发，失败 `TOAST42` / `PRINTER_II_SETSLEEPTIME_FAILURE` |
+| P1 其他门槛 | `WIFI_MODE_SETTINGS` 加 requireConnected；`ROUTER_MODE_SETTINGS` 用 `isGen1()` 仅一代拦（2Pro 走 BLE 不拦，对齐 `:1151-1163`）；清洁模式复用同一函数 |
+| P1 假入口/空实现 | 移除「添加打印机」「打印机内置相册」（设置菜单无对应 id，`AddPrinterActivity` 亦无调用点）、「打印机固件更新」（依赖官方固件包，保留可点即空实现）、「打印机固件降级」（`update_layout_roll` gone）；删除维护页 `'固件升级需完整固件包…暂未开放'` 文案 |
+| P2 自造文案 | 新增 40+ `PrinterText` 常量，逐字取自 `strings.xml`；把打印/排版/相册/维护/编辑/机型/首页/我的页**全部交互提示、状态、进度、报错、对话框、按钮文案**收敛到源码常量；删除鸿蒙平台独有工具能力（调试日志导出/复制/清空、通知授权、光感、缓存）的 11 条自造反馈 Toast，改由 UI 状态自反馈 + `hilog`/`DebugLog` 结构化记录 |
+| P2 双数据源 | 删除 `fujiAutoFix` 与 `i2MasterSwitch` 冗余键；设置页 `i2_switch` 统一 `I2Switch.setMaster` → `masterSwitch`（同步 5 套 classType 开关），`PrintPage.opt.autoEnhance` 改 `I2Switch.fixGet(classTypeOf(printMode))` |
+| 序列号缓存 | `PrinterDiscovery.getPrinterInfo()` 成功时写 `AppStorage('printerSerial'/'firmwareVersion')`；`ConnectPrinterPage.afterConnected()` 触发一次（对齐 `MainActivity.getPrinterInfo2()`） |
+
+### 明确划界（如实标注，不冒充源码文案）
+
+「杜绝自造文案」已覆盖**所有面向用户的交互提示 / 报错 / 状态 / 进度 / 对话框 / 按钮 / Toast**——逐条锚定
+`strings.xml` 资源名。仍保留中文的仅为**鸿蒙页面框架标题与平台能力标签**（`关于`/`通用设置`/`主题`/
+`机型选择` 等 NavBar 标题、`消息通知`/`光感强度`/`调试日志` 设置项标签、权限弹窗、系统通知与实况窗标题、
+`AboutPage` 说明文字）：源码无对应页面/能力，属 UI 结构与平台功能描述，**不是打印机交互文案**；
+其中所有「已保存/已完成/已复制」类反馈 Toast 已删除，避免口头承诺。
+`DebugLog.section('调试日志已开启'/'调试日志已关闭')` 为真机排查依赖的**日志分节锚点**，属日志内容非 UI 文案，保留并标注。
+
+### 验证
+
+- 三套件 **252 / 98 / 78** 全绿；新增 H48–H50 断言锚定 `visibility="gone"`、`toast6` 拦截点、
+  30 组常量逐字比对、I2 单数据源与工具 Toast 清零；同步重写 A1/C2d/C3j/D11-29/H5d/H5e/H7/H13/H30/H36/H39、
+  click D/D2/D3/D-G4 等旧断言（原断言把臆造入口与自造文案固化成"正确实现"）。
+- 两次 `hvigorw assembleHap` 编译冒烟 `BUILD SUCCESSFUL`（16 s 217 ms / 6 s 402 ms），无新增 ArkTS 错误。
+- 版本升至 **0.0.31**（versionCode 10000031 / versionName 0.0.31 / `AppVersion.FALLBACK`）。

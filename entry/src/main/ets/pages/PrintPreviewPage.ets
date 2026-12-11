@@ -74,7 +74,7 @@ export struct PrintPreviewPage {
         title: PrinterText.PRINT_PREVIEW,
         dark: this.dark,
         fontSize: 19,
-        rightText: '下一步',
+        rightText: PrinterText.NEXT_STEP,
         onBack: () => { this.currentPage = this.previewBack.length > 0 ? this.previewBack : 'print'; },
         onRight: () => { this.currentPage = 'print'; }
       })

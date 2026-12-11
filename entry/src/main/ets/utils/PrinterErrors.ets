@@ -283,6 +283,8 @@ export class PrinterText {
   static readonly RESETTING_SUCCESS: string = '重置成功';
   static readonly TWENTY_MINUTES: string = '20分钟';
   static readonly SIXTY_MINUTES: string = '60分钟';
+  /** please_connect_the_printer —— activity_auto_poweroff_setting.xml 的 disconnectText 页面内提示。
+   *  注意与 toast42「请连接打印机，再进行设置」是两个不同资源，不可混用。 */
   static readonly PLEASE_CONNECT_PRINTER: string = '请先连接打印机，再进行设置';
   static readonly TOAST43_SETTING_DONE: string = '设置完成';
   static readonly I2_SETTING_TITLE: string = '富士自动修正功能';
@@ -397,6 +399,86 @@ export class PrinterText {
   static readonly PRINT_COPIES: string = '打印份数：';
   static readonly PRINT_SHEETS: string = '文件数量：';
   static readonly PRINT_SIZE: string = '打印尺寸：';
+
+  // ===== 连接门槛 / 设置结果（MainActivity.onClick 与 AutoPoweroffSetting 的 toast 分支）=====
+  /** toast42 —— AutoPoweroffSetting:154 未连接时禁用开关的页内提示 */
+  static readonly TOAST42_CONNECT_THEN_SET: string = '请连接打印机，再进行设置';
+  /** toast78 —— MainActivity:1273/1284/1302 固件更新/降级分支未连接 */
+  static readonly TOAST78_CONNECT_FIRST: string = '请先连接打印机';
+  /** toast79 —— MainActivity:1282/1294 固件版本已是最新 */
+  static readonly TOAST79_ALREADY_LATEST: string = '当前打印机固件版本已是最新版本。';
+  /** PRINTER_II_SETSLEEPTIME_FAILURE —— 自动关机设置失败 */
+  static readonly SET_SLEEPTIME_FAILURE: string = '设置失败。请重试。';
+
+  // ===== 打印 / 数据处理进展状态（逐字取自 strings.xml，替换原先自造的状态串）=====
+  /** PRINT_BUSY */
+  static readonly PRINT_BUSY: string = '正在打印···';
+  /** DATA_DELIVERY */
+  static readonly DATA_DELIVERY: string = '正在发送···';
+  /** print_done */
+  static readonly PRINT_DONE: string = '打印完成';
+  /** NO_SEL_PHOTO */
+  static readonly NO_SEL_PHOTO: string = '请先选择图片';
+  /** DECODE_FAILURE */
+  static readonly DECODE_FAILURE: string = '图片加载失败，请重新加载相册';
+  /** CREATE_BITMAP_FILE_FORMAT */
+  static readonly CREATE_BITMAP_FILE_FORMAT: string = '照片解码失败';
+  /** PLEASE_WAIT */
+  static readonly PLEASE_WAIT: string = '请稍等···';
+  /** CONNECTING */
+  static readonly CONNECTING: string = '连接中···';
+  /** connecting_now */
+  static readonly CONNECTING_NOW: string = '正在连接···';
+  /** CONN_SUCCESS */
+  static readonly CONN_SUCCESS: string = '连接成功';
+  /** GETTING_DATA_FROM_PRINTER */
+  static readonly GETTING_DATA_FROM_PRINTER: string = '正在从打印机提取数据';
+  /** THUMB_LOADING */
+  static readonly THUMB_LOADING: string = '正在加载图片';
+  /** GET_THUMBNAIL_FAIL */
+  static readonly GET_THUMBNAIL_FAIL: string = '获取缩略图失败';
+  /** ERROR_FIND_NO_STORAGEID */
+  static readonly ERROR_FIND_NO_STORAGEID: string = '获取相册失败，请检查SD卡是否正确插入';
+  /** PLEASE_CONNECT_NETWORK */
+  static readonly PLEASE_CONNECT_NETWORK: string = '请检查打印机连接.';
+  /** auto_power_off —— 自动关机设置页标题 / 菜单项 */
+  static readonly AUTO_POWER_OFF: string = '自动关机设置';
+  /** toast76 —— activity_auto_poweroff_setting.xml 的「关闭」 */
+  static readonly AUTO_OFF_OFF: string = '关闭';
+  /** printer_settings —— 设置侧栏页标题 / 菜单名 */
+  static readonly PRINTER_SETTINGS: string = '打印机设置';
+  /** printer_version —— 设置页首行「打印机软件版本」 */
+  static readonly PRINTER_VERSION: string = '打印机软件版本';
+  /** printer_choose —— 设置页「打印机机型选择」 */
+  static readonly PRINTER_CHOOSE: string = '打印机机型选择';
+  /** printer_connection_state_on —— 设置页连接态 */
+  static readonly PRINTER_CONNECTION_STATE_ON: string = '当前打印机已连接';
+  /** PAPER_JAM_TITLE */
+  static readonly PAPER_JAM_TITLE: string = '卡纸';
+  /** PAPER_JAM_DONE */
+  static readonly PAPER_JAM_DONE: string = '卡纸修复!继续打印当前照片?';
+  /** PAPER_JAM_WAITING */
+  static readonly PAPER_JAM_WAITING: string = '卡纸!请不要离开本页';
+  /** CLEAN_NOW */
+  static readonly CLEAN_NOW: string = '立即清洁';
+  /** CLEAN_MODE_HINT —— 源码清洁模式说明 */
+  static readonly CLEAN_MODE_HINT: string = '你已经打印超过120张，为保证打印质量，建议打开清洁模式，按照提示执行清洁操作.';
+  /** maintain —— 维护区标题 */
+  static readonly MAINTAIN: string = '维护：';
+  /** ERROR_PRINTER_CHECKED —— 错误恢复后提示 */
+  static readonly ERROR_PRINTER_CHECKED: string = '如问题已解决，请重新发送照片.';
+  /** printer_show_info —— 机型选择页提示 */
+  static readonly PRINTER_SHOW_INFO: string = '请选择您的打印机型号：';
+  /** printer_connection_state_off_tip —— 首页未连接提示（源码外层双引号已剥离） */
+  static readonly PRINTER_CONNECTION_OFF_TIP: string = '请确认您手机的WI-FI功能已开启\n并与打印机的WI-FI做联机';
+  /** toast9 —— 选图数量上限 */
+  static readonly TOAST9_MAX_PHOTOS: string = '您所选择的图片数量不能超过9张';
+  /** select_photos —— 相册页标题 */
+  static readonly SELECT_PHOTOS: string = '选择照片';
+  /** print_cancle —— 取消打印提示 */
+  static readonly PRINT_CANCLE: string = '取消打印，请选择返回上页或返回首页，已传送至打印机的照片仍然会被打印出。';
+  /** bledevice_scan_nodevice —— 未扫描到设备 */
+  static readonly BLE_SCAN_NO_DEVICE: string = '未扫描到打印机蓝牙设备，请打开或重置打印机Wi-Fi';
 }
 
 /**

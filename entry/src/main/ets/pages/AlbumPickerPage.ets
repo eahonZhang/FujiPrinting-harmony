@@ -39,7 +39,7 @@ export struct AlbumPickerPage {
   @StorageLink('currentPage') currentPage: string = 'print';
   @StorageLink('pickerMax') pickerMax: number = 9;
   @StorageLink('pickerReturnPage') pickerReturnPage: string = 'print';
-  @StorageLink('pickerTitle') pickerTitle: string = '选择照片';
+  @StorageLink('pickerTitle') pickerTitle: string = PrinterText.SELECT_PHOTOS;
   @StorageLink('selectedModel') selectedModel: string = '小俏印 2Pro';
   @StorageLink('isConnected') isConnected: boolean = false;
 
@@ -128,11 +128,11 @@ export struct AlbumPickerPage {
       }
       this.cells = cells;
       this.groups = this.listMode === 'time' ? this.groupByDate(cells) : this.groupByFile(cells);
-      this.hint = count > PAGE_SIZE ? `共 ${count} 张，仅显示最近 ${PAGE_SIZE} 张` : `共 ${count} 张照片`;
+      this.hint = `${count}${PrinterText.PHOTOS_UNIT}`;
     } catch (err) {
       const e = err as BusinessError;
       hilog.error(DOMAIN, TAG, `load failed: ${JSON.stringify(e)}`);
-      this.hint = '读取相册失败，可改用系统选择器';
+      this.hint = PrinterText.GET_ALBUM_FAILED;
     } finally {
       this.loading = false;
     }
@@ -236,18 +236,18 @@ export struct AlbumPickerPage {
       return;
     }
     if (this.selected.length >= this.pickerMax) {
-      this.hint = `最多选择 ${this.pickerMax} 张`;
+      this.hint = PrinterText.TOAST9_MAX_PHOTOS;
       return;
     }
     const next = this.selected.slice();
     next.push(uri);
     this.selected = next;
-    this.hint = `已选择 ${next.length}/${this.pickerMax} 张`;
+    this.hint = `${next.length}/${this.pickerMax}${PrinterText.PHOTOS_UNIT}`;
   }
 
   private done(): void {
     if (this.selected.length === 0) {
-      this.hint = '请至少选择一张照片';
+      this.hint = PrinterText.NO_SEL_PHOTO;
       return;
     }
     AppStorage.setOrCreate('pickedUris', this.selected.slice());
@@ -307,7 +307,7 @@ export struct AlbumPickerPage {
         title: this.pickerTitle,
         dark: this.dark,
         fontSize: 17,
-        rightText: `完成(${this.selected.length}/${this.pickerMax})`,
+        rightText: `${PrinterText.COMPLETE}(${this.selected.length}/${this.pickerMax})`,
         rightHighlight: this.selected.length > 0,
         onBack: () => { this.currentPage = this.pickerReturnPage; },
         onRight: () => { this.done(); }
@@ -374,7 +374,7 @@ export struct AlbumPickerPage {
       if (this.loading) {
         Column() {
           LoadingProgress().width(32).height(32).color(ThemeHelper.accent(this.dark))
-          Text('正在读取相册…').fontSize(12).fontColor(ThemeHelper.textHint(this.dark)).margin({ top: 10 })
+          Text(PrinterText.THUMB_LOADING).fontSize(12).fontColor(ThemeHelper.textHint(this.dark)).margin({ top: 10 })
         }
         .width('100%')
         .layoutWeight(1)

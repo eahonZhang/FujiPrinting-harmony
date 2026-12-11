@@ -57,7 +57,7 @@ export struct IdPhotoBackgroundPage {
         title: PrinterText.REPLACE_BACKGROUND,
         dark: this.dark,
         fontSize: 19,
-        rightText: '下一步',
+        rightText: PrinterText.NEXT_STEP,
         onBack: () => { this.currentPage = this.composeReturn; },
         onRight: () => { this.currentPage = this.composeReturn; }
       })

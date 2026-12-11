@@ -3,7 +3,6 @@ import { fileIo, picker } from '@kit.CoreFileKit';
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ThemeHelper } from '../utils/ThemeHelper';
-import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 import { PickerHelper } from '../utils/PickerHelper';
 import { NotificationHelper } from '../utils/NotificationHelper';
 import { AppVersion } from '../utils/AppVersion';
@@ -48,17 +47,16 @@ export struct GeneralSettingsPage {
     this.notifPending = false;
     if (!ok) {
       this.notificationEnabled = false;
-      ImmersiveHelper.showToast('未获得通知权限，消息通知已关闭');
-    } else {
-      ImmersiveHelper.showToast('消息通知已开启');
     }
+    // 授权结果由开关状态自反馈；源码无对应交互提示，不使用自造文案
+    hilog.info(DOMAIN, TAG, `notification toggle result=${ok}`);
   }
 
   /** 调试开关：打开时写一条标记，方便在日志里区分开关时段 */
   onDebugToggle(): void {
+    // 「调试日志已开启/关闭」是 DebugLog 的分节锚点（真机排查依赖），属日志内容而非 UI 提示文案
     DebugLog.section(this.debugEnabled ? '调试日志已开启' : '调试日志已关闭');
     this.logLines = DebugLog.readAll().split('\n').length - 1;
-    ImmersiveHelper.showToast(this.debugEnabled ? '调试日志已开启，关键操作将被记录' : '调试日志已关闭');
   }
 
   aboutToAppear(): void {
@@ -70,7 +68,7 @@ export struct GeneralSettingsPage {
   exportLog(): void {
     const text: string = DebugLog.readAll();
     if (text.length === 0) {
-      ImmersiveHelper.showToast('暂无调试日志，请先打开调试开关并复现问题');
+      hilog.info(DOMAIN, TAG, 'exportLog skipped: no debug log');
       return;
     }
     try {
@@ -85,12 +83,10 @@ export struct GeneralSettingsPage {
       } catch (_e) {
         // 副本写入失败不影响剪贴板导出
       }
-      ImmersiveHelper.showToast(`已复制 ${text.length} 字符日志到剪贴板，可直接粘贴发送`);
       hilog.info(DOMAIN, TAG, `debug log exported, ${text.length} chars`);
     } catch (err) {
       const e = err as BusinessError;
       hilog.error(DOMAIN, TAG, `exportLog failed: ${JSON.stringify(e)}`);
-      ImmersiveHelper.showToast('日志导出失败，请重试');
     }
   }
 
@@ -98,7 +94,7 @@ export struct GeneralSettingsPage {
   async saveLogToFile(): Promise<void> {
     const text: string = DebugLog.readAll();
     if (text.length === 0) {
-      ImmersiveHelper.showToast('暂无调试日志，请先打开调试开关并复现问题');
+      hilog.info(DOMAIN, TAG, 'saveLogToFile skipped: no debug log');
       return;
     }
     try {
@@ -119,7 +115,6 @@ export struct GeneralSettingsPage {
       } finally {
         fileIo.closeSync(file.fd);
       }
-      ImmersiveHelper.showToast(`日志已保存为文件（${text.length} 字符）`);
       hilog.info(DOMAIN, TAG, `debug log saved to file, ${text.length} chars`);
     } catch (err) {
       const e = err as BusinessError;
@@ -128,15 +123,13 @@ export struct GeneralSettingsPage {
         return;
       }
       hilog.error(DOMAIN, TAG, `saveLogToFile failed: ${JSON.stringify(e)}`);
-      ImmersiveHelper.showToast('日志保存失败，请重试');
     }
   }
 
   /** 清空日志 */
   clearLog(): void {
     DebugLog.clear();
-    this.logLines = 0;
-    ImmersiveHelper.showToast('调试日志已清空');
+    this.logLines = 0;   // 行数归零即为 UI 反馈，源码无对应完成提示
   }
 
   private computeCacheSize(): string {
@@ -187,8 +180,7 @@ export struct GeneralSettingsPage {
       hilog.error(DOMAIN, TAG, `clearCache failed: ${JSON.stringify(e)}`);
     }
     this.clearing = false;
-    this.cacheSize = this.computeCacheSize();
-    ImmersiveHelper.showToast(`已清理 ${count} 个缓存文件`);
+    this.cacheSize = this.computeCacheSize();   // 缓存数值刷新即为 UI 反馈（源码 cleanCacheDialog 静默）
     hilog.info(DOMAIN, TAG, `cache cleared, ${count} files`);
   }
 
@@ -202,8 +194,7 @@ export struct GeneralSettingsPage {
     const opts: string[] = ['跟随系统', '均衡', '高', '关闭'];
     const vals: string[] = ['adaptive', 'balanced', 'high', 'weak'];
     PickerHelper.showSingle('光感强度', opts, Math.max(0, vals.indexOf(this.lightLevel)), this.dark, (idx: number) => {
-      AppStorage.setOrCreate('immersiveLightLevel', vals[idx]);
-      ImmersiveHelper.showToast('光感强度已切换：' + opts[idx]);
+      AppStorage.setOrCreate('immersiveLightLevel', vals[idx]);   // lightLabel() 刷新即为 UI 反馈
     });
   }
 

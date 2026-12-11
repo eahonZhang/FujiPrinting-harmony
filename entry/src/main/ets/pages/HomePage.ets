@@ -139,13 +139,13 @@ export struct HomePage {
         .margin({ top: 46 })
 
         Text(this.isConnected
-          ? `${this.selectedModel}打印机已连接`
+          ? PrinterText.PRINTER_CONNECTION_STATE_ON
           : `未连接${this.selectedModel}打印机`)
           .fontSize(15)
           .fontColor(ThemeHelper.textSecondary(this.dark))
 
         if (!this.isConnected) {
-          Text('请确认您手机的Wi-Fi功能已开启\n并与打印机的Wi-Fi做联机')
+          Text(PrinterText.PRINTER_CONNECTION_OFF_TIP)
             .fontSize(12)
             .fontColor(ThemeHelper.textHint(this.dark))
             .textAlign(TextAlign.Center)

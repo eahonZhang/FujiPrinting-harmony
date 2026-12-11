@@ -29,7 +29,7 @@ export struct ConnectPrinterPage {
   @State printers: Array<FoundPrinter> = [];
   @State scanning: boolean = false;
   @State connectingAddress: string = '';
-  @State hint: string = '点击下方按钮搜索附近的打印机';
+  @State hint: string = PrinterText.PLEASE_CONNECT_NETWORK;
 
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
   private discovery: PrinterDiscovery = PrinterDiscovery.getInstance();
@@ -54,7 +54,7 @@ export struct ConnectPrinterPage {
       // 与 Index.gotoMode 一致：源码 general_printing → LocalAlbumActivity → PhotoPreviewActivity
       AppStorage.setOrCreate('pickerMax', 9);
       AppStorage.setOrCreate('pickerReturnPage', 'photoPreview');
-      AppStorage.setOrCreate('pickerTitle', '选择照片');
+      AppStorage.setOrCreate('pickerTitle', PrinterText.SELECT_PHOTOS);
       this.currentPage = 'album';
     } else if (mode === '拼图打印') {
       // 与 Index.gotoMode 一致：源码走 PuzzleSelectActivity（拼图模式选择）
@@ -69,18 +69,22 @@ export struct ConnectPrinterPage {
       this.composeMode = 'template';
       AppStorage.setOrCreate('pickerMax', 9);
       AppStorage.setOrCreate('pickerReturnPage', 'templatePreview');
-      AppStorage.setOrCreate('pickerTitle', '选择照片');
+      AppStorage.setOrCreate('pickerTitle', PrinterText.SELECT_PHOTOS);
       this.currentPage = 'album';
     } else {
       this.currentPage = 'home';
     }
+    // 源码 MainActivity 连接成功后 getPrinterInfo2() 读取设备信息并缓存 serialNumber；
+    // 这里等价地缓存到 AppStorage（printerSerial / firmwareVersion），供设置页与打印页直接显示，
+    // 各页面不再各自重复发 Get_Printer_Info_Request。
+    void this.discovery.getPrinterInfo();
   }
 
   onPermResult(): void {
     if (this.permGranted) {
       this.startScan();
     } else {
-      this.hint = '未获得权限，无法发现附近设备';
+      this.hint = PrinterText.BLE_SCAN_NO_DEVICE;
     }
   }
 
@@ -103,7 +107,7 @@ export struct ConnectPrinterPage {
     this.discovery.resetDiscovery();
     this.scanning = true;
     this.printers = [];
-    this.hint = '正在搜索附近的打印机…';
+    this.hint = PrinterText.SCANNING_PRINTER;
 
     // 方式一：mDNS 发现
     this.discovery.startMdnsDiscovery(this.context, (printer: FoundPrinter) => {
@@ -121,7 +125,7 @@ export struct ConnectPrinterPage {
       if (this.printers.length === 0) {
         this.hint = PrinterText.NO_PRINTER_FOUND;
       } else {
-        this.hint = `已发现 ${this.printers.length} 台设备`;
+        this.hint = PrinterText.TOAST38_SCANNING;
       }
       DebugLog.log('ConnectPrinter', `startScan END found=${this.printers.length} hint=${this.hint}`);
     }, 3500);
@@ -130,7 +134,7 @@ export struct ConnectPrinterPage {
   appendPrinter(printer: FoundPrinter): void {
     if (!this.printers.some((p: FoundPrinter) => p.address === printer.address)) {
       this.printers.push(printer);
-      this.hint = `已发现 ${this.printers.length} 台设备`;
+      this.hint = PrinterText.TOAST38_SCANNING;
       DebugLog.log('ConnectPrinter', `FOUND ${printer.name} ${printer.address}:${printer.port} source=${printer.source}`);
     }
   }
@@ -143,7 +147,7 @@ export struct ConnectPrinterPage {
         title: '连接打印机',
         dark: this.dark,
         fontSize: 19,
-        rightText: '取消',
+        rightText: PrinterText.CANCEL,
         onBack: () => { this.currentPage = 'home'; },
         onRight: () => { this.currentPage = 'home'; }
       })
@@ -221,7 +225,7 @@ export struct ConnectPrinterPage {
               .width(40)
               .height(40)
               .color(ThemeHelper.accent(this.dark))
-            Text('正在搜索…')
+            Text(PrinterText.SCANNING_PRINTER)
               .fontSize(13)
               .fontColor(ThemeHelper.textHint(this.dark))
               .margin({ top: 12 })

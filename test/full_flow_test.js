@@ -58,30 +58,24 @@ console.log('\n=== A. 菜单点击回归 ===');
 // A1: 全屏设置页每一项都有 onClick
 // 兼容两种写法：静态项仍走 RowItem('x')，动态值项已内联为 Text('x') 以保证即时刷新。
 // 用「label 出现位置 + 该行专属 action」判定绑定，窗口放宽到内联布局长度，且 action 精确避免误匹配。
+// v0.0.31：菜单清单严格按 activity_printer_settings.xml 的可见项。
+// 显示名仅用于输出；实际锚点用 PrinterText 常量，避免测试把自造中文文案固化成"正确实现"。
+// 已移除：臆造入口「打印机固件更新(空实现)」「打印机内置相册」「添加打印机」、
+// 以及 visibility="gone" 的「剩余色带提醒设置」「打印机固件降级」。
 const menuLabels = [
-  ['打印机机型选择', 'this.pickModel()'],
-  [xmlText('switch_printer'), "this.currentPage = 'wifiJump'"],
-  [xmlText('wifi_mode_settings'), "this.currentPage = 'wifi'"],
-  [xmlText('router_mode_settings'), "this.currentPage = 'wifiRouter'"],
-  ['自动关机设置', 'this.pickAutoOff()'],
-  ['打印机固件更新', "this.currentPage = 'maintenance'"],
-  ['打印机内置相册', "this.currentPage = 'printerAlbum'"],
-  [xmlText('add_date_setting'), "this.currentPage = 'addDate'"]
+  ['打印机机型选择', 'this.pickModel()', 'Text(PrinterText.PRINTER_CHOOSE)'],
+  ['连接打印机', "this.currentPage = 'wifiJump'", 'RowItem(PrinterText.SWITCH_PRINTER'],
+  ['打印机Wi-Fi热点设置', "this.currentPage = 'wifi'", 'RowItem(PrinterText.WIFI_MODE_SETTINGS'],
+  ['路由器模式设置', "this.currentPage = 'wifiRouter'", 'RowItem(PrinterText.ROUTER_MODE_SETTINGS'],
+  ['自动关机设置', 'this.pickAutoOff()', 'Text(PrinterText.AUTO_POWER_OFF)'],
+  ['照片增加日期设置', "this.currentPage = 'addDate'", 'RowItem(PrinterText.ADD_DATE_SETTING'],
+  ['清洁模式', "this.currentPage = 'cleanMode'", 'RowItem(PrinterText.CLEAN_MODE'],
+  ['使用帮助', "this.currentPage = 'web'", 'RowItem(PrinterText.HELP'],
+  ['清理缓存', 'this.showClearDialog = true', 'RowItem(PrinterText.CLEAR_CACHE']
 ];
-// 源码文案常量形态：this.RowItem(PrinterText.XXX, '', true)
-// 键取自 strings.xml 资源值，值为 PrinterErrors 常量名（菜单项用 wifi_mode_settings/router_mode_settings）
-const textConst = {
-  [xmlText('switch_printer')]: 'SWITCH_PRINTER',
-  [xmlText('wifi_mode_settings')]: 'WIFI_MODE_SETTINGS',
-  [xmlText('router_mode_settings')]: 'ROUTER_MODE_SETTINGS',
-  [xmlText('add_date_setting')]: 'ADD_DATE_SETTING'
-};
-for (const [label, action] of menuLabels) {
-  const atText = settings.indexOf(`Text('${label}'`);
-  const atRow = settings.indexOf(`RowItem('${label}'`);
-  const atConst = textConst[label] ? settings.indexOf(`RowItem(PrinterText.${textConst[label]}`) : -1;
-  const at = Math.max(atText, atRow, atConst);
-  const window = at >= 0 ? settings.slice(at, at + 800) : '';
+for (const [label, action, anchor] of menuLabels) {
+  const at = settings.indexOf(anchor);
+  const window = at >= 0 ? settings.slice(at, at + 900) : '';
   check(`A1 设置页「${label}」有点击`, at >= 0 && window.includes(action));
 }
 
@@ -170,11 +164,14 @@ check('C2b 我的页通用设置不再打开 drawerOpen',
   !/drawerOpen\s*=\s*true/.test(profile));
 check('C2c Index 不再挂载 SettingsDrawer 侧边栏',
   !/SettingsDrawer/.test(index));
-check('C2d 设置页后续目标均为全屏子页（机型选择改为底部下拉，不再跳 model 页）',
-  ['wifi', 'wifiRouter', 'maintenance', 'printerAlbum', 'wifiJump', 'addPrinter',
-   'addDate', 'colorBand', 'cleanMode', 'web'].every((p) =>
+check('C2d 设置页跳转目标仅剩源码可见菜单项（隐藏/臆造/空实现入口全部移除）',
+  ['wifi', 'wifiRouter', 'wifiJump', 'addDate', 'cleanMode', 'web'].every((p) =>
     new RegExp(`currentPage\\s*=\\s*'${p}'`).test(settings))
-  && /pickModel\(\)/.test(settings));
+  && /pickModel\(\)/.test(settings)
+  && !/currentPage\s*=\s*'colorBand'/.test(settings)
+  && !/currentPage\s*=\s*'addPrinter'/.test(settings)
+  && !/currentPage\s*=\s*'printerAlbum'/.test(settings)
+  && !/currentPage\s*=\s*'maintenance'/.test(settings));
 check('C2e 设置页顶部返回栏（统一 NavBar，标题居中+左上箭头，非抽屉收起）',
   /NavBar\(\{[\s\S]{0,200}?onBack:[\s\S]{0,120}?currentPage\s*=\s*'profile'/.test(settings)
   && /textAlign\(TextAlign\.Center\)/.test(fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/components/NavBar.ets'), 'utf8')));
@@ -200,7 +197,7 @@ check('C3h 弹簧动画 Curve.Friction（Tab 切换 + 机型卡片选中）',
 check('C3i 光感阴影/流光用于选中卡片与确定按钮',
   /\.shadow\(/.test(model) && /FlowLight|shadow/i.test(immersive));
 check('C3j ★设置页标题栏透明背景无横框色差（NavBar 不传 barBg/blurLevel，与主题/关于页一致）',
-  /NavBar\(\{ title: '打印设置'/.test(settings)
+  /NavBar\(\{ title: PrinterText\.PRINTER_SETTINGS/.test(settings)
   && !/blurLevel:/.test(settings)
   && !/barBg:/.test(settings));
 check('C3k Tab key 随主题/光感重建', /\.key\(/.test(index));
@@ -565,13 +562,20 @@ check('D11-29 ★维护/设置 NACK 文案对齐源码 CONNECT；Wi-Fi 页 v0.0.
     const mtn = read('entry/src/main/ets/pages/MaintenancePage.ets');
     const wifi = read('entry/src/main/ets/pages/WifiPage.ets');
     const set = read('entry/src/main/ets/pages/SettingsPage.ets');
-    return !/打印机未确认/.test(mtn + wifi + set)
-      && (mtn.match(/PrinterText\.CONNECT/g) || []).length >= 4
-      // v0.0.29：Wi-Fi 页不再用笼统的 CONNECT 兜底，错误分别取 toast50/toast45/toast46
+    // 只检测代码行，注释里说明「已移除某自造文案」不应算残留
+    const codeOnly = (t) => t.split('\n').filter(l => !l.trim().startsWith('//') && !l.trim().startsWith('*')).join('\n');
+    const code = codeOnly(mtn + wifi + set);
+    return !/打印机未确认/.test(code)
+      // v0.0.31：杜绝自造文案，交互结果一律取 strings.xml 的 toast43/44/42/47 等源码常量
+      && !/已保存，连接打印机后生效|自动关机已设置|清洁指令已执行|卡纸恢复指令已执行|打印机已复位|正在执行卡纸恢复|正在复位打印机|需官方固件包，暂未开放|固件升级需完整固件包/.test(code)
+      && /PrinterText\.TOAST43_SETTING_DONE/.test(mtn)
+      && /PrinterText\.TOAST44_CLEAN_DONE/.test(mtn)
+      && /PrinterText\.SET_SLEEPTIME_FAILURE/.test(mtn)
+      && /PrinterText\.TOAST42_CONNECT_THEN_SET/.test(set)
+      // v0.0.29：Wi-Fi 页错误分别取 toast50/toast45/toast46
       && /PrinterText\.TOAST50_SECURITY_FAIL/.test(wifi)
       && /PrinterText\.TOAST_ROUTE_OFF_FAIL/.test(wifi)
       && /PrinterText\.TOAST_ROUTE_SWITCH_FAIL/.test(wifi)
-      && (set.match(/PrinterText\.CONNECT/g) || []).length >= 2
       && /PrinterErrors/.test(set);
   })());
 
@@ -659,9 +663,10 @@ check('F2-6 完成通知取走文案用 REMOVE_PHOTO',
 check('F2-7 选图提示 3 处全用 SELECT_PHOTO',
   (printPage.match(/PrinterText\.SELECT_PHOTO/g) || []).length >= 3
   && !/请选择要打印的照片/.test(printPage));
-// F3: 第 8 处空相册源码无精确对应，保留原样并在报告中说明（不臆造套用错误文案）
-check('F3 空相册提示保留（源码无对应，不做臆造替换）',
-  /打印机内置存储中没有照片/.test(album));
+// F3 v0.0.31：空相册分支不再使用自造中文，收敛到源码 GET_ALBUM_NAME_NUMBERS_FAILED
+check('F3 空相册提示改为源码 GET_ALBUM_FAILED（杜绝自造文案）',
+  /this\.hint = PrinterText\.GET_ALBUM_FAILED/.test(album)
+  && !/打印机内置存储中没有照片|相册中有 \$\{meta\.count\} 张照片/.test(album));
 
 console.log('\n=== G. 调试日志导出：剪贴板 + 另存为 txt 文件（0.0.15）===');
 check('G1 import 含 picker（CoreFileKit 导出，SDK 已核实）',
@@ -722,13 +727,14 @@ check('H5c 日期设置页不再用 setTimeout，走 PickerHelper 统一回调',
   && !/pickDateStamp[\s\S]{0,300}?setTimeout/.test(settings));
 check('H5d 日期水印/富士自动修正纳入 SettingsStore 持久化（跨重启保留选择）',
   /\{\s*key:\s*'dateStampMode'/.test(settingsStore)
-  && /\{\s*key:\s*'fujiAutoFix'/.test(settingsStore));
+  && /\{\s*key:\s*'masterSwitch'/.test(settingsStore)
+  && /I2Switch\.setMaster/.test(settings));
 // H5e-H5f: 冷启动丢设置根因修复 —— 全部用户偏好改用 SettingsStore(preferences+flush) 可靠持久化
 check('H5e 全部用户偏好键纳入 SettingsStore（机型/调试/自动关机/日期/富士修正/光感/通知）',
   /\{\s*key:\s*'debugEnabled'/.test(settingsStore)
   && /\{\s*key:\s*'autoOffSec'/.test(settingsStore)
   && /\{\s*key:\s*'dateStampMode'/.test(settingsStore)
-  && /\{\s*key:\s*'fujiAutoFix'/.test(settingsStore)
+  && /\{\s*key:\s*'masterSwitch'/.test(settingsStore)
   && /\{\s*key:\s*'selectedModel'/.test(settingsStore)
   && /\{\s*key:\s*'immersiveLightLevel'/.test(settingsStore)
   && /\{\s*key:\s*'notificationEnabled'/.test(settingsStore)
@@ -758,8 +764,8 @@ check('H6 日期选择器仍写回 dateStampMode（off/date/datetime 三态）',
 
 // H7-H12: 问题3 两个 WiFi 页面拆分 + 自动读取 + 源码报文/文案
 check('H7 两个入口分别指向 wifi 与 wifiRouter（菜单项锚定 wifi_mode_settings/router_mode_settings）',
-  /RowItem\(PrinterText\.WIFI_MODE_SETTINGS[\s\S]{0,160}?currentPage = 'wifi'/.test(settings)
-  && /RowItem\(PrinterText\.ROUTER_MODE_SETTINGS[\s\S]{0,160}?currentPage = 'wifiRouter'/.test(settings)
+  /RowItem\(PrinterText\.WIFI_MODE_SETTINGS[\s\S]{0,400}?currentPage = 'wifi'/.test(settings)
+  && /RowItem\(PrinterText\.ROUTER_MODE_SETTINGS[\s\S]{0,400}?currentPage = 'wifiRouter'/.test(settings)
   && stringsXml.includes(`name="wifi_mode_settings">${xmlText('wifi_mode_settings')}<`)
   && stringsXml.includes(`name="router_mode_settings">${xmlText('router_mode_settings')}<`));
 check('H8 Index 渲染两个 mode 的 WifiPage（ap/router）',
@@ -781,8 +787,8 @@ check('H12 两页标题逐字取自源码 wifi_settings/router_settings',
 
 // H13-H15: 问题4 动态值 @Builder 按值传参导致「设置当下不刷新、退出重进才变」→ 内联直读状态修复
 check('H13 SettingsPage 机型/自动关机/日期动态值内联为 Text 直读状态（不再走 RowItem value 参数）',
-  /Text\('打印机机型选择'\)[\s\S]{0,400}?Text\(this\.selectedModel\)/.test(settings)
-  && /Text\('自动关机设置'\)[\s\S]{0,400}?Text\(this\.autoOffLabel\(\)\)/.test(settings)
+  /Text\(PrinterText\.PRINTER_CHOOSE\)[\s\S]{0,400}?Text\(this\.selectedModel\)/.test(settings)
+  && /Text\(PrinterText\.AUTO_POWER_OFF\)[\s\S]{0,400}?Text\(this\.autoOffLabel\(\)\)/.test(settings)
   // v0.0.30：日期设置菜单改为跳 AddDateActivity 语义页，格式/位置/颜色在那页设置
   && /RowItem\(PrinterText\.ADD_DATE_SETTING/.test(settings));
 check('H14 GeneralSettingsPage 光感/缓存/日志行数动态值内联直读状态',
@@ -1006,9 +1012,11 @@ check('H30 ★第一批纠偏：菜单文案锚定 strings.xml 资源名，挤�
     .test(read('reference/android/resources/res/layout/activity_printer_settings.xml'))
   // 布局层：RowItem 的 label 限行 + 省略 + 100% 宽，不靠缩短文案
   && /Text\(label\)[\s\S]{0,320}?\.width\('100%'\)[\s\S]{0,320}?\.maxLines\(2\)[\s\S]{0,320}?TextOverflow\.Ellipsis/.test(settings)
-  // 测试自身锚点：menuLabels 用 xmlText(资源名) 生成，不再写死实现文案
-  && /\[xmlText\('wifi_mode_settings'\)/.test(read('test/full_flow_test.js'))
-  && /\[xmlText\('router_mode_settings'\)/.test(read('test/full_flow_test.js')));
+  // 测试自身锚点：menuLabels 用 PrinterText 常量名锚定，不再写死实现中文文案
+  && /'RowItem\(PrinterText\.WIFI_MODE_SETTINGS'/.test(read('test/full_flow_test.js'))
+  && /'RowItem\(PrinterText\.ROUTER_MODE_SETTINGS'/.test(read('test/full_flow_test.js'))
+  // 固件/内置相册等臆造入口的移除由 C2d / H36 直接对实现断言，避免测试自指
+  );
 
 // ===== 第二批：模板打印链（v0.0.30）=====
 const templateCatalog = read('entry/src/main/ets/utils/TemplateCatalog.ets');
@@ -1114,7 +1122,8 @@ const homeSrc3 = read('entry/src/main/ets/pages/HomePage.ets');
 const generalSrc3 = read('entry/src/main/ets/pages/GeneralSettingsPage.ets');
 const maintenanceSrc = read('entry/src/main/ets/pages/MaintenancePage.ets');
 
-check('H36 ★设置侧栏 5 个新入口按源码 Activity 接入路由与返回栈',
+check('H36 ★设置侧栏入口按 activity_printer_settings.xml 可见性收敛（隐藏/臆造项不出菜单）',
+  // 五个源码 Activity 的页面代码与路由保留（不可达但完整实现），但设置页不再给隐藏项造入口
   ['AddDatePage', 'CleanModePage', 'ColorBandRemindPage', 'WifiJumpPage', 'AddPrinterPage']
     .every(n => index.includes(`import { ${n} }`))
   && ["pageStage === 'addDate'", "pageStage === 'cleanMode'", "pageStage === 'colorBand'",
@@ -1122,13 +1131,17 @@ check('H36 ★设置侧栏 5 个新入口按源码 Activity 接入路由与返�
   && ["from === 'addDate'", "from === 'cleanMode'"].every(s => index.includes(s))
   // MainActivity:1186 switch_printer_layout → PrinterWifiJumpActivity
   && /RowItem\(PrinterText\.SWITCH_PRINTER[\s\S]{0,160}?currentPage = 'wifiJump'/.test(settings)
-  // MainActivity:1143 ribbon_reminding_layout → ColorBandRemindActivity
-  && /RowItem\(PrinterText\.RIBBON_REMINDING[\s\S]{0,160}?currentPage = 'colorBand'/.test(settings)
-  // MainActivity:1030 clean_mode_layout → CleanModeActivity（未连接 toast6）
-  && /RowItem\(PrinterText\.CLEAN_MODE[\s\S]{0,300}?PrinterText\.TOAST6_CONNECT_FIRST[\s\S]{0,160}?currentPage = 'cleanMode'/.test(settings)
-  && [['SWITCH_PRINTER', 'switch_printer'], ['RIBBON_REMINDING', 'ribbon_reminding'],
-      ['CLEAN_MODE', 'clean_mode'], ['ADD_DATE_SETTING', 'add_date_setting'],
-      ['UPDATE_FIRMWARE_ROLL', 'update_firmware_roll'], ['HELP', 'help'], ['CLEAR_CACHE', 'clear_cache']]
+  // ribbon_reminding_layout(activity_printer_settings.xml:37) visibility="gone" 且无 setVisibility(0) → 恒隐藏
+  && !/RowItem\(PrinterText\.RIBBON_REMINDING/.test(settings)
+  // update_layout_roll 同样 gone；update_layout 依赖官方固件包无法实现，按「杜绝空实现」不显示
+  && !/RowItem\(PrinterText\.UPDATE_FIRMWARE_ROLL/.test(settings)
+  && !/RowItem\('打印机固件更新'/.test(settings)
+  && !/RowItem\('打印机内置相册'/.test(settings)
+  && !/RowItem\(PrinterText\.ADD_PRINTER/.test(settings)
+  // MainActivity:1030 clean_mode_layout → CleanModeActivity（未连接 toast6 硬拦截）
+  && /RowItem\(PrinterText\.CLEAN_MODE[\s\S]{0,400}?requireConnected\(\)[\s\S]{0,160}?currentPage = 'cleanMode'/.test(settings)
+  && [['SWITCH_PRINTER', 'switch_printer'], ['CLEAN_MODE', 'clean_mode'],
+      ['ADD_DATE_SETTING', 'add_date_setting'], ['HELP', 'help'], ['CLEAR_CACHE', 'clear_cache']]
     .every(([k, n]) => printerTextSrc.includes(`${k}: string = '${xmlText(n)}'`)));
 
 check('H37 ★AddDateActivity 三组候选值与日期水印闭环',
@@ -1178,7 +1191,7 @@ check('H38 ★CleanModeActivity 4 步引导 + ColorBandRemindActivity 整页',
 
 check('H39 ★自动关机时长统一到源码 20/60 分钟，两处口径一致',
   // AddDateActivity 之外：AutoPoweroffSetting 的 twenty_minutes / sixty_minutes
-  /\[PrinterText\.TWENTY_MINUTES, PrinterText\.SIXTY_MINUTES, '从不'\]/.test(settings)
+  /\[PrinterText\.TWENTY_MINUTES, PrinterText\.SIXTY_MINUTES, PrinterText\.AUTO_OFF_OFF\]/.test(settings)
   && /\[1200, 3600, 0xFFFF\]/.test(settings)
   && /PrinterText\.TWENTY_MINUTES/.test(maintenanceSrc)
   && /PrinterText\.SIXTY_MINUTES/.test(maintenanceSrc)
@@ -1186,7 +1199,9 @@ check('H39 ★自动关机时长统一到源码 20/60 分钟，两处口径一�
   && !/Text\('10 分钟'\)/.test(maintenanceSrc) && !/Text\('30 分钟'\)/.test(maintenanceSrc)
   && !/\[600, 1800/.test(settings)
   && printerTextSrc.includes(`TWENTY_MINUTES: string = '${xmlText('twenty_minutes')}'`)
-  && printerTextSrc.includes(`SIXTY_MINUTES: string = '${xmlText('sixty_minutes')}'`));
+  && printerTextSrc.includes(`SIXTY_MINUTES: string = '${xmlText('sixty_minutes')}'`)
+  && printerTextSrc.includes(`AUTO_OFF_OFF: string = '${xmlText('toast76')}'`)
+  && printerTextSrc.includes(`AUTO_POWER_OFF: string = '${xmlText('auto_power_off')}'`));
 
 check('H40 ★六个文档入口 + 源码 HTML 资源 + 帮助浮层 + 首开协议对话框',
   // MainActivity:1225-1266 六入口，逐条 openDoc(key) 与源码标题常量
@@ -1425,6 +1440,81 @@ check('H47 ★2Pro 风景/人物色彩与 cancel 边界（不臆造 AvocadoManag
   && [['PRINT_SCENERY', 'print_scenery'], ['PRINT_FIGURE', 'print_figure'],
       ['PRINT_COPIES', 'print_copies'], ['PRINT_SHEETS', 'print_sheets'], ['PRINT_SIZE', 'print_size']]
     .every(([k, n]) => printerTextSrc.includes(`${k}: string = '${xmlText(n)}'`)));
+
+
+// ===== v0.0.31：按全量功能审查结论纠偏（连接门槛 / 隐藏入口 / 杜绝自造文案）=====
+const mainActivitySrc = read('reference/android/sources/com/asdc/fushi/ui/MainActivity.java');
+const printerSettingsLayout = read('reference/android/resources/res/layout/activity_printer_settings.xml');
+const colorBandRemindSrc = read('entry/src/main/ets/pages/ColorBandRemindPage.ets');
+const generalSrc4 = read('entry/src/main/ets/pages/GeneralSettingsPage.ets');
+const codeOnly = (t) => t.split('\n').filter(l => !l.trim().startsWith('//') && !l.trim().startsWith('*')).join('\n');
+
+check('H48 ★设置域入口级 toast6 硬拦截 + 自动关机即时下发（无「连接后生效」空头承诺）',
+  xmlText('toast6') === '请先连接打印机'
+  && printerTextSrc.includes(`TOAST6_CONNECT_FIRST: string = '${xmlText('toast6')}'`)
+  // 统一入口级拦截函数：MainActivity.onClick 未连接 Toast(toast6) + return，根本不进页面
+  && /private requireConnected\(\): boolean \{[\s\S]{0,220}?PrinterText\.TOAST6_CONNECT_FIRST/.test(settings)
+  && /private pickAutoOff\(\): void \{[\s\S]{0,220}?requireConnected\(\)/.test(settings)
+  && /RowItem\(PrinterText\.WIFI_MODE_SETTINGS[\s\S]{0,320}?requireConnected\(\)/.test(settings)
+  && /isGen1\(\) && !this\.requireConnected\(\)/.test(settings)
+  && /RowItem\(PrinterText\.CLEAN_MODE[\s\S]{0,320}?requireConnected\(\)/.test(settings)
+  // 源码四个分支的 isConnecting 拦截
+  && /case R\.id\.auto_power_off_layout[\s\S]{0,320}?isConnecting/.test(mainActivitySrc)
+  && /case R\.id\.clean_mode_layout[\s\S]{0,320}?isConnecting/.test(mainActivitySrc)
+  && /case R\.id\.wifi_setting_layout[\s\S]{0,320}?isConnecting/.test(mainActivitySrc)
+  && /case R\.id\.ribbon_reminding_layout[\s\S]{0,320}?isConnecting/.test(mainActivitySrc)
+  // 确认时才即时下发，成功后才写 autoOffSec 与提示（toast43）
+  && /setAutoPowerOff\(seconds\)[\s\S]{0,320}?TOAST43_SETTING_DONE/.test(settings)
+  && printerTextSrc.includes(`TOAST43_SETTING_DONE: string = '${xmlText('toast43')}'`)
+  && printerTextSrc.includes(`TOAST42_CONNECT_THEN_SET: string = '${xmlText('toast42')}'`)
+  // 杜绝口头承诺：源码不存在「先持久化、连接后补发」机制
+  && !/已保存，连接打印机后生效|自动关机已设置/.test(codeOnly(settings + maintenance)));
+
+check('H49 ★隐藏/臆造入口按 activity_printer_settings.xml 可见性收敛 + 序列号改读缓存',
+  // 布局证据：全布局仅 ribbon_reminding_layout / update_layout_roll 为 gone
+  /android:id="@id\/ribbon_reminding_layout"[^>]*android:visibility="gone"/.test(printerSettingsLayout)
+  && /android:id="@id\/update_layout_roll"[^>]*android:visibility="gone"/.test(printerSettingsLayout)
+  && !/ribbonRemindingLayout\.setVisibility\(0\)/.test(mainActivitySrc)
+  // 设置页不再暴露隐藏项 / 臆造项 / 空实现项
+  && !/RowItem\(PrinterText\.RIBBON_REMINDING/.test(settings)
+  && !/RowItem\(PrinterText\.UPDATE_FIRMWARE_ROLL/.test(settings)
+  && !/RowItem\('打印机固件更新'/.test(settings)
+  && !/RowItem\('打印机内置相册'/.test(settings)
+  && !/RowItem\(PrinterText\.ADD_PRINTER/.test(settings)
+  // ColorBandRemindActivity:46 显示缓存序列号，本页不发任何协议
+  && /@StorageLink\('printerSerial'\)/.test(colorBandRemindSrc)
+  && !/getPrinterInfo\(/.test(codeOnly(colorBandRemindSrc))
+  && !/PrinterDiscovery/.test(codeOnly(colorBandRemindSrc))
+  && /AppStorage\.setOrCreate\('printerSerial', info\.serial\)/.test(discovery)
+  && /void this\.discovery\.getPrinterInfo\(\)/.test(connect));
+
+check('H50 ★杜绝自造文案：交互状态串逐字锚定 strings.xml / I2 单数据源 / 工具反馈 Toast 清零',
+  // 新增常量逐字等于源码资源值
+  [['TOAST6_CONNECT_FIRST','toast6'], ['TOAST42_CONNECT_THEN_SET','toast42'],
+   ['TOAST43_SETTING_DONE','toast43'], ['TOAST44_CLEAN_DONE','toast44'],
+   ['TOAST78_CONNECT_FIRST','toast78'], ['TOAST79_ALREADY_LATEST','toast79'],
+   ['SET_SLEEPTIME_FAILURE','PRINTER_II_SETSLEEPTIME_FAILURE'],
+   ['PRINT_BUSY','PRINT_BUSY'], ['DATA_DELIVERY','DATA_DELIVERY'], ['PRINT_DONE','PRINT_DONE'],
+   ['NO_SEL_PHOTO','NO_SEL_PHOTO'], ['DECODE_FAILURE','DECODE_FAILURE'],
+   ['GETTING_DATA_FROM_PRINTER','GETTING_DATA_FROM_PRINTER'], ['THUMB_LOADING','THUMB_LOADING'],
+   ['GET_THUMBNAIL_FAIL','GET_THUMBNAIL_FAIL'], ['PLEASE_WAIT','PLEASE_WAIT'],
+   ['CONNECTING_NOW','connecting_now'], ['CONN_SUCCESS','CONN_SUCCESS'],
+   ['AUTO_OFF_OFF','toast76'], ['AUTO_POWER_OFF','auto_power_off'],
+   ['PRINTER_SETTINGS','printer_settings'], ['PRINTER_VERSION','printer_version'],
+   ['PRINTER_CHOOSE','printer_choose'], ['PRINTER_CONNECTION_STATE_ON','printer_connection_state_on'],
+   ['PAPER_JAM_TITLE','PAPER_JAM_TITLE'], ['CLEAN_NOW','CLEAN_NOW'],
+   ['MAINTAIN','maintain'], ['TOAST9_MAX_PHOTOS','toast9'], ['SELECT_PHOTOS','select_photos']]
+    .every(([k, n]) => printerTextSrc.includes(`${k}: string = '${xmlText(n)}'`))
+  // 打印/排版/相册/维护的状态串不再写死中文
+  && !/正在打印 \$\{|正在发送到打印机|打印完成，共|请先选择照片|正在读取打印机状态|清洁指令已执行|排版合成失败|共 \$\{count\} 张/.test(
+       codeOnly(printPage + compose + maintenance + album + connect + printPageSrc))
+  // I2 单数据源：不再有 fujiAutoFix / i2MasterSwitch 第二套键
+  && !/fujiAutoFix|i2MasterSwitch/.test(codeOnly(settingsStore + index + printPage + settings))
+  && /I2Switch\.setMaster\(isOn\)/.test(settings)
+  && /I2Switch\.fixGet\(I2Switch\.classTypeOf\(this\.printMode\)\)/.test(printPage)
+  // 鸿蒙平台独有工具能力（调试日志/通知授权/光感/缓存）：不再弹自造反馈 Toast
+  && !/ImmersiveHelper\.showToast/.test(generalSrc4)
+  && !/import \{ ImmersiveHelper \}/.test(generalSrc4));
 
 console.log(`\n=== 结果：${pass} 通过，${fail} 失败 ===\n`);
 process.exit(fail === 0 ? 0 : 1);
