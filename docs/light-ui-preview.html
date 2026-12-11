@@ -300,8 +300,7 @@ function renderBefore(){
       <div class="modegrid" style="grid-template-columns:1fr 1fr">${['一般打印','拼图打印','证件照打印','模板打印'].map(m=>`<div style="text-align:center;padding:20px 0;font-size:14px">▧<br>${m}</div>`).join('')}</div>
       <div class="conn">🖨<br>未连接小俏印（一代）打印机</div></div>`;
   }
-  el.style.background=bg;
-  el.setAttribute('style', el.getAttribute('style')+';'+cssVars(dark,t));
+  el.setAttribute('style', 'background:'+bg+';'+cssVars(dark,t));
   el.innerHTML = navHtml(state.page==='date'?'照片增加日期设置':state.page==='settings'?'打印机设置':'', dark, t) + inner;
 }
 
@@ -342,8 +341,7 @@ function renderAfter(){
         <span style="font-size:11.5px;color:var(--hint)">请确认您手机的WI-FI功能已开启 · 并与打印机的WI-FI做联机</span></div>
     </div>`;
   }
-  el.style.background=bg;
-  el.setAttribute('style', el.getAttribute('style')+';'+cssVars(dark,t));
+  el.setAttribute('style', 'background:'+bg+';'+cssVars(dark,t));
   el.innerHTML = ambientHtml(t) + navHtml(state.page==='date'?'照片增加日期设置':state.page==='settings'?'打印机设置':'', dark, t) + inner;
   bindAfter();
 }
