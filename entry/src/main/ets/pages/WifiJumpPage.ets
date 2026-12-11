@@ -3,6 +3,7 @@ import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
 import { common, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { AmbientLight } from '../components/AmbientLight';
 
 /**
  * 连接打印机（跳手机系统 Wi-Fi 设置）页 —— 严格对齐安卓 PrinterWifiJumpActivity（79 行）。
@@ -23,6 +24,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 @Component
 export struct WifiJumpPage {
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void { this.themeTick += 1; }
   @StorageLink('currentPage') currentPage: string = 'wifiJump';
@@ -41,6 +43,7 @@ export struct WifiJumpPage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       NavBar({
         title: PrinterText.SWITCH_PRINTER,
         dark: this.dark,

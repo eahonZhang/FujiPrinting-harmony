@@ -9,6 +9,8 @@ import { AppVersion } from '../utils/AppVersion';
 import { DebugLog } from '../utils/DebugLog';
 import { NavBar } from '../components/NavBar';
 import { PrinterText } from '../utils/PrinterErrors';
+import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 const TAG: string = 'GeneralSettingsPage';
 const DOMAIN: number = 0x0000;
@@ -272,6 +274,7 @@ export struct GeneralSettingsPage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       NavBar({ title: '通用设置', dark: this.dark, fontSize: 18, onBack: () => {
         this.currentPage = 'profile';
       } })
@@ -418,7 +421,13 @@ export struct GeneralSettingsPage {
           .margin({ top: 24, bottom: 40 })
         }
         .width('100%')
-        .padding({ left: 20, right: 20 })
+        .padding({ left: 14, right: 14, top: 6, bottom: 6 })
+        .backgroundColor(LightStyle.glassBg(this.dark, this.lightLevel))
+        .backdropBlur(LightStyle.blurRadius(this.lightLevel))
+        .border({ width: 1, color: LightStyle.glassEdge(this.dark, this.lightLevel) })
+        .borderRadius(20)
+        .shadow({ radius: LightStyle.shadowRadius(this.lightLevel), color: LightStyle.shadowColor(this.dark, this.lightLevel), offsetX: 0, offsetY: 8 })
+        .margin({ left: 16, right: 16, top: 12, bottom: 24 })
       }
       .scrollable(ScrollDirection.Vertical)
       .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })

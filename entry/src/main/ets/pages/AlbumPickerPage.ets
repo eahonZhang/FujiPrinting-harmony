@@ -8,6 +8,7 @@ import { ImageUtil } from '../utils/ImageUtil';
 import { NavBar } from '../components/NavBar';
 import { PrinterText } from '../utils/PrinterErrors';
 import { camera, cameraPicker } from '@kit.CameraKit';
+import { AmbientLight } from '../components/AmbientLight';
 
 const TAG: string = 'AlbumPickerPage';
 const DOMAIN: number = 0x0000;
@@ -34,6 +35,7 @@ interface PhotoGroup {
 export struct AlbumPickerPage {
   // 主题唯一驱动源，对齐 legado3-harmony
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void { this.themeTick += 1; }
   @StorageLink('currentPage') currentPage: string = 'print';
@@ -303,6 +305,7 @@ export struct AlbumPickerPage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       NavBar({
         title: this.pickerTitle,
         dark: this.dark,

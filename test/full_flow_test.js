@@ -1516,5 +1516,116 @@ check('H50 ★杜绝自造文案：交互状态串逐字锚定 strings.xml / I2 
   && !/ImmersiveHelper\.showToast/.test(generalSrc4)
   && !/import \{ ImmersiveHelper \}/.test(generalSrc4));
 
+// =====================================================================
+// L 系列：v0.0.32 光感 UI 升级回归 —— 语义/连接门槛/文案零改动 + 光感全站真实生效
+// 用户约束：提示文案、连接门槛、语义逻辑必须完整对齐源码；仅布局/交互/光感可优化。
+// =====================================================================
+console.log('\n--- L 系列：光感 UI 升级（语义/门槛/文案零改动）---');
+const lightStyleSrc = read('entry/src/main/ets/utils/LightStyle.ets');
+const ambientSrc = read('entry/src/main/ets/components/AmbientLight.ets');
+const navbarSrc2 = read('entry/src/main/ets/components/NavBar.ets');
+const pagesDir = path.join(ROOT, 'entry/src/main/ets/pages');
+const allPageFiles = fs.readdirSync(pagesDir).filter((f) => f.endsWith('.ets'));
+const litPages = allPageFiles.filter((f) =>
+  read(`entry/src/main/ets/pages/${f}`).includes('AmbientLight({ dark'));
+const addDateCode = codeOnly(addDatePage);
+const settingsCode = codeOnly(settings);
+
+// L1 光感设计令牌：四档强度真实派生视觉参数，weak 关闭
+check('L1 ★LightStyle 四档强度真实生效（high>balanced>adaptive>weak=0，weak 关闭光感）',
+  /LEVEL_HIGH: string = 'high'/.test(lightStyleSrc)
+  && /LEVEL_BALANCED: string = 'balanced'/.test(lightStyleSrc)
+  && /LEVEL_WEAK: string = 'weak'/.test(lightStyleSrc)
+  && /return level !== LightStyle\.LEVEL_WEAK/.test(lightStyleSrc)
+  && /return 1\.0/.test(lightStyleSrc) && /return 0\.68/.test(lightStyleSrc)
+  && /return 0\.46/.test(lightStyleSrc) && /return 0\.0/.test(lightStyleSrc)
+  // 所有视觉参数由 intensity 派生，杜绝「设置了强度却不生效」
+  && /intensity\(level\)/.test(lightStyleSrc)
+  && (lightStyleSrc.match(/intensity\(level\)/g) || []).length >= 8);
+
+// L2 柔光背景层是叠加层：渐变光斑 + 绝对定位 + 不吞点击，弱档整体不渲染
+check('L2 ★AmbientLight 为叠加层（linearGradient+双 radialGradient、绝对定位、hitTestBehavior None、weak 不渲染）',
+  /export struct AmbientLight/.test(ambientSrc)
+  && /\.linearGradient\(\{/.test(ambientSrc)
+  && (ambientSrc.match(/\.radialGradient\(\{/g) || []).length === 2
+  && /\.position\(\{ x: 0, y: 0 \}\)/.test(ambientSrc)
+  && /\.hitTestBehavior\(HitTestMode\.None\)/.test(ambientSrc)
+  && /if \(LightStyle\.enabled\(this\.level\)\)/.test(ambientSrc)
+  && /@Prop level: string/.test(ambientSrc));
+
+// L3 光感铺到绝大多数页面，且统一用 @StorageProp 订阅强度、传入 level
+check('L3 ★柔光背景全站覆盖（≥28 页）且每页用 @StorageProp(immersiveLightLevel) 传入 level',
+  litPages.length >= 28
+  && litPages.every((f) => {
+    const s = read(`entry/src/main/ets/pages/${f}`);
+    return /@StorageProp\('immersiveLightLevel'\)/.test(s)
+      && /AmbientLight\(\{ dark: this\.dark, level: this\.lightLevel \}\)/.test(s);
+  })
+  // 固定暗色图片编辑画布按设计不叠光感
+  && !litPages.includes('PhotoEditPage.ets'));
+
+// L4 强度切换响应式：NavBar 用 @StorageProp 订阅，非静态 AppStorage.get
+check('L4 ★NavBar 标题栏光感随强度即时刷新（@StorageProp 订阅，非静态读取）',
+  /@StorageProp\('immersiveLightLevel'\) lightLevel/.test(navbarSrc2)
+  && /LightStyle\.enabled\(this\.lightLevel\)/.test(navbarSrc2)
+  && /LightStyle\.bandTop\(this\.dark, this\.lightLevel\)/.test(navbarSrc2)
+  && /\.hitTestBehavior\(HitTestMode\.None\)/.test(navbarSrc2));
+
+// L5 AddDatePage 源码语义锚点全部保留（H37 逐项再确认）+ 新增可视化交互
+check('L5 ★AddDatePage 升级后源码语义零改动：三组候选/常量/StorageLink/Picker 单选全保留',
+  ['dd/mm/yy', 'dd/mm/yyyy', 'dd.mm.yyyy', 'yyyy-mm-dd', 'dd-mm-yy', 'mm-dd-yy']
+    .every((f) => addDateCode.includes(`'${f}'`))
+  && ['BOTTOM_LEFT', 'BOTTOM_RIGHT', 'COLOR_WHITE', 'COLOR_BLACK', 'COLOR_ORANGE', 'COLOR_YELLOW']
+    .every((k) => addDateCode.includes(`PrinterText.${k}`))
+  && ['ADD_DATE_SETTING', 'ADD_DATE_CONTENT', 'ADD_DATE_WARN', 'DATE_TYPE', 'DISPLAY_POSITION', 'DATE_COLOR']
+    .every((k) => addDateCode.includes(`PrinterText.${k}`))
+  && /PickerHelper\.showSingle/.test(addDateCode)
+  && /@StorageLink\('dateFormat'\)/.test(addDateCode)
+  && /@StorageLink\('datePosition'\)/.test(addDateCode)
+  && /@StorageLink\('dateColor'\)/.test(addDateCode)
+  // 直选写入与原 Picker 写入同一数据源，不改持久化语义
+  && /this\.dateFormat = value/.test(addDateCode)
+  && /this\.datePosition = id/.test(addDateCode)
+  && /this\.dateColor = id/.test(addDateCode)
+  // 实时预览按当前三项渲染（交互更优，数据只读）
+  && /previewDate\(\)/.test(addDateCode) && /previewColor\(\)/.test(addDateCode));
+
+// L6 杜绝自造文案：升级后零新增中文 Text 文案，分组/说明仍逐字取 PrinterText
+check('L6 ★AddDatePage 杜绝自造文案（无硬编码中文 Text，说明/标题/颜色标签仍逐字取源码）',
+  !/Text\((['"])[^'"]*[\u4e00-\u9fa5]/.test(addDateCode)
+  && !/PickerHelper\.showSingle\((['"])[^'"]*[\u4e00-\u9fa5]/.test(addDateCode)
+  && /this\.SectionHeader\(PrinterText\.DATE_TYPE/.test(addDateCode)
+  && /this\.SectionHeader\(PrinterText\.DISPLAY_POSITION/.test(addDateCode)
+  && /this\.SectionHeader\(PrinterText\.DATE_COLOR/.test(addDateCode));
+
+// L7 连接门槛零改动：设置页入口级 toast6 硬拦截与 autoOff 即时下发保持原样
+check('L7 ★连接门槛零改动：requireConnected/toast6 与各入口拦截、autoOff 即时下发保持原样',
+  /private requireConnected\(\): boolean/.test(settingsCode)
+  && /ImmersiveHelper\.showToast\(PrinterText\.TOAST6_CONNECT_FIRST\)/.test(settingsCode)
+  && /if \(!this\.requireConnected\(\)\) \{ return; \}/.test(settingsCode)
+  && /if \(this\.isGen1\(\) && !this\.requireConnected\(\)\)/.test(settingsCode)
+  && /await this\.discovery\.openSession\(this\.pickerPrinter\(\)\)/.test(settingsCode)
+  && /await this\.discovery\.setAutoPowerOff\(seconds\)/.test(settingsCode)
+  && /ImmersiveHelper\.showToast\(PrinterText\.TOAST43_SETTING_DONE\)/.test(settingsCode)
+  // 未新增「先保存、连接后补发」类空头承诺
+  && !/连接打印机后生效|已保存，连接/.test(settingsCode));
+
+// L8 叠加而非替换：A17 依赖的页面根 pageBg 仍在，光感是独立叠加层
+check('L8 ★光感为叠加层而非替换：所有页面根 backgroundColor(ThemeHelper.pageBg(this.dark)) 保留',
+  litPages.every((f) => /backgroundColor\(ThemeHelper\.pageBg\(this\.dark\)\)/.test(
+    read(`entry/src/main/ets/pages/${f}`))));
+
+// L9 玻璃卡片真实落地到核心设置/信息页，且强度驱动每张卡
+check('L9 ★玻璃卡片落地核心页（半透明底+backdropBlur+高光描边+彩色柔阴影+圆角，均由强度派生）',
+  ['SettingsPage', 'GeneralSettingsPage', 'HomePage', 'ProfilePage', 'MaintenancePage',
+    'CleanModePage', 'ColorBandRemindPage', 'ThemePage', 'AboutPage', 'AddDatePage']
+    .every((n) => {
+      const s = read(`entry/src/main/ets/pages/${n}.ets`);
+      return /LightStyle\.glassBg\(this\.dark, this\.lightLevel\)/.test(s)
+        && /LightStyle\.blurRadius\(this\.lightLevel\)/.test(s)
+        && /LightStyle\.glassEdge\(this\.dark, this\.lightLevel\)/.test(s)
+        && /LightStyle\.shadowColor\(this\.dark, this\.lightLevel\)/.test(s);
+    }));
+
 console.log(`\n=== 结果：${pass} 通过，${fail} 失败 ===\n`);
 process.exit(fail === 0 ? 0 : 1);

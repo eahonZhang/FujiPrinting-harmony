@@ -2,6 +2,7 @@ import { NavBar } from '../components/NavBar';
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
 import { TemplateCatalog } from '../utils/TemplateCatalog';
+import { AmbientLight } from '../components/AmbientLight';
 
 /**
  * 模板打印链：模板选择 / 贴图页 —— 严格对齐安卓 StencilPrintingActivity（653 行）。
@@ -42,6 +43,7 @@ interface StencilPhoto {
 @Component
 export struct StencilSelectPage {
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void { this.themeTick += 1; }
   @StorageLink('currentPage') currentPage: string = 'stencilSelect';
@@ -174,6 +176,7 @@ export struct StencilSelectPage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       NavBar({
         title: PrinterText.STENCIL_PRINTING,
         dark: this.dark,

@@ -1,6 +1,7 @@
 import { NavBar } from '../components/NavBar';
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
+import { AmbientLight } from '../components/AmbientLight';
 
 /**
  * 拼图模式选择页 —— 严格对齐安卓 PuzzleSelectActivity（298 行）。
@@ -109,6 +110,7 @@ const PUZZLE_HALF_GROUPS: PuzzleGroup[] = [
 @Component
 export struct PuzzleSelectPage {
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void {
     this.themeTick += 1;
@@ -138,6 +140,7 @@ export struct PuzzleSelectPage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       // 源码 puzzleTopView：标题 puzzle_printing；topNext GONE（:39）故不传 rightText
       NavBar({
         title: PrinterText.PUZZLE_PRINTING,

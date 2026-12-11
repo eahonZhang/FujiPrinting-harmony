@@ -5,6 +5,7 @@ import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 import { HdsSceneController, HdsVisualComponent } from '@kit.UIDesignKit';
 import { NavBar } from '../components/NavBar';
 import { PrinterText } from '../utils/PrinterErrors';
+import { AmbientLight } from '../components/AmbientLight';
 
 /**
  * 机型选择页：还原安卓版第一屏。
@@ -18,6 +19,7 @@ export struct ModelSelectPage {
   @StorageLink('modelReturn') modelReturn: string = '';
   // 唯一深浅色驱动源，直接对齐 legado3-harmony：页面所有配色读 @StorageLink('appDarkMode')。
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   // 主题切换强制重建开关（保留双保险：状态变量刷新 + 子树重建）
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void {
@@ -132,6 +134,7 @@ export struct ModelSelectPage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       // 从通用设置进入时显示统一标题栏（标题居中 + 左上返回箭头）
       if (this.modelReturn.length > 0) {
         NavBar({ title: '选择机型', dark: this.dark, fontSize: 18, onBack: () => {

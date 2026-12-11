@@ -7,6 +7,7 @@ import { PermissionHelper } from '../utils/PermissionHelper';
 import { DebugLog } from '../utils/DebugLog';
 import { PrinterText } from '../utils/PrinterErrors';
 import { NavBar } from '../components/NavBar';
+import { AmbientLight } from '../components/AmbientLight';
 
 /**
  * 连接打印机页：演示完整的权限申请 -> 发现附近设备 -> 选择连接流程。
@@ -15,6 +16,7 @@ import { NavBar } from '../components/NavBar';
 export struct ConnectPrinterPage {
   // 主题唯一驱动源，对齐 legado3-harmony
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void { this.themeTick += 1; }
   @StorageLink('selectedModel') selectedModel: string = '小俏印 2Pro';
@@ -141,6 +143,7 @@ export struct ConnectPrinterPage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       FujiLogo({ logoSize: 28 }).margin({ top: 18, bottom: 20 })
 
       NavBar({

@@ -3,6 +3,8 @@ import { FujiLogo } from '../components/BrandLogo';
 import { FoundPrinter, PrinterDiscovery, PrinterInfo, PrinterStatus } from '../utils/PrinterDiscovery';
 import { PrinterText } from '../utils/PrinterErrors';
 import { NavBar } from '../components/NavBar';
+import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 /**
  * 维护页（对应原 App 的 CleanMode / PaperJam / AutoPoweroff / ColorBandRemind）。
@@ -12,6 +14,7 @@ import { NavBar } from '../components/NavBar';
 export struct MaintenancePage {
   // 主题唯一驱动源，对齐 legado3-harmony
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void { this.themeTick += 1; }
   @StorageLink('currentPage') currentPage: string = 'home';
@@ -191,6 +194,7 @@ export struct MaintenancePage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       FujiLogo({ logoSize: 26 }).margin({ top: 16, bottom: 14 })
 
       NavBar({ title: PrinterText.MAINTAIN, dark: this.dark, fontSize: 19, onBack: () => {
@@ -233,9 +237,12 @@ export struct MaintenancePage {
       }
       .width('88%')
       .padding(12)
-      .backgroundColor(ThemeHelper.subtleBg(this.dark))
-      .borderRadius(10)
-      .margin({ bottom: 8 })
+      .backgroundColor(LightStyle.glassBg(this.dark, this.lightLevel))
+      .backdropBlur(LightStyle.blurRadius(this.lightLevel))
+      .border({ width: 1, color: LightStyle.glassEdge(this.dark, this.lightLevel) })
+      .borderRadius(14)
+      .shadow({ radius: LightStyle.shadowRadius(this.lightLevel), color: LightStyle.shadowColor(this.dark, this.lightLevel), offsetX: 0, offsetY: 6 })
+      .margin({ bottom: 12 })
 
       // 源码 MainActivity:1030 clean_mode_layout → CleanModeActivity（4 步引导后才下发清洁）。
       // 描述与动作文案全部取自 strings.xml，不再使用自造说明。

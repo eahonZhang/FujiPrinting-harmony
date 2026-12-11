@@ -6,6 +6,7 @@ import { FoundPrinter, PrintJobOptions, PrintProgress, PrinterDiscovery } from '
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { NavBar } from '../components/NavBar';
 import { PrinterText } from '../utils/PrinterErrors';
+import { AmbientLight } from '../components/AmbientLight';
 
 const TAG: string = 'ComposePage';
 const DOMAIN: number = 0x0000;
@@ -96,6 +97,7 @@ const TEMPLATE_LAYOUTS: LayoutOption[] = [
 export struct ComposePage {
   // 主题唯一驱动源，对齐 legado3-harmony
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void { this.themeTick += 1; }
   @StorageLink('currentPage') currentPage: string = 'home';
@@ -406,6 +408,7 @@ export struct ComposePage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       FujiLogo({ logoSize: 22 }).margin({ top: 10, bottom: 8 })
 
       NavBar({ title: this.title(), dark: this.dark, fontSize: 18, onBack: () => {

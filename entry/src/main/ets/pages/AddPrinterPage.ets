@@ -3,6 +3,7 @@ import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
 import { PrinterDiscovery, FoundPrinter } from '../utils/PrinterDiscovery';
 import { common } from '@kit.AbilityKit';
+import { AmbientLight } from '../components/AmbientLight';
 
 /**
  * 添加打印机（Wi-Fi 列表切换）页 —— 严格对齐安卓 AddPrinterActivity（549 行）。
@@ -25,6 +26,7 @@ import { common } from '@kit.AbilityKit';
 @Component
 export struct AddPrinterPage {
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void { this.themeTick += 1; }
   @StorageLink('currentPage') currentPage: string = 'addPrinter';
@@ -84,6 +86,7 @@ export struct AddPrinterPage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       NavBar({
         title: PrinterText.ADD_PRINTER,
         dark: this.dark,

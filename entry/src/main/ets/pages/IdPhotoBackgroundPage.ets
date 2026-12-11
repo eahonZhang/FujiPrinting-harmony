@@ -1,6 +1,7 @@
 import { NavBar } from '../components/NavBar';
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
+import { AmbientLight } from '../components/AmbientLight';
 
 /**
  * 证件照换背景页 —— 对齐安卓 IdPhotoReplaceBackActivity。
@@ -24,6 +25,7 @@ interface BgOption {
 @Component
 export struct IdPhotoBackgroundPage {
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void {
     this.themeTick += 1;
@@ -53,6 +55,7 @@ export struct IdPhotoBackgroundPage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       NavBar({
         title: PrinterText.REPLACE_BACKGROUND,
         dark: this.dark,

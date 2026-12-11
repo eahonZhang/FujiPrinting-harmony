@@ -11,6 +11,7 @@ import { NotificationHelper } from '../utils/NotificationHelper';
 import { DebugLog } from '../utils/DebugLog';
 import { PrinterText } from '../utils/PrinterErrors';
 import { I2Switch } from '../utils/I2Switch';
+import { AmbientLight } from '../components/AmbientLight';
 
 const TAG: string = 'PrintPage';
 const DOMAIN: number = 0x0000;
@@ -45,6 +46,7 @@ interface StatRowParams {
 export struct PrintPage {
   // 主题：唯一深浅色驱动源，直接对齐 legado3-harmony，避免 getter 派生不刷新
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void {
     this.themeTick += 1;
@@ -497,6 +499,7 @@ export struct PrintPage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       FujiLogo({ logoSize: 24 }).margin({ top: 12, bottom: 8 })
 
       NavBar({ title: '打印照片', dark: this.dark, fontSize: 19, onBack: () => {

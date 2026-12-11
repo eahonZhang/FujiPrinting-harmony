@@ -4,6 +4,7 @@ import { PrinterText } from '../utils/PrinterErrors';
 import { EditOptions, ImageEditor, RgbaImage } from '../utils/ImageEditor';
 import { common } from '@kit.AbilityKit';
 import { I2Switch } from '../utils/I2Switch';
+import { AmbientLight } from '../components/AmbientLight';
 
 /**
  * 模板打印链的照片预览页 —— 严格对齐安卓 PhotoPreviewActivity（TemplatePrint 分支，546 行）。
@@ -27,6 +28,7 @@ import { I2Switch } from '../utils/I2Switch';
 @Component
 export struct TemplatePreviewPage {
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void { this.themeTick += 1; }
   @StorageLink('currentPage') currentPage: string = 'templatePreview';
@@ -88,6 +90,7 @@ export struct TemplatePreviewPage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       NavBar({
         title: PrinterText.PHOTO_PREVIEW,
         dark: this.dark,

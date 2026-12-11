@@ -2,6 +2,7 @@ import { FujiLogo } from '../components/BrandLogo';
 import { NavBar } from '../components/NavBar';
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
+import { AmbientLight } from '../components/AmbientLight';
 
 /**
  * 打印预览页 —— 对齐安卓 PrintPreViewActivity（148 行）。
@@ -28,6 +29,7 @@ interface PreviewPhotoItem {
 @Component
 export struct PrintPreviewPage {
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void {
     this.themeTick += 1;
@@ -69,6 +71,7 @@ export struct PrintPreviewPage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       // 源码 stencilPreviewTop：标题 print_preview + 右侧 top_next
       NavBar({
         title: PrinterText.PRINT_PREVIEW,

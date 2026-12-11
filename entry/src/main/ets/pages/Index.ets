@@ -38,6 +38,7 @@ import { FoundPrinter, PrinterDiscovery } from '../utils/PrinterDiscovery';
 import { DebugLog } from '../utils/DebugLog';
 import { SettingsStore } from '../utils/SettingsStore';
 import { wifiManager } from '@kit.ConnectivityKit';
+import { AmbientLight } from '../components/AmbientLight';
 
 /** 应用主入口：底部光感悬浮 Tab（首页 / 我的）+ 全局状态初始化。
  *  子页面统一走全屏层，避免悬浮 Tab 遮挡页面底部按钮（如机型选择「确定」）。 */
@@ -661,6 +662,7 @@ struct Index {
 
   build() {
     Stack() {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       if (this.isSubPage()) {
         // 全屏子页面：自己接管底部空间，不再被悬浮 Tab 覆盖
         Stack() {

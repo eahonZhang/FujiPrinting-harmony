@@ -3,6 +3,7 @@ import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
 import { common } from '@kit.AbilityKit';
 import { EditOptions, FilterPreset, FILTER_PRESETS, ImageEditor, RgbaImage } from '../utils/ImageEditor';
+import { AmbientLight } from '../components/AmbientLight';
 
 /**
  * 模板打印链的图片编辑页 —— 严格对齐安卓 TemplateAlbumEditActivity（1036 行）。
@@ -30,6 +31,7 @@ import { EditOptions, FilterPreset, FILTER_PRESETS, ImageEditor, RgbaImage } fro
 @Component
 export struct TemplateEditPage {
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void { this.themeTick += 1; }
   @StorageLink('currentPage') currentPage: string = 'templateEdit';
@@ -199,6 +201,7 @@ export struct TemplateEditPage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       NavBar({
         title: PrinterText.PHOTO_EDIT,
         dark: this.dark,

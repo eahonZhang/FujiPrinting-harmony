@@ -6,6 +6,8 @@ import { FoundPrinter, PrinterDiscovery } from '../utils/PrinterDiscovery';
 import { PrinterText } from '../utils/PrinterErrors';
 import { I2Switch } from '../utils/I2Switch';
 import { fileIo } from '@kit.CoreFileKit';
+import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 const TAG: string = 'SettingsPage';
 
@@ -41,6 +43,7 @@ export struct SettingsPage {
   private discovery: PrinterDiscovery = PrinterDiscovery.getInstance();
   // 唯一深浅色驱动源，直接对齐 legado3-harmony：页面所有配色读 @StorageLink('appDarkMode')。
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   // 主题切换强制重建开关（保留双保险：状态变量刷新 + 子树重建）
   @State themeTick: number = 0;
   @State showClearDialog: boolean = false;   // MainActivity.cleanCacheDialog
@@ -204,6 +207,7 @@ export struct SettingsPage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       NavBar({ title: PrinterText.PRINTER_SETTINGS, dark: this.dark, fontSize: 18, onBack: () => {
         this.currentPage = 'profile';
       } })
@@ -360,7 +364,13 @@ export struct SettingsPage {
             .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
           }
           .width('100%')
-          .padding({ left: 20, right: 20 })
+          .padding({ left: 14, right: 14, top: 6, bottom: 6 })
+          .backgroundColor(LightStyle.glassBg(this.dark, this.lightLevel))
+          .backdropBlur(LightStyle.blurRadius(this.lightLevel))
+          .border({ width: 1, color: LightStyle.glassEdge(this.dark, this.lightLevel) })
+          .borderRadius(20)
+          .shadow({ radius: LightStyle.shadowRadius(this.lightLevel), color: LightStyle.shadowColor(this.dark, this.lightLevel), offsetX: 0, offsetY: 8 })
+          .margin({ left: 16, right: 16, top: 12, bottom: 24 })
         }
         .width('100%')
       }

@@ -5,6 +5,7 @@ import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
 import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 import { ImageUtil, TargetSize } from '../utils/ImageUtil';
+import { AmbientLight } from '../components/AmbientLight';
 
 /**
  * 拼图编辑页 —— 严格对齐安卓 PuzzlueActivity(672 行) / PuzzlueHalfActivity(665 行)。
@@ -35,6 +36,7 @@ import { ImageUtil, TargetSize } from '../utils/ImageUtil';
 @Component
 export struct PuzzleEditPage {
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void {
     this.themeTick += 1;
@@ -175,6 +177,7 @@ export struct PuzzleEditPage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       // 源码 previewTop：标题 printer_template（拼图）+ top_next（下一步）
       NavBar({
         title: PrinterText.PUZZLE_TITLE,

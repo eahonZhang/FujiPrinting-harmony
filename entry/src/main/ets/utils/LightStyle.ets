@@ -1,0 +1,124 @@
+/**
+ * 光感设计令牌（唯一光感参数源）。
+ *
+ * 设计前提（严格遵守用户约束）：
+ * - 只提供「颜色 / 半径 / 强度」等视觉参数，不产生任何面向用户的文案，
+ *   不改动 PrinterText、不改动连接门槛、不改动任何 AppStorage 业务数据源。
+ * - 与既有 ThemeHelper 互补：ThemeHelper 原有的 pageBg/cardBg/textPrimary 等
+ *   全部保留（A17 断言依赖 pageBg），本类只负责「叠加」在其上的光感层。
+ * - 「光感强度」偏好 immersiveLightLevel（adaptive/balanced/high/weak）由
+ *   ImmersiveHelper 定义并在 GeneralSettingsPage 里选择；此处让它真正驱动
+ *   全站页面的柔光、玻璃、辉光强弱，杜绝「设置了强度却只有底栏变化」的空实现。
+ *   weak 档 enabled=false，页面退化为纯色无光感；high 档各参数取满值。
+ *
+ * 依据：ArkUI 通用属性 linearGradient / radialGradient / backdropBlur / shadow
+ * 均为声明式组件属性；项目 NavBar 已使用 backdropBlur 与 hitTestBehavior，
+ * 故不引入任何未验证的新 API，低版本设备亦可安全降级。
+ */
+export class LightStyle {
+  static readonly LEVEL_ADAPTIVE: string = 'adaptive';
+  static readonly LEVEL_BALANCED: string = 'balanced';
+  static readonly LEVEL_HIGH: string = 'high';
+  static readonly LEVEL_WEAK: string = 'weak';
+
+  /** 读取当前光感强度（供组件 build 内静态取值；响应式刷新由页面 .key 带 level 重建保证） */
+  static levelNow(): string {
+    return (AppStorage.get<string>('immersiveLightLevel') || LightStyle.LEVEL_ADAPTIVE).trim().toLowerCase();
+  }
+
+  /** weak 档关闭全部光感，页面退化为纯色 */
+  static enabled(level: string): boolean {
+    return level !== LightStyle.LEVEL_WEAK;
+  }
+
+  /** 四档强度系数，所有光感参数由它线性派生，保证「强度」设置真实可见 */
+  static intensity(level: string): number {
+    if (level === LightStyle.LEVEL_HIGH) {
+      return 1.0;
+    }
+    if (level === LightStyle.LEVEL_BALANCED) {
+      return 0.68;
+    }
+    if (level === LightStyle.LEVEL_WEAK) {
+      return 0.0;
+    }
+    return 0.46; // adaptive：跟随系统，取中性档
+  }
+
+  private static hexByte(v: number): string {
+    const n: number = Math.max(0, Math.min(255, Math.round(v)));
+    const s: string = n.toString(16).toUpperCase();
+    return s.length < 2 ? '0' + s : s;
+  }
+
+  /** 由 6 位 RGB + 透明度拼 8 位 ARGB（ArkUI ResourceColor 字符串形态） */
+  static tint(rgb: string, alpha: number): string {
+    return '#' + LightStyle.hexByte(alpha * 255) + rgb.replace('#', '').toUpperCase();
+  }
+
+  /** 顶部斜向高光带起始色（叠在 pageBg 之上，末端透明） */
+  static bandTop(dark: boolean, level: string): string {
+    const i: number = LightStyle.intensity(level);
+    return dark ? LightStyle.tint('FFFFFF', 0.05 * i) : LightStyle.tint('FFC7BE', 0.20 * i);
+  }
+
+  /** 右上主光斑：品牌红（富士红），深色用提亮版 */
+  static glowPrimary(dark: boolean, level: string): string {
+    const i: number = LightStyle.intensity(level);
+    return dark ? LightStyle.tint('FF5A67', 0.22 * i) : LightStyle.tint('E60012', 0.15 * i);
+  }
+
+  /** 左下副光斑：冷色，与主光斑形成冷暖光对比 */
+  static glowSecondary(dark: boolean, level: string): string {
+    const i: number = LightStyle.intensity(level);
+    return dark ? LightStyle.tint('6E9BFF', 0.16 * i) : LightStyle.tint('7AA7FF', 0.10 * i);
+  }
+
+  /** 玻璃卡片半透明底色：叠在柔光背景上，配合 backdropBlur 产生通透感 */
+  static glassBg(dark: boolean, level: string): string {
+    const i: number = LightStyle.intensity(level);
+    return dark ? LightStyle.tint('FFFFFF', 0.055 + 0.045 * i)
+      : LightStyle.tint('FFFFFF', 0.55 + 0.25 * i);
+  }
+
+  /** 玻璃卡片 1px 上高光描边：模拟光线打在玻璃边缘 */
+  static glassEdge(dark: boolean, level: string): string {
+    const i: number = LightStyle.intensity(level);
+    return dark ? LightStyle.tint('FFFFFF', 0.10 + 0.12 * i)
+      : LightStyle.tint('FFFFFF', 0.88);
+  }
+
+  /** 卡片柔阴影：浅色带极淡品牌红辉光，深色用中性黑 */
+  static shadowColor(dark: boolean, level: string): string {
+    const i: number = LightStyle.intensity(level);
+    return dark ? LightStyle.tint('000000', 0.42 + 0.10 * i)
+      : LightStyle.tint('E60012', 0.06 + 0.10 * i);
+  }
+
+  /** 选中态辉光（chip / 色卡 / 位置卡） */
+  static selectedGlow(dark: boolean, level: string): string {
+    const i: number = LightStyle.intensity(level);
+    return dark ? LightStyle.tint('FF5A67', 0.30 + 0.35 * i)
+      : LightStyle.tint('E60012', 0.20 + 0.30 * i);
+  }
+
+  /** 选中态底色 */
+  static selectedBg(dark: boolean, level: string): string {
+    const i: number = LightStyle.intensity(level);
+    return dark ? LightStyle.tint('FF5A67', 0.14 + 0.10 * i)
+      : LightStyle.tint('E60012', 0.08 + 0.08 * i);
+  }
+
+  /** 卡片阴影半径 / 毛玻璃半径 / 光层整体透明度 */
+  static shadowRadius(level: string): number {
+    return Math.round(6 + 14 * LightStyle.intensity(level));
+  }
+
+  static blurRadius(level: string): number {
+    return Math.round(20 * LightStyle.intensity(level));
+  }
+
+  static glowOpacity(level: string): number {
+    return 0.35 + 0.65 * LightStyle.intensity(level);
+  }
+}

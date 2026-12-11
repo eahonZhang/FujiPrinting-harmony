@@ -4,6 +4,8 @@ import { ThemeHelper } from '../utils/ThemeHelper';
 import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 import { HdsSceneController, HdsVisualComponent } from '@kit.UIDesignKit';
 import { AppVersion } from '../utils/AppVersion';
+import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 /**
  * 我的页：原首页左上角汉堡菜单迁到这里。
@@ -17,6 +19,7 @@ export struct ProfilePage {
   @StorageLink('appThemeMode') themeMode: string = 'system';
   // 唯一深浅色驱动源，直接对齐 legado3-harmony：页面所有配色读 @StorageLink('appDarkMode')。
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   // 主题切换强制重建开关（保留双保险：状态变量刷新 + 子树重建）
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void {
@@ -103,6 +106,7 @@ export struct ProfilePage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       // 顶部标题（一级页无返回目标，标题居中）
       Row() {
         Text('我的').fontSize(20).fontWeight(FontWeight.Medium)
@@ -131,8 +135,11 @@ export struct ProfilePage {
           }
           .width('100%')
           .padding({ top: 18, bottom: 18 })
-          .backgroundColor(ThemeHelper.cardBg(this.dark))
-          .borderRadius(12)
+          .backgroundColor(LightStyle.glassBg(this.dark, this.lightLevel))
+          .backdropBlur(LightStyle.blurRadius(this.lightLevel))
+          .border({ width: 1, color: LightStyle.glassEdge(this.dark, this.lightLevel) })
+          .borderRadius(18)
+          .shadow({ radius: LightStyle.shadowRadius(this.lightLevel), color: LightStyle.shadowColor(this.dark, this.lightLevel), offsetX: 0, offsetY: 8 })
           .margin({ bottom: 18 })
 
           Text('偏好设置').fontSize(13).fontColor(ThemeHelper.accent(this.dark))

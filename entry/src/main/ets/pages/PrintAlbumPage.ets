@@ -7,6 +7,7 @@ import { ImageEditor } from '../utils/ImageEditor';
 import { ImageUtil, TargetSize } from '../utils/ImageUtil';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { NavBar } from '../components/NavBar';
+import { AmbientLight } from '../components/AmbientLight';
 
 const TAG: string = 'PrintAlbumPage';
 const DOMAIN: number = 0x0000;
@@ -29,6 +30,7 @@ interface AlbumThumb {
 export struct PrintAlbumPage {
   // 主题唯一驱动源，对齐 legado3-harmony
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void { this.themeTick += 1; }
   @StorageLink('currentPage') currentPage: string = 'home';
@@ -288,6 +290,7 @@ export struct PrintAlbumPage {
 
   build() {
     Stack() {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       Column({ space: 0 }) {
         FujiLogo({ logoSize: 22 }).margin({ top: 12, bottom: 8 })
 

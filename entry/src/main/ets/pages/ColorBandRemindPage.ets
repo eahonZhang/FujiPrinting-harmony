@@ -1,6 +1,8 @@
 import { NavBar } from '../components/NavBar';
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
+import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 /**
  * 剩余色带提醒设置页 —— 严格对齐安卓 ColorBandRemindActivity（102 行）。
@@ -33,6 +35,7 @@ import { PrinterText } from '../utils/PrinterErrors';
 @Component
 export struct ColorBandRemindPage {
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void { this.themeTick += 1; }
   @StorageLink('currentPage') currentPage: string = 'colorBand';
@@ -56,6 +59,7 @@ export struct ColorBandRemindPage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       NavBar({
         title: PrinterText.RIBBON_REMINDING_TITLE,
         dark: this.dark,
@@ -115,8 +119,10 @@ export struct ColorBandRemindPage {
             }
             .width('100%')
             .padding(12)
-            .backgroundColor(ThemeHelper.cardBg(this.dark))
-            .borderRadius(8)
+            .backgroundColor(LightStyle.glassBg(this.dark, this.lightLevel))
+            .border({ width: 1, color: LightStyle.glassEdge(this.dark, this.lightLevel) })
+            .borderRadius(14)
+            .shadow({ radius: LightStyle.shadowRadius(this.lightLevel), color: LightStyle.shadowColor(this.dark, this.lightLevel), offsetX: 0, offsetY: 4 })
           }
 
           if (this.toast.length > 0) {
@@ -125,6 +131,12 @@ export struct ColorBandRemindPage {
         }
         .width('100%')
         .padding(16)
+        .backgroundColor(LightStyle.glassBg(this.dark, this.lightLevel))
+        .backdropBlur(LightStyle.blurRadius(this.lightLevel))
+        .border({ width: 1, color: LightStyle.glassEdge(this.dark, this.lightLevel) })
+        .borderRadius(20)
+        .shadow({ radius: LightStyle.shadowRadius(this.lightLevel), color: LightStyle.shadowColor(this.dark, this.lightLevel), offsetX: 0, offsetY: 8 })
+        .margin({ left: 16, right: 16, top: 12 })
       }
       .layoutWeight(1)
       .width('100%')

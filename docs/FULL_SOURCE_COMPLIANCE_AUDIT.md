@@ -679,3 +679,34 @@ v0.0.19 修了「Index.setOrCreate 覆盖偏好」，v0.0.20 修了「notificati
   click D/D2/D3/D-G4 等旧断言（原断言把臆造入口与自造文案固化成"正确实现"）。
 - 两次 `hvigorw assembleHap` 编译冒烟 `BUILD SUCCESSFUL`（16 s 217 ms / 6 s 402 ms），无新增 ArkTS 错误。
 - 版本升至 **0.0.31**（versionCode 10000031 / versionName 0.0.31 / `AppVersion.FALLBACK`）。
+
+## v0.0.32 —— 光感 UI 升级（布局 / 交互 / 光感，语义与门槛零改动）（2026-12-11）
+
+需求：提示文案、连接门槛、语义逻辑继续完整对齐源码；在此前提下按鸿蒙端更优方案升级页面布局与交互，
+重点解决「照片增加日期设置页太丑」并加入光感效果；杜绝自造文案、口头承诺、空实现。
+
+### 结论：本次只动「布局 / 交互 / 光感」，业务语义一行未改
+
+- **`LightStyle.ets`**：唯一视觉参数源，`immersiveLightLevel` 四档（adaptive 0.46 / balanced 0.68 /
+  high 1.0 / weak 0）派生全部颜色与半径，weak 关闭光感；
+- **`AmbientLight.ets`**：页面级柔光叠加层（linearGradient 光带 + 双 radialGradient 冷暖光斑），
+  绝对定位 + `hitTestBehavior(None)` 不吞点击，weak 不渲染；页面根 `pageBg` 保留（A17 不变）；
+- **`NavBar.ets`**：`@StorageProp` 响应式订阅强度，标题栏柔光即时刷新；Stack 居中 / `stateEffect` 保留；
+- **`AddDatePage.ets` 重做**：实时预览卡（按当前三项即时渲染水印）+ 三组可视化直选
+  （格式 chip / 位置角标卡 / 颜色色卡）+ 玻璃卡片。`PickerHelper.showSingle` 保留为分组标题 › 的
+  源码 `SpinerPopWindow` 单选语义入口，直选与弹窗写同一数据源；`ADD_DATE_CONTENT` / `ADD_DATE_WARN` /
+  `DATE_TYPE` / `DISPLAY_POSITION` / `DATE_COLOR` / `BOTTOM_LEFT` / `BOTTOM_RIGHT` / `COLOR_*` 逐字取
+  `PrinterText`；三个 `@StorageLink`、SettingsStore 落盘、ImageEditor 水印闭环原样；纯本地项不设门槛；
+- **全站 29 页接入柔光 + 10 页玻璃卡片化**；PhotoEditPage 固定暗色画布按设计排除；
+- **光感强度不再是空实现**：此前只驱动底栏/Toast，本次接到全站背景、卡片、标题栏、选中辉光。
+
+### 依据与验证
+
+- ArkUI 通用属性（linearGradient / radialGradient / backdropBlur / shadow / hitTestBehavior），
+  工程内 NavBar 已用 backdropBlur、ImmersiveHelper 已定义四档强度，非臆造；
+- 三套件 **261 / 98 / 78** 全绿，新增 L1–L9 断言固化「语义/门槛/文案零改动」：
+  L5 AddDatePage 源码锚点全保留、L6 无硬编码中文 Text、L7 连接门槛零改动且无「连接后生效」空头承诺、
+  L8 A17 根背景全保留、L9 玻璃卡片落地 10 页；
+- `hvigorw assembleHap` 编译冒烟与正式构建均 `BUILD SUCCESSFUL`；
+- 版本升至 **0.0.32**（versionCode 10000032 / versionName 0.0.32 / `AppVersion.FALLBACK`）；
+- 详见 `docs/LIGHT_UI_REDESIGN_20261211.md` 与可交互预览 `docs/light-ui-preview.html`。

@@ -2,6 +2,8 @@ import { NavBar } from '../components/NavBar';
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
 import { PrinterDiscovery } from '../utils/PrinterDiscovery';
+import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 /**
  * 清洁模式 4 步引导页 —— 严格对齐安卓 CleanModeActivity（264 行）。
@@ -24,6 +26,7 @@ import { PrinterDiscovery } from '../utils/PrinterDiscovery';
 @Component
 export struct CleanModePage {
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void { this.themeTick += 1; }
   @StorageLink('currentPage') currentPage: string = 'cleanMode';
@@ -86,6 +89,7 @@ export struct CleanModePage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       NavBar({
         title: PrinterText.CLEAN_MODE,
         dark: this.dark,
@@ -122,6 +126,11 @@ export struct CleanModePage {
       .layoutWeight(1)
       .width('100%')
       .padding(20)
+      .backgroundColor(LightStyle.glassBg(this.dark, this.lightLevel))
+      .backdropBlur(LightStyle.blurRadius(this.lightLevel))
+      .border({ width: 1, color: LightStyle.glassEdge(this.dark, this.lightLevel) })
+      .borderRadius(18)
+      .shadow({ radius: LightStyle.shadowRadius(this.lightLevel), color: LightStyle.shadowColor(this.dark, this.lightLevel), offsetX: 0, offsetY: 6 })
 
       // 源码 previous / next 两个等权按钮（activity_clean_mode.xml:6-7）
       Row({ space: 8 }) {

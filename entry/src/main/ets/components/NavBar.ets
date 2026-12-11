@@ -1,4 +1,5 @@
 import { ThemeHelper } from '../utils/ThemeHelper';
+import { LightStyle } from '../utils/LightStyle';
 
 /**
  * 统一标题栏（所有一级/二级/子孙页面共用）：
@@ -17,11 +18,32 @@ export struct NavBar {
   @Prop rightHighlight: boolean = true;
   @Prop barBg: string = '';
   @Prop blurLevel: number = 0;
+  /** 光感强度唯一订阅源：切换「光感强度」时标题栏柔光即时刷新，不依赖父页面重建 */
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   onBack: () => void = () => {};
   onRight: () => void = () => {};
 
   build() {
     Stack() {
+      // 统一光感背景：极淡的顶部高光带叠在标题栏底层，随「光感强度」四档强弱变化。
+      // 置于 Stack 第一个子元素（最底层）且 hitTestBehavior(None)，
+      // 不影响标题严格居中，也不吞返回箭头 / 右侧操作的点击。
+      if (LightStyle.enabled(this.lightLevel)) {
+        Column()
+          .width('100%')
+          .height('100%')
+          .linearGradient({
+            angle: 90,
+            colors: [
+              [LightStyle.bandTop(this.dark, this.lightLevel), 0.0],
+              ['#00000000', 0.72],
+              ['#00000000', 1.0]
+            ],
+            repeating: false
+          })
+          .hitTestBehavior(HitTestMode.None)
+      }
+
       // 标题层：Stack 默认居中 + width 70% + textAlign Center，严格居中且不挡左右按钮点击
       Text(this.title)
         .fontSize(this.fontSize)

@@ -4,6 +4,7 @@ import { FoundPrinter, PrinterDiscovery } from '../utils/PrinterDiscovery';
 import { PrinterText } from '../utils/PrinterErrors';
 import { SettingsStore } from '../utils/SettingsStore';
 import { NavBar } from '../components/NavBar';
+import { AmbientLight } from '../components/AmbientLight';
 
 /**
  * Wi-Fi 设置页（严格对齐安卓源码两条独立链路，用 mode 区分）：
@@ -41,6 +42,7 @@ export struct WifiPage {
   @Prop mode: string = 'ap';
   // 主题唯一驱动源，对齐 legado3-harmony
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void { this.themeTick += 1; }
   @StorageLink('currentPage') currentPage: string = 'home';
@@ -182,6 +184,7 @@ export struct WifiPage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       FujiLogo({ logoSize: 26 }).margin({ top: 16, bottom: 14 })
 
       NavBar({ title: this.title(), dark: this.dark, fontSize: 19, onBack: () => {

@@ -2,6 +2,8 @@ import { FujiLogo, PrinciaoLogo } from '../components/BrandLogo';
 import { ModeIcon } from '../components/PrintModeIcon';
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
+import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 /**
  * 功能主页：还原安卓 MainActivity/FragmentMainNew3（纸张尺寸 + 四种打印模式 + 连接状态）。
@@ -25,6 +27,7 @@ export struct HomePage {
   // 唯一深浅色驱动源，直接对齐 legado3-harmony：页面所有配色读 @StorageLink('appDarkMode')。
   // ThemeStore 切换主题 / 系统配置变化时写此 key，@StorageLink 触发本页立即重绘。
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   // 主题切换强制重建开关（保留双保险：状态变量刷新 + 子树重建）
   @State themeTick: number = 0;
   /** 源码 MainActivity:1195 top_help 用 flag 切换 mainFragmentLayout / mainHelpLayout 显隐 */
@@ -55,7 +58,12 @@ export struct HomePage {
         .fontColor(ThemeHelper.textPrimary(this.dark))
     }
     .width('46%')
-    .padding({ top: 20, bottom: 20 })
+    .padding({ top: 18, bottom: 18 })
+    .backgroundColor(LightStyle.glassBg(this.dark, this.lightLevel))
+    .backdropBlur(LightStyle.blurRadius(this.lightLevel))
+    .border({ width: 1, color: LightStyle.glassEdge(this.dark, this.lightLevel) })
+    .borderRadius(18)
+    .shadow({ radius: LightStyle.shadowRadius(this.lightLevel), color: LightStyle.shadowColor(this.dark, this.lightLevel), offsetX: 0, offsetY: 6 })
     .onClick(() => {
       this.onPrintMode(label);
     })
@@ -63,6 +71,7 @@ export struct HomePage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       // 顶部 logo + 源码 top_help 帮助浮层开关（MainActivity:1195）
       Stack() {
         FujiLogo({ logoSize: 30 }).margin({ top: 18 })

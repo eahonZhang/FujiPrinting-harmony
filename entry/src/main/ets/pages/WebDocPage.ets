@@ -2,6 +2,7 @@ import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
 import { webview } from '@kit.ArkWeb';
 import { NavBar } from '../components/NavBar';
+import { AmbientLight } from '../components/AmbientLight';
 
 /**
  * 内嵌文档页 —— 对齐安卓 WebviewActivity（86 行，activity_webview.xml 加载 assets HTML）。
@@ -25,6 +26,7 @@ import { NavBar } from '../components/NavBar';
 export struct WebDocPage {
   // 主题唯一驱动源，对齐 legado3-harmony
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void { this.themeTick += 1; }
   @StorageLink('currentPage') currentPage: string = 'home';
@@ -51,6 +53,7 @@ export struct WebDocPage {
 
   build() {
     Column({ space: 0 }) {
+      AmbientLight({ dark: this.dark, level: this.lightLevel })
       Column() {
         NavBar({ title: this.title(), dark: this.dark, fontSize: 16, onBack: () => {
           this.currentPage = this.webReturn.length > 0 ? this.webReturn : 'home';
