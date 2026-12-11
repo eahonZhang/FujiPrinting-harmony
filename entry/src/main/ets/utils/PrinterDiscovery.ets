@@ -481,6 +481,13 @@ export class PrinterDiscovery {
       const netAddr: socket.NetAddress = { address: host, port: port, family: 1 };
       const opts: socket.TCPConnectOptions = { address: netAddr, timeout: SOCKET_TIMEOUT_MS };
       await this.tcpClient.connect(opts);
+      // SDK 增强（审查报告 4.2）：connect 成功后设置 TCP 选项（d.ts:2180 要求 connect/bind 后调用）。
+      // - TCPNoDelay=true：禁用 Nagle，PPR 命令帧多为 7~74 字节小包，立即发出降低交互延迟；
+      // - keepAlive=true：TCP 层保活，配合被动断链回调更早发现打印机掉电/离线。
+      // - socketLinger 刻意不启用：项目在 openSession 重建前同步调用 close()，启用 linger 会让
+      //   close 阻塞等待未发数据（主线程卡顿风险），且与 800ms 退避快速重连设计冲突；
+      //   本项目事务均为请求-应答、收敛后才 close，正常无尾包，收益低于风险。
+      await this.trySetExtraOptions();
       DebugLog.log(TAG, `connect OK ${host}:${port} cost=${Date.now() - t0}ms`);
       return true;
     } catch (err) {
@@ -502,6 +509,34 @@ export class PrinterDiscovery {
       } catch (err) {
         DebugLog.log(TAG, `linkLostCallback error ${JSON.stringify(err)}`);
       }
+    }
+  }
+
+  /**
+   * SDK 增强（审查报告 4.1，依据本地 d.ts:2119 SocketStateBase / :339 getState）：
+   * 用内核 socket 真实状态校验链路，补本地标记（tcpClient/sessionKey）的盲区。
+   * 对端静默断电、TCP 尚未上报 close/error 的半开窗口内，本地标记仍显示"已连接"，
+   * 事务会白等一个完整超时；getState() 直接读内核 isConnected/isClose，可提前发现。
+   *
+   * 保守策略（best-effort）：仅当内核明确报告"未连接或已关闭"才判定失效；
+   * getState() 自身异常（机型兼容/API 限制）时返回 true，退回原有超时+被动回调兜底，
+   * 绝不因校验 API 不可用而误伤本可用的连接。
+   */
+  private async isLinkAlive(): Promise<boolean> {
+    const client: socket.TCPSocket | undefined = this.tcpClient;
+    if (client === undefined) {
+      return false;
+    }
+    try {
+      const state: socket.SocketStateBase = await client.getState();
+      const alive: boolean = state.isConnected && !state.isClose;
+      if (!alive) {
+        DebugLog.log(TAG, `getState STALE isConnected=${state.isConnected} isClose=${state.isClose} isBound=${state.isBound} session=${this.sessionKey}`);
+      }
+      return alive;
+    } catch (err) {
+      DebugLog.log(TAG, `getState skip (best-effort) ${JSON.stringify(err)}`);
+      return true;
     }
   }
 
@@ -602,6 +637,18 @@ export class PrinterDiscovery {
   private async transact(req: number[], minBytes: number, waitMs: number, silent: boolean = false): Promise<number[]> {
     return await this.withLock(async (): Promise<number[]> => {
       const t0: number = Date.now();
+      // SDK 增强（审查报告 4.1）：发送前用 getState() 校验内核 socket 活性。
+      // 半开连接（对端静默断电、close/error 回调未到）时不再白等一个事务超时，
+      // 立即走既有被动断链处理：清 sessionKey + 回调守护层重建。
+      // 事务锁内只做本地清理与注册异步回调，不进入 connectLock，锁序仍 connectLock→txLock 单向。
+      if (!(await this.isLinkAlive())) {
+        DebugLog.log(TAG, `TX abort: kernel socket stale, reqLen=${req.length}`);
+        // 先 close 释放旧 socket fd（close 内自增代数使迟到的 close/error 回调作废），
+        // 否则半开 socket 残留 + 立即重连会撞上 "Operation in progress"。
+        this.close();
+        this.handleLinkLost('getState-stale');
+        return [];
+      }
       this.responseBuffer = [];
       await this.send(req);
       if (!silent) {
@@ -1543,6 +1590,29 @@ export class PrinterDiscovery {
   }
 
   // ---------------- 收尾 ----------------
+
+  /**
+   * SDK 增强：连接建立后设置 TCP 选项（审查报告 4.2，依据本地 d.ts:2192/1822）。
+   * TCPExtraOptions 各字段均为可选，启用 keepAlive + TCPNoDelay。
+   * 此为尽力而为（best-effort）优化：某些机型/系统版本可能拒绝个别选项，
+   * 失败只记日志，绝不影响已建立的连接与协议流程。
+   */
+  private async trySetExtraOptions(): Promise<void> {
+    const client: socket.TCPSocket | undefined = this.tcpClient;
+    if (client === undefined) {
+      return;
+    }
+    try {
+      const extraOpts: socket.TCPExtraOptions = {
+        keepAlive: true,
+        TCPNoDelay: true
+      };
+      await client.setExtraOptions(extraOpts);
+      DebugLog.log(TAG, `setExtraOptions OK keepAlive=true TCPNoDelay=true`);
+    } catch (err) {
+      DebugLog.log(TAG, `setExtraOptions skip (best-effort) ${JSON.stringify(err)}`);
+    }
+  }
 
   close(): void {
     // 自增代数：使当前 socket 的 close/error 回调全部作废，
