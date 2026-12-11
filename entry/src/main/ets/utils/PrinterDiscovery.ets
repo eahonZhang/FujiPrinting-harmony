@@ -2,6 +2,7 @@ import { mdns, socket } from '@kit.NetworkKit';
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { wifiManager } from '@kit.ConnectivityKit';
 import { DebugLog } from './DebugLog';
 import { PrinterText, getErrorMSG } from './PrinterErrors';
 
@@ -288,6 +289,36 @@ export class PrinterDiscovery {
         DebugLog.log(TAG, `MDNS start FAIL type=${type} ${JSON.stringify(err)}`);
         hilog.error(DOMAIN, TAG, 'mdns start failed: %{public}s', JSON.stringify(err));
       }
+    }
+  }
+
+  /**
+   * v0.0.42：判断本机当前是否连在「打印机自身热点」（AP 直连模式）。
+   * 打印机热点网关固定 192.168.5.1（PRINGO_PRINTER_IP），手机连上后由热点 DHCP
+   * 分到 192.168.5.x，故本机 IPv4 前三段为 192.168.5 即是热点模式。
+   * 用途：热点模式下 mDNS 组播常被隔离（安卓端需 MulticastLock 才收得到），开头
+   * 应立即协议探测网关；家用 WiFi 则相反，开头探测只会徒劳报 Operation in progress。
+   *
+   * 【保守降级，两侧都不会错】
+   *  - 读不到/异常 → 返回 false，退回家用 WiFi 路径（6s 窗口末仍兜底探测，不漏设备）；
+   *  - 若家用路由器恰也用 192.168.5.x（误判为热点）→ 开头多一次协议级探测，但
+   *    probePrinterByProtocol 要求认证+状态双应答，非打印机通不过 → 不会误加幽灵设备。
+   * getIpInfo() 是 @throws 同步 API，必须 try/catch，否则 ArkTS 报 "may throw" 警告。
+   */
+  isOnPrinterHotspot(): boolean {
+    try {
+      const info: wifiManager.IpInfo = wifiManager.getIpInfo();
+      // ipAddress 是 32 位有符号数：192.x 首字节>127，直接看会是负数，>>>0 转无符号再取字节
+      const ip: number = info.ipAddress >>> 0;
+      const b1: number = (ip >>> 24) & 0xFF;
+      const b2: number = (ip >>> 16) & 0xFF;
+      const b3: number = (ip >>> 8) & 0xFF;
+      const hotspot: boolean = (b1 === 192 && b2 === 168 && b3 === 5);
+      DebugLog.log(TAG, `isOnPrinterHotspot ${b1}.${b2}.${b3}.${ip & 0xFF} -> ${hotspot}`);
+      return hotspot;
+    } catch (err) {
+      DebugLog.log(TAG, `isOnPrinterHotspot getIpInfo FAIL ${JSON.stringify(err)} -> false(home path)`);
+      return false;
     }
   }
 

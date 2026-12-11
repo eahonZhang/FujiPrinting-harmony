@@ -109,7 +109,7 @@ export struct ConnectPrinterPage {
   }
 
   startScan(): void {
-    DebugLog.log('ConnectPrinter', 'startScan BEGIN (mDNS + direct probe)');
+    DebugLog.log('ConnectPrinter', 'startScan BEGIN (mDNS + smart direct probe)');
     // v0.0.41：不再 resetDiscovery()。mDNS 服务在页面存活期间持续搜索，startMdnsDiscovery
     // 内部对已运行的服务只重放缓存并换绑回调。若这里 reset，会把家用 WiFi 下慢达 6~9s 的
     // 解析结果从零计时——真机日志证实这是"刷新几次才出来"的直接原因。
@@ -122,24 +122,48 @@ export struct ConnectPrinterPage {
       this.appendPrinter(printer);
     });
 
+    // v0.0.42 智能直连探测时机：
+    // 连着打印机热点（本机 192.168.5.x）时 mDNS 组播常被隔离（安卓需 MulticastLock 才收得到），
+    //   故开头立即做协议级探测，秒出直连设备，不等 6s 窗口；
+    // 家用 WiFi 下网关不是打印机，开头探测只会徒劳报 Operation in progress，
+    //   故推迟到 6s 窗口末、mDNS 仍无结果时才兜底探测。
+    // 该判断带保守降级，两侧都不出错：
+    //   读不到 IP → false → 走家用兜底路径，最坏慢 6s 但不漏设备；
+    //   家用路由器若恰用 192.168.5.x（误判为热点）→ 开头多一次协议握手探测，
+    //   但非打印机通不过认证+状态查询，不会误加幽灵设备。
+    const onHotspot: boolean = this.discovery.isOnPrinterHotspot();
+    DebugLog.log('ConnectPrinter', `startScan onHotspot=${onHotspot}`);
+    if (onHotspot) {
+      this.probeDirectNow();
+    }
+
     // 扫描窗口 3500ms → 6000ms：对齐安卓 DeviceScan.TIME_OUT=5000 并留余量，
     // 家用 WiFi 下 mDNS 首次解析常需 6~9s，太短的窗口会先弹"未发现打印机！"误导用户。
     setTimeout(() => {
       this.scanning = false;
       if (this.printers.length === 0) {
-        // 方式二兜底：直连热点模式（192.168.5.1:54321）才需要。
-        // 放在窗口末而非开头，避免家用 WiFi 下对网关徒劳探测、刷 "Operation in progress"。
-        this.discovery.probeDirectPrinter((printer: FoundPrinter) => {
-          this.appendPrinter(printer);
-        }).then((ok: boolean) => {
-          this.hint = this.printers.length > 0 ? PrinterText.TOAST38_SCANNING : PrinterText.NO_PRINTER_FOUND;
-          DebugLog.log('ConnectPrinter', `startScan END(direct fallback ok=${ok}) found=${this.printers.length} hint=${this.hint}`);
-        });
-      } else {
-        this.hint = PrinterText.TOAST38_SCANNING;
-        DebugLog.log('ConnectPrinter', `startScan END found=${this.printers.length} hint=${this.hint}`);
+        // 6s 兜底：只要仍未发现设备，就再探一次网关。
+        //  - 家用 WiFi：mDNS 无结果时兜底（防 mDNS 全失效）；
+        //  - 热点模式：若开头探测时打印机尚未开机就绪，这里补一次，覆盖"开机慢"。
+        // 探测用局部独立 socket（probePrinterByProtocol 明确不碰共享会话），并发安全；
+        // appendPrinter 按 address 去重，两次都成功也不会产生重复设备。
+        this.probeDirectNow();
       }
+      this.hint = this.printers.length > 0 ? PrinterText.TOAST38_SCANNING : PrinterText.NO_PRINTER_FOUND;
+      DebugLog.log('ConnectPrinter', `startScan END found=${this.printers.length} onHotspot=${onHotspot} hint=${this.hint}`);
     }, 6000);
+  }
+
+  /** 发起一次直连协议探测并把结果并入列表；探测完成（可能晚于 6s 窗口）再刷新提示。 */
+  private probeDirectNow(): void {
+    this.discovery.probeDirectPrinter((printer: FoundPrinter) => {
+      this.appendPrinter(printer);
+    }).then((ok: boolean) => {
+      if (ok) {
+        this.hint = PrinterText.TOAST38_SCANNING;
+      }
+      DebugLog.log('ConnectPrinter', `direct probe done ok=${ok} found=${this.printers.length}`);
+    });
   }
 
   appendPrinter(printer: FoundPrinter): void {
