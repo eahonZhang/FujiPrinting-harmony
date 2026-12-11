@@ -79,10 +79,14 @@ export class PrinterText {
   static readonly SELECT_PHOTO: string = '请选择要打印的图片';
 
   // ===== Wi-Fi / 路由器设置页文案（源码 WifiSettingsActivity / RouteSettingsActivity）=====
-  /** wifi_settings (strings.xml:660) —— 打印机 Wi-Fi 设置页标题 */
+  /** wifi_settings (strings.xml:660) —— 打印机 Wi-Fi 设置页标题（WifiPage.title()） */
   static readonly WIFI_SETTINGS: string = '打印机Wi-Fi设置';
-  /** router_settings (strings.xml:449) —— 路由器设置页标题 */
+  /** router_settings (strings.xml:449) —— 路由器设置页标题（WifiPage.title()） */
   static readonly ROUTER_SETTINGS: string = '路由器设置';
+  /** wifi_mode_settings (strings.xml:657) —— activity_printer_settings.xml:26 侧栏菜单项 wifi_setting_text */
+  static readonly WIFI_MODE_SETTINGS: string = '打印机Wi-Fi热点设置';
+  /** router_mode_settings (strings.xml:447) —— activity_printer_settings.xml:30 侧栏菜单项 router_setting_text */
+  static readonly ROUTER_MODE_SETTINGS: string = '路由器模式(Infra Mode)设置';
   /** router_setting_completed (strings.xml:448) */
   static readonly ROUTER_SETTING_COMPLETED: string = '配网成功，请保持手机 Wi‑Fi 连接到当前设置的路由器下';
   /** toast45 (strings.xml:588) */
@@ -181,6 +185,218 @@ export class PrinterText {
   static readonly TOAST_CANNOT_ZOOM: string = '暂无法缩放';            // toast59:603
   /** PuzzlueActivity:616-624 imageSaveFailureDialog → idcard_imagesave_failure:270 */
   static readonly IMAGE_SAVE_FAILURE: string = '图片未保存成功，是否返回首页重新编辑？';
+
+  // ===== 模板打印链文案（StencilPrintingActivity / TemplateAlbumEditActivity / StencilPreViewActivity / PhotoPreviewActivity）=====
+  /** stencil_printing (strings.xml) —— 模板打印页标题 */
+  static readonly STENCIL_PRINTING: string = '模板打印';
+  /** photo_preview —— PhotoPreviewActivity 标题 */
+  static readonly PHOTO_PREVIEW: string = '相机拍照预览';
+  /** photo_edit —— TemplateAlbumEditActivity 标题 */
+  static readonly PHOTO_EDIT: string = '图片编辑';
+  /** complete —— 模板编辑页 top_next */
+  static readonly COMPLETE: string = '完成';
+  /** reset —— edit_cancel_text */
+  static readonly RESET: string = '重置';
+  /** save —— edit_save_text */
+  static readonly SAVE: string = '保存';
+  /** rotate —— edit_switch_text（模板横/竖版切换） */
+  static readonly ROTATE: string = '旋转';
+  /** add_text —— edit_text_moudle */
+  static readonly ADD_TEXT: string = '添加文字';
+  /** Coloring —— edit_text_pan */
+  static readonly COLORING: string = '调色';
+  /** filter —— edit_text_bian */
+  static readonly FILTER: string = '滤镜';
+  /** template_layout —— stencil_text（源码 visibility=gone） */
+  static readonly TEMPLATE_LAYOUT: string = '模板';
+  /** photo_edit_please */
+  static readonly PHOTO_EDIT_PLEASE: string = '请先编辑图片';
+  /** photo_save_please */
+  static readonly PHOTO_SAVE_PLEASE: string = '请先保存图片';
+  /** photo_save_all_please */
+  static readonly PHOTO_SAVE_ALL_PLEASE: string = '请继续为其他所选图片添加模板';
+  /** photo_select_template_please */
+  static readonly PHOTO_SELECT_TEMPLATE_PLEASE: string = '请添加模板';
+  /** edit_save */
+  static readonly EDIT_SAVE_OK: string = '保存图片成功';
+  /** edit_save_failure2 */
+  static readonly EDIT_SAVE_FAILURE: string = '保存图片失败';
+  /** image_processing_failure */
+  static readonly IMAGE_PROCESSING_FAILURE: string = '图片处理失败';
+  /** toast60 —— 图片资源/入参为空时提示并 finish */
+  static readonly TOAST60_IMAGE_ERROR: string = '图片资源出错!请重新选择图片！';
+  /** photo_unsave_tip */
+  static readonly PHOTO_UNSAVE_TIP: string = '是否放弃当前图片编辑？';
+  /** Edit —— PhotoPreviewActivity 的 photo_edit 按钮 */
+  static readonly EDIT: string = '编辑';
+  /** correction —— preview_switch（富士自动修正开关） */
+  static readonly CORRECTION: string = '富士自动修正';
+  /** operating_instructions —— meiji_explain_image 的 contentDescription */
+  static readonly OPERATING_INSTRUCTIONS: string = '操作说明';
+  /** meiji_complain —— meijiExplainDialog 的说明文案 */
+  static readonly MEIJI_COMPLAIN: string = '色彩更鲜亮，已做过图片修正的不建议开启.';
+  /** toast16 —— 份数上限 */
+  static readonly TOAST16_MAX_COPIES: string = '打印机一次最多只能打印20张！';
+  /** toast17 —— 份数下限 */
+  static readonly TOAST17_MIN_COPIES: string = '打印份数不能为零！';
+
+  // ===== 设置 / 维护域文案（AddDateActivity / CleanModeActivity / ColorBandRemindActivity / 侧栏菜单）=====
+  static readonly ADD_DATE_SETTING: string = '照片增加日期设置';
+  static readonly ADD_DATE_CONTENT: string = '自动为您的照片增加日期！照片上显示的日期为照片被拍摄时的日期，如照片档案无日期信息，则该张照片无法显示日期。请注意，日期显示位置为相片的左下角或右下角，请留意您的相片方向。';
+  static readonly ADD_DATE_WARN: string = '此功能目前不支持来自SD卡的照片';
+  static readonly DATE_TYPE: string = '日期格式';
+  static readonly DISPLAY_POSITION: string = '显示位置';
+  static readonly DATE_COLOR: string = '日期颜色';
+  static readonly BOTTOM_LEFT: string = '左下角';
+  static readonly BOTTOM_RIGHT: string = '右下角';
+  static readonly COLOR_WHITE: string = '白色';
+  static readonly COLOR_BLACK: string = '黑色';
+  static readonly COLOR_ORANGE: string = '橙色';
+  static readonly COLOR_YELLOW: string = '黄色';
+  static readonly CLEAN_MODE: string = '清洁模式';
+  static readonly STEP1: string = '步骤1.';
+  static readonly STEP1_CONTENT: string = '取出纸匣内的相纸，接着放入分纸器。';
+  static readonly STEP2: string = '步骤2.';
+  static readonly STEP2_CONTENT: string = '放入清洁纸前，先将其正反面的黄色保护膜撕去。';
+  static readonly STEP3: string = '步骤3.';
+  static readonly STEP3_CONTENT: string = '请确定清洁纸正面朝上，依照箭头方向将清洁纸放入纸匣内。';
+  static readonly STEP4: string = '步骤4.';
+  static readonly STEP4_CONTENT: string = '取出打印机内的盒式色带，并将色带门关起。\n按下一步开始执行清洁程序';
+  static readonly CLEAN_PROCESSING: string = '正在清洁，请稍后···';
+  static readonly CLEAN_END: string = '已清洁完毕，请移除清洁纸与分纸片';
+  static readonly PREVIOUS_STEP: string = '上一步';
+  static readonly TOAST44_CLEAN_DONE: string = '清洁打印机执行完成';
+  static readonly DETERMINE: string = '确定';
+  static readonly CLICK_OK_RETRY: string = '点击确定重试';
+  static readonly CLEAN_ERROR_COVER_NOT_OPEN: string = '请取出色带盒并移除打印纸';
+  static readonly RIBBON_REMINDING: string = '剩余色带提醒设置';
+  static readonly RIBBON_REMINDING_TITLE: string = '剩余色带提醒设置';
+  static readonly IS_SAVE_PHOTOS_NUM: string = '剩余色带提醒功能是否提示';
+  static readonly IS_SAVE_PHOTOS_DESC2: string = '以上数据，仅供参考，多部手机打印，电脑打印等原因会导致误差，可选择性使用该功能。';
+  static readonly ALREADY_PRINTED: string = '已打印：';
+  static readonly LEFTOVER_PRINTED: string = '还可打印：';
+  static readonly LEFTOVER_PRINTED_REMIND: string = '（请及时更换色带）';
+  static readonly PRINTER_NUMBER: string = '打印机序列号：';
+  static readonly RETURN_TO_ZERO: string = '重置';
+  static readonly RETURN_TO_ZERO_TIP: string = '如有误差，请更换新色带后再归零：';
+  static readonly SHEET: string = '张';
+  static readonly RESETTING_SUCCESS: string = '重置成功';
+  static readonly TWENTY_MINUTES: string = '20分钟';
+  static readonly SIXTY_MINUTES: string = '60分钟';
+  static readonly PLEASE_CONNECT_PRINTER: string = '请先连接打印机，再进行设置';
+  static readonly TOAST43_SETTING_DONE: string = '设置完成';
+  static readonly I2_SETTING_TITLE: string = '富士自动修正功能';
+  static readonly CLEAR_CACHE: string = '清理缓存';
+  static readonly TOAST7_CLEAR_CACHE: string = '是否清除缓存？';
+  static readonly TOAST4_YES: string = '是';
+  static readonly TOAST5_NO: string = '否';
+  static readonly HELP: string = '使用帮助';
+  static readonly UPDATE_FIRMWARE_ROLL: string = '打印机固件降级';
+  static readonly SWITCH_PRINTER: string = '连接打印机';
+  static readonly WIFI_SETTING_CONTENT: string = '此Wi-Fi不可用于上网，打印过程中请保持连接,点击将跳转到手机系统设置的Wi-Fi设置页面';
+  static readonly ADD_PRINTER: string = '添加打印机';
+  static readonly TOAST68_ADD_CURRENT: string = '添加当前连接';
+  static readonly TOAST69_CONFIRM: string = '连接当前Wi-Fi并添加?';
+  static readonly TOAST70_CONNECT_PRINTER: string = '连接当前打印机?';
+  static readonly TOAST71_SWITCHING: string = '正在切换Wi-Fi';
+  static readonly TOAST37_ADD: string = '添加';
+  static readonly CANCEL: string = '取消';
+  static readonly TOAST35_ALREADY_ADDED: string = '当前打印机已添加，请勿重复添加';
+  static readonly TOAST25_CONNECT_FAIL: string = '连接失败！';
+  static readonly TOAST27_TIMEOUT: string = '连接超时!';
+  static readonly TOAST38_SCANNING: string = '正在扫描打印机';
+  static readonly APPENDIX1: string = '《收集个人信息明示清单》';
+  static readonly APPENDIX3: string = '《第三方信息共享清单》';
+  static readonly PRIVACY: string = '《隐私政策》';
+  static readonly SERVICE: string = '《服务协议》';
+  static readonly SERVICE_PRIVACY_ABSTRACT: string = '《隐私政策摘要》';
+  static readonly PROTECT_DIALOG_CONTENT: string = '感谢您下载富士打印!\n我们非常重视您的个人信息和隐私保护。为了更好地保障您的个人权益，在使用我们的产品前，请您务必审慎阅读、充分理解《隐私政策》、《收集个人信息明示清单》、《第三方信息共享清单》、《儿童个人信息保护政策》，我们会按照上述政策收集、存储、保护和使用您的个人信息。\n基于您的明示授权，我们会在必要范围内获取您的地理位置（为您提供个性化服务体验）、设备信息（以保障财产安全）、存储等权限或信息，您有权拒绝授权。更多详情敬请参阅上述条款。如您同意，请点击“同意”开始接受我们的服务。';
+  static readonly DISAGREE: string = '不同意';
+  static readonly AGREE: string = '同意';
+  static readonly HELP_GENERAL_TITLE: string = '一般打印';
+  static readonly HELP_GENERAL_TEXT: string = '剪切、滤镜、饱和度、拼图多种编辑功能应有尽有';
+  static readonly HELP_PUZZLE_TITLE: string = '拼图打印';
+  static readonly HELP_PUZZLE_TEXT: string = '34种拼图模板，多种组合，小巧尺寸，DIY剪裁';
+  static readonly HELP_RAPID_TEXT: string = '相册→选择相片→富士自动修正→打印，轻松4步即可搞定';
+  static readonly HELP_STENCIL_TITLE: string = '证件照打印';
+  static readonly HELP_STENCIL_TEXT: string = '提供各国签证、身份证、护照、驾驶证、结婚证等多种尺寸证件照';
+  static readonly HELP_DOCUMENT_TITLE: string = '模板打印';
+  static readonly HELP_DOCUMENT_TEXT: string = '31种个性模板任意挑选';
+  static readonly CURRENT_WIFI: string = '当前已连接：';
+  static readonly SCANNING_PRINTER: string = '正在扫描打印机···';
+  static readonly WIFI_LIST: string = '当前扫描到的Wi-Fi列表：';
+
+  // ===== 第四批：activity_print.xml 统计区 / is_save_picture / 四套编辑 tab =====
+  /** print_sheets_2 —— activity_print.xml:53 统计区「文件数量：」 */
+  static readonly PRINT_SHEETS_2: string = '文件数量：';
+  /** total —— :57 「合      计：」（源码为 6 个不换行空格 U+00A0，逐字保留） */
+  static readonly TOTAL_LABEL: string = '合\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0计：';
+  /** photos —— :59 「张照片」 */
+  static readonly PHOTOS_UNIT: string = '张照片';
+  /** print_status —— :62 「打印状态：」 */
+  static readonly PRINT_STATUS: string = '打印状态：';
+  /** send —— :66 「已 打 印：」（源码用 U+00A0 分隔，逐字保留） */
+  static readonly SEND_LABEL: string = '已\u00a0打\u00a0印：';
+  /** is_save_photos —— :75 是否保存所编辑图片至手机相册？ */
+  static readonly IS_SAVE_PHOTOS: string = '是否保存所编辑图片至手机相册？';
+  /** watermark_photos —— :6 add_date_button */
+  static readonly WATERMARK_PHOTOS: string = '照片添加日期水印';
+  /** notprint —— PrintActivity:161 printState 初值 */
+  static readonly NOTPRINT: string = '未打印';
+  /** ready —— 源码 ready，:804/:927 回落到已准备 */
+  static readonly READY: string = '已准备';
+  /** printing —— 源码 printing（区别于已有 PRINTING='正在打印···' 的错误状态串） */
+  static readonly PRINT_STATE_PRINTING: string = '正在打印';
+  /** sending —— :870 */
+  static readonly SENDING: string = '正在发送';
+  /** startcheck —— :692/:836 */
+  static readonly STARTCHECK: string = '检测打印机';
+  /** endcheck —— :698/:842 */
+  static readonly ENDCHECK: string = '检测完成';
+  /** print_completed —— :706/:885 */
+  static readonly PRINT_COMPLETED_STATE: string = '打印完成';
+  /** jamPaper_done —— :820/:980 */
+  static readonly JAMPAPER_DONE: string = '排纸完成';
+  /** jamPaper_doing —— :1004 */
+  static readonly JAMPAPER_DOING: string = '正在排纸';
+  /** shear —— 四套编辑布局的剪切 tab */
+  static readonly SHEAR: string = '剪切';
+  /** printer_template —— local_album_edit_layout / activity_id_photo_edit_layout 的「拼图」 */
+  static readonly PRINTER_TEMPLATE: string = '拼图';
+  /** toast743 —— activity_template_edit_addtext.xml contentinfo_tv「文字内容:」 */
+  static readonly TEXT_CONTENT: string = '文字内容:';
+  /** toast744 —— contentinfo_tv1「文字字体:」 */
+  static readonly TEXT_FONT: string = '文字字体:';
+  /** toast746 —— contentinfo_tv2「文字颜色:」 */
+  static readonly TEXT_COLOR: string = '文字颜色:';
+  /** toast745 —— AddTextFragment 的字体候选标签（源码 strings.xml:toast745） */
+  static readonly TEXT_FONT_LABEL: string = '字体';
+
+  // ===== 第五批：相册域（activity_local_album.xml / activity_file_list.xml）与 2Pro（activity_print2.xml）=====
+  /** mobile_album —— LocalAlbumActivity:127 topTitle */
+  static readonly MOBILE_ALBUM: string = '手机相册';
+  /** file_list —— top_file_list（文件列表 Tab） */
+  static readonly FILE_LIST: string = '文件列表';
+  /** time_list —— top_time_list（日期列表 Tab，点击进 FileListActivity） */
+  static readonly TIME_LIST: string = '日期列表';
+  /** printer_memory_card —— memory_card 按钮文案 */
+  static readonly PRINTER_MEMORY_CARD: string = '打印机记忆卡';
+  /** camera_camera —— camera 按钮文案 */
+  static readonly CAMERA_CAMERA: string = '相机拍照';
+  /** Album_initialization —— 相册初始化提示 */
+  static readonly ALBUM_INITIALIZATION: string = '相册初始化中···';
+  /** printer_connection_state_off —— LocalAlbumActivity:258 记忆卡未连接提示 */
+  static readonly PRINTER_CONNECTION_STATE_OFF: string = '未连接打印机';
+  /** permission_camera_tip —— LocalAlbumActivity:225 相机权限说明 */
+  static readonly PERMISSION_CAMERA_TIP: string = '为了使用手机相机拍照，以便于为您提供打印相机拍照图片的服务，应用需要申请相机权限';
+  /** print_scenery —— activity_print2.xml scenery(默认 checked=true) */
+  static readonly PRINT_SCENERY: string = '风景色彩';
+  /** print_figure —— activity_print2.xml figure */
+  static readonly PRINT_FIGURE: string = '人物色彩';
+  /** print_copies / print_sheets / print_size —— activity_print2.xml 三个标签 */
+  static readonly PRINT_COPIES: string = '打印份数：';
+  static readonly PRINT_SHEETS: string = '文件数量：';
+  static readonly PRINT_SIZE: string = '打印尺寸：';
 }
 
 /**

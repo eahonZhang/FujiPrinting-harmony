@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>收集个人信息明示清单</title>
+    <style>
+        /* 基础样式设置 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Microsoft YaHei", "Heiti SC", sans-serif;
+        }
+
+        body {
+            background-color: #f5f7fa;
+            padding: 20px;
+            color: #333;
+        }
+
+        /* 标题区域样式 */
+        .header-container {
+            position: relative;
+            max-width: 900px;
+            margin: 0 auto 30px;
+        }
+
+        .back-link {
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #0066cc;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            padding: 5px 10px;
+        }
+
+        .back-link:hover {
+            text-decoration: underline;
+        }
+
+        .back-arrow {
+            display: inline-block;
+            width: 0;
+            height: 0;
+            border-top: 6px solid transparent;
+            border-right: 10px solid #0066cc;
+            border-bottom: 6px solid transparent;
+            margin-right: 5px;
+        }
+
+        .page-title {
+            text-align: center;
+            color: #1a1a1a;
+            font-size: 22px;
+            font-weight: bold;
+            padding: 10px 0;
+        }
+
+        .info-container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        /* 信息项样式 */
+        .info-item {
+            margin-bottom: 20px;
+            border: 1px solid #e5e7eb;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        /* 表格样式 */
+        .info-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .info-table td {
+            padding: 12px 15px;
+            border: 1px solid #e5e7eb;
+            vertical-align: top;
+        }
+
+        .info-table td:first-child {
+            width: 20%;
+            font-weight: 600;
+            color: #111827;
+            background-color: #f9fafb;
+        }
+
+        .info-table td:last-child {
+            width: 80%;
+            color: #374151;
+        }
+
+        /* 响应式调整 */
+        @media (max-width: 768px) {
+            .info-table td:first-child {
+                width: 30%;
+            }
+
+            .info-table td:last-child {
+                width: 70%;
+            }
+
+            body {
+                padding: 10px;
+            }
+
+            .page-title {
+                font-size: 18px;
+                padding-left: 30px;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="header-container">
+    <a href="privacy.html" class="back-link">
+        <span class="back-arrow"></span>
+        <span>返回</span>
+    </a>
+    <h1 class="page-title">收集个人信息明示清单</h1>
+</div>
+
+<div class="info-container">
+    <!-- 第一个业务场景 -->
+    <div class="info-item">
+        <table class="info-table">
+            <tr>
+                <td>业务场景：</td>
+                <td>使用打印机连接、打印功能时</td>
+            </tr>
+            <tr>
+                <td>收集目的：</td>
+                <td>实现手机与打印机设备WiFi的连接，以便于为您提供拍照图片打印的服务</td>
+            </tr>
+            <tr>
+                <td>个人信息类型：</td>
+                <td>个人常用设备信息、个人位置信息</td>
+            </tr>
+            <tr>
+                <td>收集的方式：</td>
+                <td>用户开启权限收集</td>
+            </tr>
+            <tr>
+                <td>个人信息字段：</td>
+                <td>WIFI连接信息（包括SSID等）、位置相关信息、WLAN连接信息</td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- 第二个业务场景 -->
+    <div class="info-item">
+        <table class="info-table">
+            <tr>
+                <td>业务场景：</td>
+                <td>使用手机相册功能时</td>
+            </tr>
+            <tr>
+                <td>收集目的：</td>
+                <td>读取手机上图片库图片信息，可能会读取SD卡图片数据，以便于为您提供图片打印的服务</td>
+            </tr>
+            <tr>
+                <td>个人信息类型：</td>
+                <td>个人其他信息</td>
+            </tr>
+            <tr>
+                <td>收集的方式：</td>
+                <td>用户开启权限收集</td>
+            </tr>
+            <tr>
+                <td>个人信息字段：</td>
+                <td>手机图片存储信息、SD卡图片数据</td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- 第三个业务场景 -->
+    <div class="info-item">
+        <table class="info-table">
+            <tr>
+                <td>业务场景：</td>
+                <td>使用打印机WiFi热点设置功能时</td>
+            </tr>
+            <tr>
+                <td>收集目的：</td>
+                <td>实现修改打印机设备的WiFi密码，以便于为您提供更方便的打印机服务</td>
+            </tr>
+            <tr>
+                <td>个人信息类型：</td>
+                <td>个人常用设备信息</td>
+            </tr>
+            <tr>
+                <td>收集的方式：</td>
+                <td>用户开启权限收集</td>
+            </tr>
+            <tr>
+                <td>个人信息字段：</td>
+                <td>WIFI连接信息、蓝牙信息</td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- 第四个业务场景 -->
+    <div class="info-item">
+        <table class="info-table">
+            <tr>
+                <td>业务场景：</td>
+                <td>使用相机拍照功能时</td>
+            </tr>
+            <tr>
+                <td>收集目的：</td>
+                <td>实现手机相机拍照，以便于为您提供打印相机拍照图片的服务</td>
+            </tr>
+            <tr>
+                <td>个人信息类型：</td>
+                <td>个人其他信息</td>
+            </tr>
+            <tr>
+                <td>收集的方式：</td>
+                <td>用户开启权限收集</td>
+            </tr>
+            <tr>
+                <td>个人信息字段：</td>
+                <td>手机拍照图片信息</td>
+            </tr>
+        </table>
+    </div>
+</div>
+</body>
+</html>

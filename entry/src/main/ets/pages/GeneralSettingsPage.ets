@@ -9,6 +9,7 @@ import { NotificationHelper } from '../utils/NotificationHelper';
 import { AppVersion } from '../utils/AppVersion';
 import { DebugLog } from '../utils/DebugLog';
 import { NavBar } from '../components/NavBar';
+import { PrinterText } from '../utils/PrinterErrors';
 
 const TAG: string = 'GeneralSettingsPage';
 const DOMAIN: number = 0x0000;
@@ -402,11 +403,25 @@ export struct GeneralSettingsPage {
             Text('参考安卓版实现，与富士胶片无隶属关系')
               .fontSize(12)
               .fontColor(ThemeHelper.textHint(this.dark))
-            Text('《隐私政策》 《用户协议》 《开源许可》')
-              .fontSize(11)
-              .fontColor(ThemeHelper.linkColor(this.dark))
-              .lineHeight(18)
+            // 源码 MainActivity:1225-1266 六个文档入口（逐字标题，逐条对应 assets HTML）
+            Text(PrinterText.PRIVACY)
+              .fontSize(12).fontColor(ThemeHelper.linkColor(this.dark)).lineHeight(20)
               .onClick(() => { this.openDoc('privacy'); })
+            Text(PrinterText.SERVICE_PRIVACY_ABSTRACT)
+              .fontSize(12).fontColor(ThemeHelper.linkColor(this.dark)).lineHeight(20)
+              .onClick(() => { this.openDoc('servicePrivacyAbstract'); })
+            Text(PrinterText.APPENDIX1)
+              .fontSize(12).fontColor(ThemeHelper.linkColor(this.dark)).lineHeight(20)
+              .onClick(() => { this.openDoc('appendix1'); })
+            Text(PrinterText.APPENDIX3)
+              .fontSize(12).fontColor(ThemeHelper.linkColor(this.dark)).lineHeight(20)
+              .onClick(() => { this.openDoc('appendix3'); })
+            Text(PrinterText.SERVICE)
+              .fontSize(12).fontColor(ThemeHelper.linkColor(this.dark)).lineHeight(20)
+              .onClick(() => { this.openDoc('service'); })
+            Text(PrinterText.HELP)
+              .fontSize(12).fontColor(ThemeHelper.linkColor(this.dark)).lineHeight(20)
+              .onClick(() => { this.openDoc('help'); })
           }
           .alignItems(HorizontalAlign.Start)
           .margin({ top: 24, bottom: 40 })

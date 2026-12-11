@@ -27,6 +27,12 @@ export class EditOptions {
   dateStamp: string = 'off';
   /** 水印颜色：white | orange（橙色仿胶片日期） */
   stampColor: string = 'white';
+  /** AddDateActivity:56-61 List1 的日期格式（默认 dd/mm/yy） */
+  dateFormat: string = 'dd/mm/yy';
+  /** AddDateActivity:50-51 List2 的显示位置：bottom_left | bottom_right */
+  datePosition: string = 'bottom_left';
+  /** AddDateActivity:52-55 List3 的日期颜色：White | Black | Orange | Yellow */
+  dateColor: string = 'White';
 
   clone(): EditOptions {
     const o = new EditOptions();
@@ -43,6 +49,9 @@ export class EditOptions {
     o.autoEnhance = this.autoEnhance;
     o.dateStamp = this.dateStamp;
     o.stampColor = this.stampColor;
+    o.dateFormat = this.dateFormat;
+    o.datePosition = this.datePosition;
+    o.dateColor = this.dateColor;
     return o;
   }
 
@@ -639,15 +648,29 @@ export class ImageEditor {
   }
 
   /** 生成默认日期文本 */
-  static dateText(mode: string): string {
+  /**
+   * 生成日期文本。format 取自 AddDateActivity:56-61 的 6 种格式（ShareDataLocal.getDateFormat），
+   * 默认 dd/mm/yy；datetime 模式在末尾追加时分（源码打印页 add_date_button 的时间水印）。
+   */
+  static dateText(mode: string, format: string = 'dd/mm/yy'): string {
     const now = new Date();
     const y: string = `${now.getFullYear()}`;
+    const yy: string = y.substring(2);
     const m: string = ImageEditor.pad2(now.getMonth() + 1);
     const d: string = ImageEditor.pad2(now.getDate());
-    if (mode === 'datetime') {
-      return `${y}.${m}.${d} ${ImageEditor.pad2(now.getHours())}:${ImageEditor.pad2(now.getMinutes())}`;
+    let text: string = `${d}/${m}/${yy}`;
+    switch (format) {
+      case 'dd/mm/yyyy': text = `${d}/${m}/${y}`; break;
+      case 'dd.mm.yyyy': text = `${d}.${m}.${y}`; break;
+      case 'yyyy-mm-dd': text = `${y}-${m}-${d}`; break;
+      case 'dd-mm-yy': text = `${d}-${m}-${yy}`; break;
+      case 'mm-dd-yy': text = `${m}-${d}-${yy}`; break;
+      default: break;
     }
-    return `${y}.${m}.${d}`;
+    if (mode === 'datetime') {
+      return `${text} ${ImageEditor.pad2(now.getHours())}:${ImageEditor.pad2(now.getMinutes())}`;
+    }
+    return text;
   }
 
   private static pad2(v: number): string {
@@ -660,14 +683,15 @@ export class ImageEditor {
       return;
     }
     try {
-      const text: string = ImageEditor.dateText(opt.dateStamp);
+      const text: string = ImageEditor.dateText(opt.dateStamp, opt.dateFormat);
       const font = new drawing.Font();
       const size: number = Math.max(20, Math.round(Math.min(w, h) * 0.038));
       font.setSize(size);
       const blob = drawing.TextBlob.makeFromString(text, font, drawing.TextEncoding.TEXT_ENCODING_UTF8);
       const tw: number = font.measureText(text, drawing.TextEncoding.TEXT_ENCODING_UTF8);
       const pad: number = Math.round(size * 0.9);
-      const x: number = Math.max(pad, w - tw - pad);
+      // AddDateActivity:50-51 显示位置左下角/右下角
+      const x: number = opt.datePosition === 'bottom_left' ? pad : Math.max(pad, w - tw - pad);
       const y: number = h - pad;
 
       const canvas = new drawing.Canvas(pm);
@@ -681,9 +705,14 @@ export class ImageEditor {
 
       const pen = new drawing.Pen();
       pen.setAntiAlias(true);
+      // AddDateActivity:52-55 日期颜色 White/Black/Orange/Yellow；stampColor 为旧版兼容字段
       let textColor: common2D.Color = { alpha: 240, red: 255, green: 255, blue: 255 };
-      if (opt.stampColor === 'orange') {
+      if (opt.dateColor === 'Black') {
+        textColor = { alpha: 240, red: 26, green: 26, blue: 26 };
+      } else if (opt.dateColor === 'Orange' || opt.stampColor === 'orange') {
         textColor = { alpha: 245, red: 255, green: 132, blue: 0 };
+      } else if (opt.dateColor === 'Yellow') {
+        textColor = { alpha: 245, red: 255, green: 220, blue: 0 };
       }
       pen.setColor(textColor);
       canvas.attachPen(pen);

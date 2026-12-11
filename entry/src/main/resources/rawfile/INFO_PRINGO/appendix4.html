@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>儿童个人信息保护政策</title>
+    <link href="./css/output.css" rel="stylesheet">
+    <link href="./css/all.min.css" rel="stylesheet">
+    <style>
+        /* 基础样式设置 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Microsoft YaHei", "Heiti SC", sans-serif;
+        }
+
+        body {
+            background-color: #f5f7fa;
+            padding: 20px;
+            color: #333;
+        }
+        .header-meta {
+            color: #6B7280;
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+        /* 标题区域样式 */
+        .header-container {
+            position: relative;
+            max-width: 900px;
+            margin: 0 auto 30px;
+        }
+
+        .back-link {
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #0066cc;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            padding: 5px 10px;
+        }
+
+        .back-link:hover {
+            text-decoration: underline;
+        }
+
+        .back-arrow {
+            display: inline-block;
+            width: 0;
+            height: 0;
+            border-top: 6px solid transparent;
+            border-right: 10px solid #0066cc;
+            border-bottom: 6px solid transparent;
+            margin-right: 5px;
+        }
+
+        .page-title {
+            text-align: center;
+            color: #1a1a1a;
+            font-size: 22px;
+            font-weight: bold;
+            padding: 10px 0;
+        }
+
+        .info-container {
+            max-width: 900px;
+            margin: 0 auto;
+            overflow-x: auto; /* 增加横向滚动以防内容溢出 */
+        }
+
+        /* 系统分类标题 */
+        .system-title {
+            font-size: 18px;
+            font-weight: bold;
+            color: #1a1a1a;
+            margin: 30px 0 15px;
+            display: flex;
+            align-items: center;
+        }
+
+        .system-icon {
+            color: #22c55e;
+            margin-right: 8px;
+        }
+
+        /* 信息项样式 */
+        .info-item {
+            margin-bottom: 20px;
+            border: 1px solid #e5e7eb;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        /* 表格样式 - 优化内容显示 */
+        .info-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .info-table td {
+            padding: 12px 15px;
+            border: 1px solid #e5e7eb;
+            vertical-align: top;
+            word-wrap: break-word; /* 强制长单词换行 */
+            word-break: break-all; /* 允许在单词内换行 */
+        }
+
+        .info-table td:first-child {
+            width: 25%; /* 调整列宽比例，给内容列更多空间 */
+            font-weight: 600;
+            color: #111827;
+            background-color: #f9fafb;
+        }
+
+        .info-table td:last-child {
+            width: 75%; /* 增加内容列宽度 */
+            color: #374151;
+        }
+
+        /* 说明文字样式 */
+        .description {
+            max-width: 900px;
+            margin: 0 auto 20px;
+            color: #374151;
+            line-height: 1.6;
+            text-indent: 2em;
+        }
+
+        /* 响应式调整 */
+        @media (max-width: 768px) {
+            .info-table td:first-child {
+                width: 30%;
+            }
+
+            .info-table td:last-child {
+                width: 70%;
+            }
+
+            body {
+                padding: 10px;
+            }
+
+            .page-title {
+                font-size: 18px;
+                padding-left: 30px;
+            }
+
+            .system-title {
+                font-size: 16px;
+            }
+        }
+    </style>
+</head>
+<body>
+<!-- 顶部导航栏：含返回主页面入口 -->
+<div class="header-container">
+    <a href="privacy.html" class="back-link">
+        <span class="back-arrow"></span>
+        <span>返回</span>
+    </a>
+    <h1 class="page-title">儿童个人信息保护政策</h1>
+</div>
+
+<!-- 主要内容区 -->
+<main class="container mx-auto px-4 py-8 md:py-12">
+    <p class="max-w-4xl mx-auto bg-white rounded-xl shadow-sm p-6 md:p-8 border border-gray-100">
+        <p class="text-gray-700 mb-4 pl-8">
+            更新日期：2026年4月15日<br>
+            生效日期：2026年4月15日
+        </p>
+        <!-- 政策前言 -->
+        <p class="text-gray-700 mb-6 pl-8">　　富士胶片（中国）投资有限公司（以下称“<b>富士胶片</b>”或“<b>我们</b>”）非常重视儿童（指未满十四周岁的未成年人）个人信息保护和隐私安全。根据《个人信息保护法》第三十一条的规定，在《富士打印移动互联网应用程序隐私政策》（以下称“<b>《隐私政策》</b>”）的基础之上，我们专门制定了本《儿童个人信息保护政策》（以下称“<b>本政策</b>”）来保护您孩子的个人信息和隐私安全。</p>
+        <p class="text-gray-700 mb-8 pl-8">　　请您知悉并理解，本政策为在《隐私政策》基础上制定的特别规则，与《隐私政策》的条款规定存在不一致的，以本政策为准；本政策未载明之处，请参照《隐私政策》。</p>
+
+        <!-- 监护人特别说明 -->
+        <section class="mb-10 bg-primary/5 border border-primary/20 rounded-lg p-5">
+            <h2 class="text-lg font-semibold text-gray-800 mb-3 flex items-center">
+                <i class="fa fa-user-circle-o text-primary mr-2"></i>监护人特别说明
+            </h2>
+            <p class="text-gray-700 pl-8">　　如果您是儿童用户的监护人，请您务必仔细阅读并透彻理解本政策，在确认充分理解并同意本政策的全部条款后再允许您的孩子使用我们提供的产品和/或服务。您的理解和配合对我们保护您孩子的个人信息和隐私安全非常必要，<b>为了维护您孩子的合法权益，我们希望能得到您的支持和配合，确保您的孩子在您的同意和指导下使用我们的产品和/或服务或向我们提交个人信息。如果您不同意本政策的内容，请您要求您的孩子立即停止访问与使用我们的产品和/或服务。</b></p>
+        </section>
+
+        <!-- 儿童特别说明 -->
+        <section class="mb-10 bg-primary/5 border border-primary/20 rounded-lg p-5">
+            <h2 class="text-lg font-semibold text-gray-800 mb-3 flex items-center">
+                <i class="fa fa-child text-primary mr-2"></i>儿童特别说明
+            </h2>
+            <p class="text-gray-700 pl-8">　　如果你是十四周岁以下的未成年人，请务必告知你的监护人与你一起仔细阅读本政策，并在使用我们的产品、服务或向我们提供你的个人信息之前，征得你的监护人同意。</p>
+        </section>
+        <br>
+        <p class="text-gray-700 mb-4 pl-8">　　本隐私政策将帮助您了解以下内容： <br>
+            一、我们如何收集和使用儿童个人信息<br>
+            二、我们如何共享、委托处理、转让和公开披露儿童个人信息<br>
+            三、我们如何保存儿童个人信息<br>
+            四、我们如何保护儿童个人信息<br>
+            五、我们如何管理儿童个人信息<br>
+            六、本政策的修订和通知<br>
+            七、如何联系我们
+        </p><br>
+        <!-- 政策核心章节 -->
+        <div class="space-y-12">
+            <!-- 一、我们如何收集和使用儿童个人信息 -->
+            <section>
+                <h2 class="text-xl font-bold text-gray-800 mb-4 pb-2 border-b border-gray-200">一、我们如何收集和使用儿童个人信息</h2>
+                <p class="text-gray-700 mb-4 pl-8">　　我们会严格履行法律法规规定的儿童个人信息保护义务与责任，遵循正当必要、知情同意、目的明确、安全保障、依法利用的原则，在征得监护人的同意后收集和使用儿童个人信息。您在使用我们的产品和/或服务中主动向我们提供您孩子的个人信息，即表示您已经同意我们收集和按照《隐私政策》及本政策的内容使用您孩子的个人信息。</p>
+                <p class="text-gray-700 mb-4 pl-8">　　我们也会通过Cookies技术自动收集您或您孩子的个人信息，具体请您查阅《隐私政策》“八、Cookie及类似技术的使用”部分进行详细了解。如我们需要超出上述目的和范围使用儿童个人信息，我们将再次征得监护人的同意。</p>
+                <p class="text-gray-700 pl-8">　　<b>请您注意，绝大多数情形下我们无法识别且不会判断收集和处理的个人信息是否属于儿童个人信息，这种情形下我们将按照《隐私政策》收集和处理用户的个人信息。</b></p>
+            </section>
+            <br>
+            <!-- 二、我们如何共享、委托处理、转让和公开披露儿童个人信息 -->
+            <section>
+                <h2 class="text-xl font-bold text-gray-800 mb-4 pb-2 border-b border-gray-200">二、我们如何共享、委托处理、转让和公开披露儿童个人信息</h2>
+                <p class="text-gray-700 mb-4 pl-8">　　我们承诺对儿童个人信息进行严格保密，仅在符合《隐私政策》及本政策说明和您明确授权同意的情况下对外共享儿童个人信息：</p>
+                <ol class="list-decimal pl-14 text-gray-700 space-y-2">
+                    <li>1、向监护人提供。监护人可以访问和管理被监护儿童的个人信息。</li>
+                    <li>2、基于《隐私政策》和本政策所述目的，我们将基于《隐私政策》“三、个人信息的共享、委托处理、转让和公开披露”部分的所述情形，在取得监护人的同意下共享、委托处理、转让和公开披露儿童信息。</li>
+                </ol>
+            </section>
+            <br>
+            <!-- 三、我们如何保存儿童个人信息 -->
+            <section>
+                <h2 class="text-xl font-bold text-gray-800 mb-4 pb-2 border-b border-gray-200">三、我们如何保存儿童个人信息</h2>
+                <ol class="list-decimal pl-14 text-gray-700 space-y-3">
+                    <li>
+                        1、对于我们在中华人民共和国境内收集和产生的儿童个人信息，原则上我们将存储在中华人民共和国境内。
+                    </li>
+                    <li>
+                        2、我们会采取合理可行的措施，尽力避免收集和处理无关的儿童的个人信息。我们只会在达成《隐私政策》和本政策所述目的期限内存储儿童信息，实现相关目的后我们将会对儿童个人信息进行删除。请查阅《隐私政策》“4.个人信息的存储与保护”部分，详细了解我们如何存储儿童个人信息。
+                    </li>
+                </ol>
+            </section>
+            <br>
+            <!-- 四、我们如何保护儿童个人信息 -->
+            <section>
+                <h2 class="text-xl font-bold text-gray-800 mb-4 pb-2 border-b border-gray-200">四、我们如何保护儿童个人信息</h2>
+                <p class="text-gray-700 mb-4 pl-8">　　我们非常重视儿童的个人信息安全，并采取一切合理可行的措施，保护儿童个人信息：</p>
+                <ol class="list-decimal pl-14 text-gray-700 space-y-2">
+                    <li>1、我们会遵循正当必要、知情同意、目的明确、安全保障、依法利用的原则，收集与我们提供的产品和/或服务相关的儿童个人信息。</li>
+                    <li>2、当我们发现儿童个人信息发生或者可能发生泄露、毁损、丢失的，我们会按照法律法规的要求，启动应急预案、采取补救措施，及时向有关主管部门报告，并将事件相关情况以邮件、信函、电话、推送通知等方式告知受影响的儿童及其监护人，难以逐一告知的，我们会采取合理、有效的方式发布相关警示信息。</li>
+                    <li>3、如您希望了解更多，请查阅《隐私政策》“四、个人信息的存储与保护”部分。</li>
+                </ol>
+            </section>
+            <br>
+            <!-- 五、我们如何管理儿童个人信息 -->
+            <section>
+                <h2 class="text-xl font-bold text-gray-800 mb-4 pb-2 border-b border-gray-200">五、我们如何管理儿童个人信息</h2>
+                <p class="text-gray-700 mb-4 pl-8">　　为了方便您和您的孩子在使用我们的产品和/或服务期间可以更加便捷地访问和管理儿童个人信息，同时保障撤回同意的权利，您和您的孩子可以按照《隐私政策》“五、用户个人信息权益”部分的指引进行操作。</p>
+                <p class="text-gray-700 mb-3 pl-8">　　下列情形下，您或您的孩子可联系我们要求删除相应的儿童信息：</p>
+                <ul class="list-disc pl-14 text-gray-700 space-y-1">
+                    <li>（1）我们违反法律、行政法规的规定或者双方的约定收集、存储、使用、转移、披露儿童个人信息的；</li>
+                    <li>（2）超出目的范围或者必要期限收集、存储、使用、转移、披露儿童信息的；</li>
+                    <li>（3）您撤回同意的；</li>
+                    <li>（4）您或您的孩子终止使用产品或者服务的。</li>
+                </ul>
+            </section>
+            <br>
+            <!-- 六、本政策的修订和通知 -->
+            <section>
+                <h2 class="text-xl font-bold text-gray-800 mb-4 pb-2 border-b border-gray-200">六、本政策的修订和通知</h2>
+                <ol class="list-decimal pl-14 text-gray-700 space-y-2">
+                    <li>1、为了更好地保护您孩子的个人信息，我们将会随着应遵守的中国及其他有关国家、地区的法令及其他社会规范的变更，修订本政策。</li>
+                    <li>2、未经您和您孩子的明确同意，我们不会削减您和您孩子按照本政策所应享有的权利。</li>
+                    <li>3、本政策修订后，我们将在该修订生效前，通过在官网页面显著位置提示、发布公告或以其他适当方式提醒您和您孩子相关内容的更新。</li>
+                    <li>4、我们会将本政策的旧版本存档，供您和您孩子查阅。</li>
+                    <li>https://www.fujifilm.com.cn/cn/zh-hans/consumer/photoprinting/princiaosmartII/privacy</li>
+                </ol>
+            </section>
+            <br>
+            <!-- 七、如何联系我们 -->
+            <section>
+                <h2 class="text-xl font-bold text-gray-800 mb-4 pb-2 border-b border-gray-200">七、如何联系我们</h2>
+                <p class="text-gray-700 mb-4 pl-8">　　如果您和您的孩子对本政策有任何疑问、意见或建议，您可根据《隐私政策》“八.其他”部分所示联系方式与我们联系，我们将在收到反馈并验证监护人身份后的15个日内回复您的相关请求。</p>
+                <!-- 联系方式卡片 -->
+                <div class="bg-gray-50 rounded-lg p-4 mt-4">
+                    <h3 class="font-medium text-gray-800 mb-2">联系方式详情</h3>
+                    <ul class="space-y-2 text-gray-700">
+                        <li><i class="text-primary mr-2"></i>联系邮箱：ffcn.privacy-policy@fujifilm.com</li>
+                        <li><i class="text-primary mr-2"></i>联系地址：上海市浦东新区平家桥路100弄6号 晶耀前滩T7办公楼 6楼</li>
+                    </ul>
+                </div>
+            </section>
+        </div>
+
+    </div>
+</main>
+
+</body>
+</html>

@@ -9,6 +9,15 @@ import { IdPhotoBackgroundPage } from './IdPhotoBackgroundPage';
 import { IdLayoutPreviewPage } from './IdLayoutPreviewPage';
 import { PuzzleSelectPage } from './PuzzleSelectPage';
 import { PuzzleEditPage } from './PuzzleEditPage';
+import { TemplatePreviewPage } from './TemplatePreviewPage';
+import { TemplateEditPage } from './TemplateEditPage';
+import { StencilSelectPage } from './StencilSelectPage';
+import { AddDatePage } from './AddDatePage';
+import { CleanModePage } from './CleanModePage';
+import { ColorBandRemindPage } from './ColorBandRemindPage';
+import { WifiJumpPage } from './WifiJumpPage';
+import { AddPrinterPage } from './AddPrinterPage';
+import { PhotoPreviewPage } from './PhotoPreviewPage';
 import { ComposePage } from './ComposePage';
 import { WifiPage } from './WifiPage';
 import { MaintenancePage } from './MaintenancePage';
@@ -22,6 +31,8 @@ import { GeneralSettingsPage } from './GeneralSettingsPage';
 import { ThemePage } from './ThemePage';
 import { AboutPage } from './AboutPage';
 import { ThemeHelper } from '../utils/ThemeHelper';
+import { PrinterText } from '../utils/PrinterErrors';
+import { common } from '@kit.AbilityKit';
 import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 import { FoundPrinter, PrinterDiscovery } from '../utils/PrinterDiscovery';
 import { DebugLog } from '../utils/DebugLog';
@@ -53,6 +64,24 @@ struct Index {
   @StorageLink('routeEnabled') @Watch('onPrefChanged') prefRouteEnabled: boolean = false;
   @StorageLink('routerSsid') @Watch('onPrefChanged') prefRouterSsid: string = '';
   @StorageLink('routerPwd') @Watch('onPrefChanged') prefRouterPwd: string = '';
+  // 源码 I2SharedPreference 的 5 套模式开关 + masterSwitch，统一监听落盘
+  @StorageLink('fastModeSwitch') @Watch('onPrefChanged') prefFastModeSwitch: boolean = false;
+  @StorageLink('commonModeSwitch') @Watch('onPrefChanged') prefCommonModeSwitch: boolean = false;
+  @StorageLink('idModeSwitch') @Watch('onPrefChanged') prefIdModeSwitch: boolean = false;
+  @StorageLink('templateModeSwitch') @Watch('onPrefChanged') prefTemplateModeSwitch: boolean = false;
+  @StorageLink('puzzleSwitchKey') @Watch('onPrefChanged') prefPuzzleSwitch: boolean = false;
+  @StorageLink('masterSwitch') @Watch('onPrefChanged') prefMasterSwitch: boolean = false;
+  // 日期设置 / 色带提醒 / 首开协议 / 添加打印机 / i2 总开关，统一落盘
+  @StorageLink('dateFormat') @Watch('onPrefChanged') prefDateFormat: string = 'dd/mm/yy';
+  @StorageLink('datePosition') @Watch('onPrefChanged') prefDatePosition: string = 'bottom_left';
+  @StorageLink('dateColor') @Watch('onPrefChanged') prefDateColor: string = 'White';
+  @StorageLink('colorBandRemind') @Watch('onPrefChanged') prefColorBandRemind: boolean = false;
+  @StorageLink('printedPhotosNumber') @Watch('onPrefChanged') prefPrintedPhotosNumber: number = 0;
+  @StorageLink('userAgreed') @Watch('onPrefChanged') userAgreed: boolean = false;
+  @StorageLink('currentWifiSsid') @Watch('onPrefChanged') prefCurrentWifiSsid: string = '';
+  @StorageLink('i2MasterSwitch') @Watch('onPrefChanged') prefI2MasterSwitch: boolean = true;
+  @State showFirstOpen: boolean = false;   // StartActivity app_first_open_dialog
+  private uiContext: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
   @StorageLink('printMode') printMode: string = '一般打印';
   @StorageLink('composeMode') composeMode: string = 'puzzle';
   @StorageLink('composeReturnPage') composeReturn: string = 'compose';
@@ -110,6 +139,9 @@ struct Index {
     AppStorage.setOrCreate('currentPage', startPage);
     this.currentPage = startPage;
     this.pageStage = startPage;
+    // StartActivity:141-207 首开隐私对话框：未同意(ShareDataLocal.getUserAgreed)时显示，
+    // 同意写 setUserAgreed(true)；不同意 finish()。userAgreed 由 SettingsStore 恢复。
+    this.showFirstOpen = !this.userAgreed;
     // selectedModel / dateStampMode / fujiAutoFix / immersiveLightLevel / notificationEnabled
     // 已由 EntryAbility 用 PersistentStorage.persistProp 恢复，这里绝不能再 setOrCreate 写默认值——
     // SDK 明确 setOrCreate 对已存在 key 也会写入新值，会把恢复的偏好覆盖成默认（冷启动丢设置的根因）。
@@ -447,6 +479,24 @@ struct Index {
     } else if (from === 'idLayoutPreview') {
       // 证件照排版预览页：返回排版页
       target = this.composeReturn.length > 0 ? this.composeReturn : 'compose';
+    } else if (from === 'templatePreview') {
+      // PhotoPreviewActivity.mBackClick → finish()，返回选图前的模式入口
+      target = 'album';
+    } else if (from === 'templateEdit') {
+      // TemplateAlbumEditActivity.mBackClick → finish()，返回照片预览页
+      target = 'templatePreview';
+    } else if (from === 'stencilSelect') {
+      // StencilPrintingActivity.mBackClick → finish()，返回 PhotoPreviewActivity
+      target = 'templatePreview';
+    } else if (from === 'addDate' || from === 'colorBand' || from === 'wifiJump' || from === 'addPrinter') {
+      // 源码各 Activity.mBackClick → finish()，返回侧栏设置页
+      target = 'settings';
+    } else if (from === 'cleanMode') {
+      // CleanModeActivity.mBackClick 完成后回主页；此处按来源维护页返回
+      target = 'maintenance';
+    } else if (from === 'photoPreview') {
+      // PhotoPreviewActivity.mBackClick → finish()，返回选图页
+      target = 'album';
     } else if (from === 'print' || from === 'compose') {
       target = 'home';
     }
@@ -465,7 +515,12 @@ struct Index {
   private gotoMode(mode: string): void {
     this.printMode = mode;
     if (mode === '一般打印') {
-      this.currentPage = 'print';
+      // 源码 MainActivity:1050 general_printing → LocalAlbumActivity(classType=NormalPrint)
+      // → PhotoPreviewActivity → PrintPreViewActivity → PrintActivity
+      AppStorage.setOrCreate('pickerMax', 9);
+      AppStorage.setOrCreate('pickerReturnPage', 'photoPreview');
+      AppStorage.setOrCreate('pickerTitle', '选择照片');
+      this.currentPage = 'album';
     } else if (mode === '拼图打印') {
       // 源码 MainActivity:1120 → PuzzleSelectActivity（选模板）→ LocalAlbumActivity → PuzzlueActivity
       this.composeMode = 'puzzle';
@@ -474,8 +529,13 @@ struct Index {
       this.composeMode = 'idphoto';
       this.currentPage = 'compose';
     } else {
+      // 源码 MainActivity:1168 stencil_printing → LocalAlbumActivity(classType=TemplatePrint)
+      // → PhotoPreviewActivity:412-418 → StencilPrintingActivity。不再进入自造的 ComposePage 模板网格。
       this.composeMode = 'template';
-      this.currentPage = 'compose';
+      AppStorage.setOrCreate('pickerMax', 9);           // FunctionConstant.PhotoAllowSelectNumber = 9
+      AppStorage.setOrCreate('pickerReturnPage', 'templatePreview');
+      AppStorage.setOrCreate('pickerTitle', '选择照片');
+      this.currentPage = 'album';
     }
   }
 
@@ -503,6 +563,33 @@ struct Index {
         PuzzleSelectPage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
       } else if (this.pageStage === 'puzzleEdit') {
         PuzzleEditPage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
+      } else if (this.pageStage === 'templatePreview') {
+        // PhotoPreviewActivity(TemplatePrint) → StencilPrintingActivity 的模板打印链
+        TemplatePreviewPage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
+      } else if (this.pageStage === 'templateEdit') {
+        // TemplateAlbumEditActivity（PhotoPreviewActivity.photo_edit 入口）
+        TemplateEditPage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
+      } else if (this.pageStage === 'stencilSelect') {
+        // StencilPrintingActivity → StencilPreViewActivity
+        StencilSelectPage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
+      } else if (this.pageStage === 'addDate') {
+        // AddDateActivity（MainActivity:1016 add_date_setting_layout）
+        AddDatePage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
+      } else if (this.pageStage === 'cleanMode') {
+        // CleanModeActivity（MainActivity:1030 clean_mode_layout）
+        CleanModePage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
+      } else if (this.pageStage === 'colorBand') {
+        // ColorBandRemindActivity（MainActivity:1143 ribbon_reminding_layout）
+        ColorBandRemindPage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
+      } else if (this.pageStage === 'wifiJump') {
+        // PrinterWifiJumpActivity（MainActivity:1186 switch_printer_layout）
+        WifiJumpPage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
+      } else if (this.pageStage === 'addPrinter') {
+        // AddPrinterActivity（Wi-Fi 列表添加/切换打印机）
+        AddPrinterPage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
+      } else if (this.pageStage === 'photoPreview') {
+        // PhotoPreviewActivity（MainActivity:1050 general_printing → LocalAlbumActivity → 本页）
+        PhotoPreviewPage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
       } else if (this.pageStage === 'compose') {
         ComposePage().transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ x: 16 })))
       } else if (this.pageStage === 'album') {
@@ -652,6 +739,63 @@ struct Index {
           this.activeTab = index;
         })
         .width('100%').height('100%')
+      }
+
+      // 首开隐私对话框（StartActivity:141-207 / app_first_open_dialog.xml）
+      // 源码用 SpannableStringBuilder 把《隐私政策》等书名号文本设为可点击 span；
+      // 鸿蒙用独立文本入口承载等价跳转（渲染近似，不臆造文案）。
+      if (this.showFirstOpen) {
+        Column() {
+          Column({ space: 12 }) {
+            Scroll() {
+              Text(PrinterText.PROTECT_DIALOG_CONTENT)
+                .fontSize(13)
+                .fontColor(ThemeHelper.textPrimary(this.dark))
+                .width('100%')
+                .lineHeight(20)
+            }
+            .height(220)
+            .width('100%')
+            Text(PrinterText.PRIVACY)
+              .fontSize(13)
+              .fontColor(ThemeHelper.accent(this.dark))
+              .onClick(() => {
+                AppStorage.setOrCreate('webDocKey', 'privacy');
+                AppStorage.setOrCreate('webReturn', 'home');
+                this.currentPage = 'web';
+              })
+            Row() {
+              Button(PrinterText.DISAGREE)
+                .fontSize(15)
+                .layoutWeight(1)
+                .height(44)
+                .backgroundColor(ThemeHelper.cardBg(this.dark))
+                .fontColor(ThemeHelper.textSecondary(this.dark))
+                .onClick(() => {
+                  this.showFirstOpen = false;
+                  this.uiContext.terminateSelf();
+                })
+              Button(PrinterText.AGREE)
+                .fontSize(15)
+                .layoutWeight(1)
+                .height(44)
+                .backgroundColor(ThemeHelper.accent(this.dark))
+                .onClick(() => {
+                  this.userAgreed = true;   // 源码 setUserAgreed(true)
+                  this.showFirstOpen = false;
+                })
+            }.width('100%')
+          }
+          .width('86%')
+          .padding(16)
+          .backgroundColor(ThemeHelper.cardBg(this.dark))
+          .borderRadius(12)
+        }
+        .width('100%')
+        .height('100%')
+        .backgroundColor('#80000000')
+        .justifyContent(FlexAlign.Center)
+        .zIndex(50)
       }
     }
     .width('100%')

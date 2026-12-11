@@ -78,6 +78,9 @@ const ID_LAYOUTS: LayoutOption[] = [
   { id: 'id_icao', name: 'ICAO (35mm×45mm)', cols: 2, rows: 3, photos: 1, repeats: 6, fit: 'contain', gap: 10, stamp: false, ratio: 0.7778, printType: 3545 }
 ];
 
+// v0.0.30 停用：源码模板列表来自 StencilPrintingActivity:284-288 的 assets/template 目录，
+// 下列 4 个固定版式为历史自造网格（源码不存在）。模板链改走 templatePreview→stencilSelect→preview；
+// 常量仅保留以保证本帧 build 不空指针（同 v0.0.28 处置 PUZZLE_LAYOUTS 的方式）。
 const TEMPLATE_LAYOUTS: LayoutOption[] = [
   { id: 't2', name: '双联', cols: 1, rows: 2, photos: 2, repeats: 0, fit: 'contain', gap: 18, stamp: false },
   { id: 't3', name: '三联', cols: 1, rows: 3, photos: 3, repeats: 0, fit: 'contain', gap: 14, stamp: false },
@@ -123,6 +126,15 @@ export struct ComposePage {
     // 避免用户看到与源码不符的页面（PUZZLE_LAYOUTS 仅保留以保证本帧 build 不空指针）。
     if (this.composeMode === 'puzzle') {
       this.currentPage = 'puzzleSelect';
+      return;
+    }
+    // v0.0.30：模板链改为源码四页（PhotoPreviewActivity → StencilPrintingActivity →
+    // StencilPreViewActivity → PrintActivity），本页 template 分支的自造网格不再作为入口。
+    if (this.composeMode === 'template') {
+      AppStorage.setOrCreate('pickerMax', 9);
+      AppStorage.setOrCreate('pickerReturnPage', 'templatePreview');
+      AppStorage.setOrCreate('pickerTitle', '选择照片');
+      this.currentPage = 'album';
       return;
     }
     this.consumePicked();

@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>APP权限申请清单</title>
+    <style>
+        /* 基础样式设置 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Microsoft YaHei", "Heiti SC", sans-serif;
+        }
+
+        body {
+            background-color: #f5f7fa;
+            padding: 15px;
+            color: #333;
+            -webkit-text-size-adjust: 100%; /* 防止WebView自动调整字体大小 */
+        }
+
+        /* 标题区域样式 */
+        .header-container {
+            position: relative;
+            max-width: 100%;
+            margin: 0 auto 20px;
+            padding-left: 30px; /* 为返回按钮预留空间 */
+        }
+
+        .back-link {
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #0066cc;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            padding: 5px 0;
+            font-size: 16px;
+        }
+
+        .back-link:hover {
+            text-decoration: underline;
+        }
+
+        .back-arrow {
+            display: inline-block;
+            width: 0;
+            height: 0;
+            border-top: 6px solid transparent;
+            border-right: 10px solid #0066cc;
+            border-bottom: 6px solid transparent;
+            margin-right: 5px;
+        }
+
+        .page-title {
+            text-align: center;
+            color: #1a1a1a;
+            font-size: 20px;
+            font-weight: bold;
+            padding: 10px 0;
+        }
+
+        .info-container {
+            max-width: 100%;
+            margin: 0 auto;
+            overflow-x: hidden; /* 防止横向滚动 */
+        }
+
+        /* 信息项样式 */
+        .info-item {
+            margin-bottom: 15px;
+            border: 1px solid #e5e7eb;
+            border-radius: 4px;
+            overflow: visible; /* 关键修改：允许内容完整显示 */
+        }
+
+        /* 2列表格样式 - 重点优化部分 */
+        .two-col-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed; /* 固定表格布局，确保列宽按比例分配 */
+        }
+
+        .two-col-table td {
+            padding: 10px 12px;
+            border: 1px solid #e5e7eb;
+            vertical-align: top;
+            word-break: break-all; /* 强制换行，解决WebView中长文本不换行问题 */
+            white-space: normal; /* 确保文本正常换行 */
+        }
+
+        .two-col-table td:first-child {
+            width: 22%; /* 优化列宽比例 */
+            font-weight: 600;
+            color: #111827;
+            background-color: #f9fafb;
+        }
+
+        .two-col-table td:last-child {
+            width: 78%; /* 增加第二列宽度比例 */
+            color: #374151;
+            word-wrap: break-word;
+            -webkit-hyphens: auto; /* 增强WebView中的自动断词能力 */
+        }
+
+        /* 段落样式 */
+        .intro-text {
+            margin-bottom: 15px;
+            line-height: 1.6;
+            font-size: 14px;
+        }
+
+        /* 系统类型标题 */
+        .system-title {
+            font-size: 17px;
+            font-weight: bold;
+            margin: 25px 0 12px;
+            color: #1a1a1a;
+            padding-bottom: 6px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+
+        /* 权限类别标题 */
+        .permission-category {
+            font-weight: 600;
+            margin: 20px 0 8px;
+            color: #1a1a1a;
+            font-size: 15px;
+        }
+
+        /* 响应式调整 - 针对WebView优化 */
+        @media (max-width: 480px) {
+            .two-col-table td:first-child {
+                width: 28%; /* 小屏设备进一步调整比例 */
+                font-size: 13px;
+            }
+
+            .two-col-table td:last-child {
+                width: 72%;
+                font-size: 13px;
+            }
+
+            body {
+                padding: 10px 8px;
+            }
+
+            .page-title {
+                font-size: 18px;
+                padding-left: 0;
+            }
+
+            .two-col-table td {
+                padding: 8px 6px;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="header-container">
+    <a href="privacy.html" class="back-link">
+        <span class="back-arrow"></span>
+        <span>返回</span>
+    </a>
+    <h1 class="page-title">APP权限申请清单</h1>
+</div>
+
+<div class="info-container">
+    <p class="intro-text">
+        为向您提供产品或服务，我们将通过开启系统权限以收集您的个人信息。若您不提供这些信息，您可能无法获得我们为您提供的基本功能。您理解并知悉，根据产品或服务的升级，申请、使用权限的类型和场景/目的可能会有变动，请以实际为准。同时为确保您获悉前述调整，我们建议您及时查看本清单。
+    </p>
+
+    <!-- Android系统权限 -->
+    <h2 class="system-title">1. Android 操作系统</h2>
+
+    <!-- 位置权限 -->
+    <h3 class="permission-category">位置权限</h3>
+    <div class="info-item">
+        <table class="two-col-table">
+            <tr>
+                <td>权限名称</td>
+                <td>
+                    android.permission.ACCESS_FINE_LOCATION（访问精准位置）；<br>
+                    android.permission.ACCESS_COARSE_LOCATION（访问粗略位置）
+                </td>
+            </tr>
+            <tr>
+                <td>权限功能说明</td>
+                <td>获取您所处的位置</td>
+            </tr>
+            <tr>
+                <td>权限申请场景/目的</td>
+                <td>该权限用于搜索打印机设备的WIFI热点，以便于为您提供手机打印机设备连接的服务。</td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- 相机权限 -->
+    <h3 class="permission-category">相机权限</h3>
+    <div class="info-item">
+        <table class="two-col-table">
+            <tr>
+                <td>权限名称</td>
+                <td>android.permission.CAMERA（使用摄像头）</td>
+            </tr>
+            <tr>
+                <td>权限功能说明</td>
+                <td>获取手机相机拍照图片</td>
+            </tr>
+            <tr>
+                <td>权限申请场景/目的</td>
+                <td>该权限用于手机相机拍照，以便于为您提供打印相机拍照图片的服务。</td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- 文件读写权限 -->
+    <h3 class="permission-category">文件读写权限</h3>
+    <div class="info-item">
+        <table class="two-col-table">
+            <tr>
+                <td>权限名称</td>
+                <td>
+                    android.permission.READ_EXTERNAL_STORAGE（读取外部存储空间）<br>
+                    android.permission.WRITE_EXTERNAL_STORAGE（写入外部存储空间）
+                </td>
+            </tr>
+            <tr>
+                <td>权限功能说明</td>
+                <td>获取手机文件读写操作</td>
+            </tr>
+            <tr>
+                <td>权限申请场景/目的</td>
+                <td>该权限用于获取手机上图库图片，生成打印图片，以便于为您提供打印图库图片的服务。</td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- 蓝牙权限 -->
+    <h3 class="permission-category">蓝牙权限</h3>
+    <div class="info-item">
+        <table class="two-col-table">
+            <tr>
+                <td>权限名称</td>
+                <td>
+                    android.permission.BLUETOOTH<br>
+                    android.permission.BLUETOOTH_ADMIN<br>
+                    android.permission.BLUETOOTH_SCAN<br>
+                    android.permission.BLUETOOTH_ADVERTISE<br>
+                    android.permission.BLUETOOTH_CONNECT
+                </td>
+            </tr>
+            <tr>
+                <td>权限功能说明</td>
+                <td>获取蓝牙连接</td>
+            </tr>
+            <tr>
+                <td>权限申请场景/目的</td>
+                <td>该权限用于实现手机与打印机设备的连接，以便于为您提供拍照图片打印的服务。</td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- 网络权限 -->
+    <h3 class="permission-category">网络权限</h3>
+    <div class="info-item">
+        <table class="two-col-table">
+            <tr>
+                <td>权限名称</td>
+                <td>
+                    android.permission.ACCESS_NETWORK_STATE<br>
+                    android.permission.ACCESS_WIFI_STATE<br>
+                    android.permission.CHANGE_WIFI_STATE<br>
+                    android.permission.CHANGE_NETWORK_STATE
+                </td>
+            </tr>
+            <tr>
+                <td>权限功能说明</td>
+                <td>获取手机WIFI信息</td>
+            </tr>
+            <tr>
+                <td>权限申请场景/目的</td>
+                <td>该权限用于搜索打印机设备的WIFI热点，以便于为您提供手机打印机设备连接的服务。</td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- iOS系统权限 -->
+    <h2 class="system-title">2. iOS 操作系统</h2>
+
+    <!-- 位置权限 -->
+    <h3 class="permission-category">位置权限</h3>
+    <div class="info-item">
+        <table class="two-col-table">
+            <tr>
+                <td>权限名称</td>
+                <td>
+                    Location Always and When In use Usage Description<br>
+                    Location Always Usage Description<br>
+                    Location Usage Description<br>
+                    LocationWhen In Use Usage Description
+                </td>
+            </tr>
+            <tr>
+                <td>权限功能说明</td>
+                <td>获取您所处的位置</td>
+            </tr>
+            <tr>
+                <td>权限申请场景/目的</td>
+                <td>该权限用于搜索打印机设备的WIFI热点，以便于为您提供手机打印机设备连接的服务。</td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- 相机权限 -->
+    <h3 class="permission-category">相机权限</h3>
+    <div class="info-item">
+        <table class="two-col-table">
+            <tr>
+                <td>权限名称</td>
+                <td>Camera Usage Description</td>
+            </tr>
+            <tr>
+                <td>权限功能说明</td>
+                <td>获取手机相机拍照图片</td>
+            </tr>
+            <tr>
+                <td>权限申请场景/目的</td>
+                <td>该权限用于手机相机拍照，以便于为您提供打印相机拍照图片的服务。</td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- 图片权限 -->
+    <h3 class="permission-category">图片权限</h3>
+    <div class="info-item">
+        <table class="two-col-table">
+            <tr>
+                <td>权限名称</td>
+                <td>
+                    Photo Library Additions Usage Description<br>
+                    Photo Library Usage Description
+                </td>
+            </tr>
+            <tr>
+                <td>权限功能说明</td>
+                <td>获取手机图片</td>
+            </tr>
+            <tr>
+                <td>权限申请场景/目的</td>
+                <td>该权限用于获取手机上图库图片，以便于为您提供打印图库图片的服务。</td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- 蓝牙权限 -->
+    <h3 class="permission-category">蓝牙权限</h3>
+    <div class="info-item">
+        <table class="two-col-table">
+            <tr>
+                <td>权限名称</td>
+                <td>
+                    Bluetooth Always Usage Description<br>
+                    Bluetooth Peripheral Usage Description
+                </td>
+            </tr>
+            <tr>
+                <td>权限功能说明</td>
+                <td>获取蓝牙连接</td>
+            </tr>
+            <tr>
+                <td>权限申请场景/目的</td>
+                <td>该权限用于实现手机与打印机设备的连接，以便于为您提供拍照图片打印的服务。</td>
+            </tr>
+        </table>
+    </div>
+</div>
+</body>
+</html>

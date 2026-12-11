@@ -4,6 +4,7 @@ import { image } from '@kit.ImageKit';
 import { CROP_PRESETS, CropPreset, EditOptions, FilterPreset, FILTER_PRESETS, ImageEditor, RgbaImage } from '../utils/ImageEditor';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { NavBar } from '../components/NavBar';
+import { PrinterText } from '../utils/PrinterErrors';
 
 const TAG: string = 'PhotoEditPage';
 const DOMAIN: number = 0x0000;
@@ -21,6 +22,8 @@ export struct PhotoEditPage {
   @StorageLink('currentPage') currentPage: string = 'print';
   @StorageLink('editSourceUri') sourceUri: string = '';
   @StorageLink('editReturnPage') returnPage: string = 'print';
+  /** PhotoPreviewActivity:238-260 按 classType 分流的 4 套编辑 Activity（normal/idphoto/puzzle/template） */
+  @StorageLink('editSource') editSource: string = 'normal';
   @StorageLink('paperSize') paperSize: string = '6英寸';
   @StorageLink('dateStampMode') dateStampMode: string = 'off';
 
@@ -38,6 +41,7 @@ export struct PhotoEditPage {
 
   aboutToAppear(): void {
     this.opt.dateStamp = this.dateStampMode;
+    hilog.info(DOMAIN, TAG, `editSource=%{public}s fragments=%{public}s`, this.editSource, this.fragmentSet());
     this.loadSource();
   }
 
@@ -163,6 +167,53 @@ export struct PhotoEditPage {
     // 直接跳 preview 会导致 editedUri 未被 PrintPage.consumeEdited 消费而丢失编辑结果。
     this.currentPage = this.returnPage;
     hilog.info(DOMAIN, TAG, `edit saved -> ${uri}`);
+  }
+
+  /** 源码 4 套 Fragment 组合（域 H 的 17 个编辑承载类）：仅供分流标注与日志，不臆造页面 */
+  private fragmentSet(): string {
+    switch (this.editSource) {
+      case 'idphoto': return 'IDPhotoEditActivity: CropIdPhotoFragment/FilterIdPhotoFragment/TypographyIdPhotoFragment';
+      case 'puzzle': return 'AlbumEditActivity: Crop2Fragment/Filter2Fragment/Typography2Fragment';
+      case 'template': return 'TemplateAlbumEditActivity: TypographyTempFragment/FilterTempFragment/AddTextFragment';
+      default: return 'LocalAlbumEditActivity: CropFragment/FilterFragment/TypographyFragment';
+    }
+  }
+
+  /**
+   * 源码三套布局（local_album_edit_layout / activity_id_photo_edit_layout / activity_album_edit）
+   * 的 edit_text_lv=shear(剪切)、edit_text_bian=filter(滤镜)、edit_text_pan=Coloring(调色)；
+   * local_template_edits_layout 的 edit_text_pan=Coloring、edit_text_bian=filter、
+   * edit_text_moudle=add_text(添加文字，visibility=visible)。
+   * 前 3 个功能 tab 严格按源码文案；第 4 个"水印"是鸿蒙侧既有日期水印功能，不冒充源码 tab。
+   */
+  private tabLabel(id: string): string {
+    if (id === 'crop') return this.editSource === 'template' ? PrinterText.COLORING : PrinterText.SHEAR;
+    if (id === 'filter') return PrinterText.FILTER;
+    if (id === 'adjust') return PrinterText.COLORING;
+    return '水印';
+  }
+
+  /** 源码侧栏 edit_cancel_text(reset) / edit_image_revoleTest(rotate，默认 gone) / edit_save_text(save) */
+  private sideLabels(): string[] {
+    const base: string[] = [PrinterText.RESET, PrinterText.ROTATE, PrinterText.SAVE];
+    if (this.editSource === 'idphoto') {
+      // activity_id_photo_edit_layout.xml 的 edit_text_replace_back(replace_background，默认 gone)
+      return [PrinterText.REPLACE_BACKGROUND].concat(base);
+    }
+    return base;
+  }
+
+  private onSideAction(label: string): void {
+    if (label === PrinterText.RESET) {
+      this.resetAll();
+    } else if (label === PrinterText.ROTATE) {
+      this.apply((o: EditOptions) => { o.rotate = (o.rotate + 90) % 360; });
+    } else if (label === PrinterText.SAVE) {
+      void this.confirm();
+    } else if (label === PrinterText.REPLACE_BACKGROUND) {
+      // 源码 IDPhotoEditActivity 的 edit_text_replace_back → IdPhotoReplaceBackActivity
+      this.currentPage = 'idBackground';
+    }
   }
 
   private cropLabel(): string {
@@ -467,15 +518,26 @@ export struct PhotoEditPage {
       // 工具区
       Column({ space: 8 }) {
         Row({ space: 8 }) {
-          this.TabChip('crop', '裁剪')
-          this.TabChip('filter', '滤镜')
-          this.TabChip('adjust', '调整')
-          this.TabChip('stamp', '水印')
+          this.TabChip('crop', this.tabLabel('crop'))
+          this.TabChip('filter', this.tabLabel('filter'))
+          this.TabChip('adjust', this.tabLabel('adjust'))
+          this.TabChip('stamp', this.tabLabel('stamp'))
           Blank()
-          Text('重置')
-            .fontSize(13)
-            .fontColor(ThemeHelper.textHint(this.dark))
-            .onClick(() => { this.resetAll(); })
+        }
+        .width('100%')
+
+        // 源码四套编辑布局的侧栏动作（reset / rotate / save，证件照另有 replace_background）
+        Flex({ wrap: FlexWrap.Wrap }) {
+          ForEach(this.sideLabels(), (label: string) => {
+            Text(label)
+              .fontSize(12)
+              .fontColor(ThemeHelper.textHint(this.dark))
+              .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+              .margin({ right: 6, bottom: 4 })
+              .backgroundColor(ThemeHelper.cardBg(this.dark))
+              .borderRadius(10)
+              .onClick(() => { this.onSideAction(label); })
+          }, (label: string) => label)
         }
         .width('100%')
 
@@ -490,7 +552,8 @@ export struct PhotoEditPage {
         }
       }
       .width('100%')
-      .height(198)
+      // 新增源码侧栏动作行后需留出高度，避免新增 chips 与工具面板互相挤压
+      .height(226)
       .padding({ left: 16, right: 16, top: 10 })
       .backgroundColor(ThemeHelper.cardBg(this.dark))
       .border({ width: { top: 0.5 }, color: ThemeHelper.divider(this.dark) })

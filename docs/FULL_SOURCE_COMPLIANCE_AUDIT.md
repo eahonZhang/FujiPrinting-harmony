@@ -572,3 +572,58 @@ v0.0.19 修了「Index.setOrCreate 覆盖偏好」，v0.0.20 修了「notificati
 - 文字挤压只改 ArkUI 布局属性，不改动任何页面结构、文案与打印流程语义；拼图模板网格、滤镜/换背景算法等渲染近似边界同 v0.0.28 记录。
 
 > 三套件 230/97/78 全绿（新增 H26–H29 覆盖 mode 分离、开关分支、文案逐字校验、持久化、布局防挤压；D11-29 断言随 Wi-Fi 页改用 toast50/45/46 更新；两个套件的 `menuLabels` 与 H7 正则随入口文案改源码标题同步更新）。版本升至 0.0.29。
+
+---
+
+## v0.0.30：按《FULL_FUNCTIONAL_REVIEW_20261211》五批顺序回填
+
+背景：用户指出此前"完整 review"仍漏页，要求重新以**全量 Activity 清单**为单位审计，产出 `docs/FULL_FUNCTIONAL_REVIEW_20261211.md`（45 个 `*Activity.java` + 3 个非 Activity 页面类 + 17 个编辑承载类、158 个布局 XML、636 条中文文案、43 个鸿蒙 ets 文件，58 行逐页结论）。用户指令「除了 nfc 没法实现，其他的按顺序修吧」，本版按报告 §5 的五批顺序逐批推进，NFC 相关能力跳过。
+
+通用纪律：每批「先取证 → 再实现 → 断言锚定源码 → 编译 → 交付」；断言一律用 `xmlText('resource_name')` / `xmlDisplay()` 直接锚定 `values-zh-rCN/strings.xml`，**不再把实现文案写进断言**（此前 P0-1 的根因）。
+
+### 第一批（纠偏）
+
+- P0-1：设置菜单项曾被误改成 Activity 标题（「打印机Wi-Fi设置」「路由器设置」），按 `activity_printer_settings.xml:26/30` 恢复为 `wifi_mode_settings`=打印机Wi-Fi热点设置 / `router_mode_settings`=路由器模式(Infra Mode)设置；长文案用 `fontSize(15)` + `width('100%')` + `maxLines(2)` + `textOverflow(Ellipsis)` 在布局层解决挤压，**不缩短资源值**。
+- `test/full_flow_test.js` / `test/click_regression.js` 新增 `stringsXml` / `xmlText()`，`menuLabels` / `textConst` 动态化，H7/H12/H28/H30 改锚资源名。
+
+### 第二批（模板打印链）
+
+- 停用自造 `TEMPLATE_LAYOUTS` 版式网格：`ComposePage.aboutToAppear()` 中 `composeMode==='template'` 改走 `album → templatePreview`（同 v0.0.28 处置拼图的方式）。
+- 新建 `TemplateCatalog.ets`：按 `StencilPrintingActivity.initView():281-290` 从 `rawfile/template` 与 `rawfile/template2` 读清单，资源不存在返回空数组由页面按 `toast60` 提示，**不臆造模板名**。
+- 新建 `TemplatePreviewPage`（`PhotoPreviewActivity` TemplatePrint 分支）、`TemplateEditPage`（`TemplateAlbumEditActivity` 三 Fragment）、`StencilSelectPage`（`StencilPrintingActivity`）；`Index` / `ConnectPrinterPage` / 返回栈 / `SettingsStore` 全链接入；`PrinterErrors` 补齐模板链文案。
+
+### 第三批（设置/维护域）
+
+- 新建 `AddDatePage`（6 种格式 / 2 种位置 / 4 种颜色）、`CleanModePage`（4 步引导）、`ColorBandRemindPage`（一代 60 / 其他 40）、`WifiJumpPage`（`ohos.settings.wifi`）、`AddPrinterPage`（mDNS 列表）五页并接入路由与返回栈。
+- `ImageEditor.EditOptions` 新增 `dateFormat` / `datePosition` / `dateColor`，`dateText()` 实现 `AddDateActivity:56-61` 六种格式，`drawDateStamp()` 按位置/颜色落水印；`PrintPage.encodeOne()` 注入三项。
+- 自动关机时长统一源码 `twenty_minutes`/`sixty_minutes`（20/60 分钟 + 从不）；`GeneralSettingsPage` 六个文档入口、`WebDocPage` 六个源码 HTML、`HomePage` 帮助浮层 5 项、首开隐私对话框；从 `reference/android/resources/assets/INFO_PRINGO` 复制 20 个文本资源到 rawfile。
+- `xmlDisplay()` 处理 Android 多行资源外层双引号与 `\n`（`step4_content` / `protect_dialog_content`）。
+
+### 第四批（编辑与预览）
+
+- 新建 `I2Switch.ets` 复刻 `I2SharedPreference.java`：`fastModeSwitch` / `commonModeSwitch` / `idModeSwitch` / `templateModeSwitch` / `puzzleSwitchKey` + `masterSwitch`，`fixKey/fixGet/fixSet/checkMaster/setMaster` 与 `saveKey/saveGet/saveSet`（`PrintActivity:1171-1236` 的 issavepicture 五键；**按源码保留 TemplatePrint 分支恒写 0**）。
+- 新建 `PhotoPreviewPage`（独立 `PhotoPreviewActivity`），`copiesVisible()` 仅 Quick/Normal，`changeCopies()` 1..20 用 `toast16`/`toast17`，`next()` 按 `gotoPrintActivity(:412-418)` 分流；`Index.gotoMode('一般打印')` 与 `ConnectPrinterPage.afterConnected()` 改走源码链 `album → photoPreview → preview → print`。
+- `PrintPage` 补 `activity_print.xml:53-67` 统计区：`文件数量：` / `合计：`(`total` 6 个 U+00A0) / `打印状态：` / `已 打 印：`(`send` 用 U+00A0)，数值按 `:186-188`、`:444-445`、`:742`；`print_state` 状态机初值 `notprint`，阶段文案 `printing` / `print_completed` / 错误 message；`is_save_picture_button` 按 `isSave()` 写入偏好。
+- `PhotoEditPage` 按 `editSource` 分流 4 套 Fragment 组合，前三 tab 文案改源码 `shear`/`filter`/`Coloring`，侧栏 `reset`/`rotate`/`save` 与证件照 `replace_background`；`TemplateEditPage` 的 `AddTextFragment` 面板按 `toast743/744/745/746` 补标签，文字对象用 ArkUI 叠加层做 `StickerView`/`TextObject` 渲染近似。
+
+### 第五批（相册域与 2Pro）
+
+- `AlbumPickerPage` 补 `activity_local_album.xml` / `activity_file_list.xml` 的 `top_file_list`(文件列表) / `top_time_list`(日期列表) 双 Tab：`relative_path` 分组对应 `FolderAdapter`，日期分组对应 `FileListActivity`；`cameraPicker.pick` 实现 `camera_camera`(相机拍照)，权限失败用 `permission_camera_tip`；`memory_card`(打印机记忆卡) 按 `LocalAlbumActivity:135-139` 仅一代机型显示，未连接提示 `printer_connection_state_off`，否则进 `printerAlbum`。
+- `PrintPage` 补 `activity_print2.xml` 的 `scenery`(风景色彩，默认 checked) / `figure`(人物色彩) 与 `cancel`(取消)。
+
+### 本版有据边界（如实标注，不臆造）
+
+| 项 | 源码事实 | 鸿蒙处置 |
+|---|---|---|
+| `photo_coloring` 色彩下发 | `Print2Activity:820` / `Print2ProActivity:822` 只给 `photoSurface` 绑定 `setOnCheckedChangeListener`；`onCheckedChanged` 仅处理 `fine/normal/smooth/suede`，`photo_coloring` 无监听器、无参数下发包 | 只复刻 UI 选中态，不臆造协议字段 |
+| `cancel` 取消作业 | `Print2Activity:1619 stopPrinterCommand → cancelJobList(:764) → PSPrinterManager.cancelJob(:447) → AvocadoManager.cancelJob`（`com.hannto.avocado`，报告 §4 已列依赖库缺失） | 保留 UI 与 `cancel` 状态标注、写调试日志，未复刻该 HTTP/JSON 协议 |
+| `is_save_picture_layout` | `activity_print.xml:74` 默认 `visibility=gone`，`PrintActivity` 全文无 `setVisibility(0)`，`isSave()` / `getIsSavePictureButton()` 无调用点（反编译失真边界） | 按 P1-6 回填需求仅在存在编辑图时显示；文案与偏好分流严格按源码，未臆造"保存进相册"的下游动作 |
+| NFC / 2Pro BLE 配网 / NFC 写标签 | 依赖 `com.hiti.nfc`、`com.hannto.avocado` 与蓝牙栈 | 用户明确跳过，未复刻 |
+| 固件升级/降级流程 | `MainActivity:1842/1941` 走 `PHPrinterManager.updateFirmware` 且需官方固件包 | 设置页保留"需官方固件包，暂未开放"的有据边界，未臆造固件流程 |
+| 渲染近似 | `PuzzleView`(1451行)、滤镜/换背景算法、文字对象、`StickerView` | 沿用"数据对齐 + 渲染近似"，代码与文档均标注 |
+
+### 验证
+
+- 三套件 **248 / 97 / 78** 全绿；新增 H30–H47 共 18 条断言，覆盖五批全部关键点，含 `strings.xml` 资源名逐字校验与 U+00A0 解码比对。
+- 第四批、第五批各有一次 `hvigorw assembleHap` 冒烟 `BUILD SUCCESSFUL`。
+- 版本升至 **0.0.30**（`AppScope/app.json5` versionCode 10000030 / versionName 0.0.30，`AppVersion.FALLBACK` 同步）。

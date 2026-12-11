@@ -40,7 +40,33 @@ const PREF_SPECS: PrefSpec[] = [
   // Wi-Fi 配网：路由器模式开关 + 历史 SSID/密码（源码 RouteSettingsActivity 的 route_info SharedPreferences）
   { key: 'routeEnabled', def: false },
   { key: 'routerSsid', def: '' },
-  { key: 'routerPwd', def: '' }
+  { key: 'routerPwd', def: '' },
+  // I2SharedPreference.java:8-17 的 5 套富士自动修正开关 + 总开关（PhotoPreviewActivity:145-163 分流）
+  { key: 'fastModeSwitch', def: false },
+  { key: 'commonModeSwitch', def: false },
+  { key: 'idModeSwitch', def: false },
+  { key: 'templateModeSwitch', def: false },
+  { key: 'puzzleSwitchKey', def: false },
+  { key: 'masterSwitch', def: false },
+  // PrintActivity:1171-1236 issavepicture 按 classType 存 0/1
+  { key: 'saveQuickPrint', def: 0 },
+  { key: 'saveNormalPrint', def: 0 },
+  { key: 'saveIdcardPrint', def: 0 },
+  { key: 'saveTemplatePrint', def: 0 },
+  { key: 'savePuzzlePrint', def: 0 },
+  // 日期设置三项：AddDateActivity 的 ShareDataLocal setDateFormat/setDateTextPosition/setDateTextColor
+  { key: 'dateFormat', def: 'dd/mm/yy' },
+  { key: 'datePosition', def: 'bottom_left' },
+  { key: 'dateColor', def: 'White' },
+  // 剩余色带提醒：ColorBandRemindActivity 的 getColorBandRemine / getPrintedPhotosNumber
+  { key: 'colorBandRemind', def: false },
+  { key: 'printedPhotosNumber', def: 0 },
+  // 首开隐私对话框：StartActivity 的 ShareDataLocal.setUserAgreed
+  { key: 'userAgreed', def: false },
+  // 添加打印机：AddPrinterActivity 的 mCurrentWifi / getSavedPrinter
+  { key: 'currentWifiSsid', def: '' },
+  // i2 总开关（activity_printer_settings.xml:61 默认 checked=true；I2SharedPreference.checkMasterSwitch）
+  { key: 'i2MasterSwitch', def: true }
 ];
 
 export class SettingsStore {

@@ -230,7 +230,9 @@ export struct MaintenancePage {
             .width('100%')
         }
         if (this.autoOffSec >= 0) {
-          Text(this.autoOffSec === 0xFFFF ? '自动关机：已关闭' : `自动关机：${Math.round(this.autoOffSec / 60)} 分钟`)
+          Text(this.autoOffSec === 0xFFFF ? '自动关机：已关闭'
+            : `自动关机：${this.autoOffSec === 1200 ? PrinterText.TWENTY_MINUTES
+              : (this.autoOffSec === 3600 ? PrinterText.SIXTY_MINUTES : `${Math.round(this.autoOffSec / 60)} 分钟`)}`)
             .fontSize(11)
             .fontColor(ThemeHelper.textHint(this.dark))
             .width('100%')
@@ -242,7 +244,8 @@ export struct MaintenancePage {
       .borderRadius(10)
       .margin({ bottom: 8 })
 
-      this.actionRow('打印头清洁', '出现白线/断线时使用', '执行', () => { this.runClean(); })
+      // 源码 MainActivity:1030 clean_mode_layout → CleanModeActivity（4 步引导后才下发清洁）
+      this.actionRow(PrinterText.CLEAN_MODE, '出现白线/断线时使用', '进入', () => { this.currentPage = 'cleanMode'; })
       this.actionRow('卡纸恢复', '卡纸后让打印机退出纸张', '执行', () => { this.fixPaperJam(); })
       this.actionRow('打印机复位', '清除错误状态', '执行', () => { this.recoverError(); })
       this.actionRow('内置相册浏览', '浏览打印机存储中的照片（带屏/带卡机型）', '进入', () => {
@@ -261,20 +264,20 @@ export struct MaintenancePage {
         .padding({ top: 14, bottom: 6 })
 
         Row({ space: 8 }) {
-          Text('10 分钟')
+          Text(PrinterText.TWENTY_MINUTES)
             .fontSize(13)
-            .fontColor(this.autoOffSec === 600 ? ThemeHelper.accent(this.dark) : ThemeHelper.textSecondary(this.dark))
+            .fontColor(this.autoOffSec === 1200 ? ThemeHelper.accent(this.dark) : ThemeHelper.textSecondary(this.dark))
             .padding({ left: 14, right: 14, top: 6, bottom: 6 })
-            .border({ width: 1, color: this.autoOffSec === 600 ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark) })
+            .border({ width: 1, color: this.autoOffSec === 1200 ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark) })
             .borderRadius(14)
-            .onClick(() => { if (!this.busy) this.setAutoOff(600); })
-          Text('30 分钟')
+            .onClick(() => { if (!this.busy) this.setAutoOff(1200); })
+          Text(PrinterText.SIXTY_MINUTES)
             .fontSize(13)
-            .fontColor(this.autoOffSec === 1800 ? ThemeHelper.accent(this.dark) : ThemeHelper.textSecondary(this.dark))
+            .fontColor(this.autoOffSec === 3600 ? ThemeHelper.accent(this.dark) : ThemeHelper.textSecondary(this.dark))
             .padding({ left: 14, right: 14, top: 6, bottom: 6 })
-            .border({ width: 1, color: this.autoOffSec === 1800 ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark) })
+            .border({ width: 1, color: this.autoOffSec === 3600 ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark) })
             .borderRadius(14)
-            .onClick(() => { if (!this.busy) this.setAutoOff(1800); })
+            .onClick(() => { if (!this.busy) this.setAutoOff(3600); })
           Text('关闭')
             .fontSize(13)
             .fontColor(this.autoOffSec === 0xFFFF ? ThemeHelper.accent(this.dark) : ThemeHelper.textSecondary(this.dark))

@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>第三方信息共享清单</title>
+    <style>
+        /* 基础样式设置 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Microsoft YaHei", "Heiti SC", sans-serif;
+        }
+
+        body {
+            background-color: #f5f7fa;
+            padding: 20px;
+            color: #333;
+        }
+
+        /* 标题区域样式 */
+        .header-container {
+            position: relative;
+            max-width: 900px;
+            margin: 0 auto 30px;
+        }
+
+        .back-link {
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #0066cc;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            padding: 5px 10px;
+        }
+
+        .back-link:hover {
+            text-decoration: underline;
+        }
+
+        .back-arrow {
+            display: inline-block;
+            width: 0;
+            height: 0;
+            border-top: 6px solid transparent;
+            border-right: 10px solid #0066cc;
+            border-bottom: 6px solid transparent;
+            margin-right: 5px;
+        }
+
+        .page-title {
+            text-align: center;
+            color: #1a1a1a;
+            font-size: 22px;
+            font-weight: bold;
+            padding: 10px 0;
+        }
+
+        .info-container {
+            max-width: 900px;
+            margin: 0 auto;
+            overflow-x: auto; /* 增加横向滚动以防内容溢出 */
+        }
+
+        /* 系统分类标题 */
+        .system-title {
+            font-size: 18px;
+            font-weight: bold;
+            color: #1a1a1a;
+            margin: 30px 0 15px;
+            display: flex;
+            align-items: center;
+        }
+
+        .system-icon {
+            color: #22c55e;
+            margin-right: 8px;
+        }
+
+        /* 信息项样式 */
+        .info-item {
+            margin-bottom: 20px;
+            border: 1px solid #e5e7eb;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        /* 表格样式 - 优化内容显示 */
+        .info-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .info-table td {
+            padding: 12px 15px;
+            border: 1px solid #e5e7eb;
+            vertical-align: top;
+            word-wrap: break-word; /* 强制长单词换行 */
+            word-break: break-all; /* 允许在单词内换行 */
+        }
+
+        .info-table td:first-child {
+            width: 25%; /* 调整列宽比例，给内容列更多空间 */
+            font-weight: 600;
+            color: #111827;
+            background-color: #f9fafb;
+        }
+
+        .info-table td:last-child {
+            width: 75%; /* 增加内容列宽度 */
+            color: #374151;
+        }
+
+        /* 说明文字样式 */
+        .description {
+            max-width: 900px;
+            margin: 0 auto 20px;
+            color: #374151;
+            line-height: 1.6;
+            text-indent: 2em;
+        }
+
+        /* 响应式调整 */
+        @media (max-width: 768px) {
+            .info-table td:first-child {
+                width: 30%;
+            }
+
+            .info-table td:last-child {
+                width: 70%;
+            }
+
+            body {
+                padding: 10px;
+            }
+
+            .page-title {
+                font-size: 18px;
+                padding-left: 30px;
+            }
+
+            .system-title {
+                font-size: 16px;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="header-container">
+    <a href="privacy.html" class="back-link">
+        <span class="back-arrow"></span>
+        <span>返回</span>
+    </a>
+    <h1 class="page-title">第三方信息共享清单</h1>
+</div>
+
+<div class="info-container">
+    <h1 class="system-title">
+        1. APP第三方SDK目录
+    </h1>
+    <p class="description">
+        为保障APP相关功能的实现和应用的安全稳定运行，我们会接入由第三方提供的软件开发包（SDK）实现该目的。
+    </p>
+    <p class="description">
+        我们会对接入的第三方SDK进行严格的安全检测，以保护数据安全。在满足新的服务需求及业务功能变更时，我们可能会调整我们接入的第三方SDK，并及时在本说明中向您公开说明接入第三方SDK的最新情况。请注意，第三方SDK可能因为版本升级、策略调整等原因导致数据类型存在一些变化，附其官方网站链接或相关隐私保护说明链接供参考，具体请以其公示的官方说明为准。
+    </p>
+
+    <!-- Android系统SDK -->
+    <h3 class="system-title description">
+        1. Android 操作系统
+    </h3>
+    <div class="info-item">
+        <table class="info-table">
+            <tr>
+                <td>SDK 名称：</td>
+                <td>Bugly SDK</td>
+            </tr>
+            <tr>
+                <td>运营方：</td>
+                <td>深圳市腾讯计算机系统有限公司</td>
+            </tr>
+            <tr>
+                <td>SDK 用途：</td>
+                <td>排查质量问题，帮助APP提升运行质量</td>
+            </tr>
+            <tr>
+                <td>处理的个人信息类型：</td>
+                <td>手机型号、手机品牌、Android系统版本、Android系统api等级、厂商系统版本、cpu架构类型、设备是否root、磁盘空间占用大小、sdcard空间占用大小、内存空间占用大小、网络类型、应用当前正在运行的进程名和PID</td>
+            </tr>
+            <tr>
+                <td>处理方式：</td>
+                <td>SDK本机采集</td>
+            </tr>
+            <tr>
+                <td>官网/隐私政策链接：</td>
+                <td>https://privacy.qq.com/document/preview/fc748b3d96224fdb825ea79e132c1a56</td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- iOS系统SDK -->
+    <h2 class="system-title description">
+        2. iOS 操作系统
+    </h2>
+    <div class="info-item">
+        <table class="info-table">
+            <tr>
+                <td>SDK 名称：</td>
+                <td>Bugly SDK</td>
+            </tr>
+            <tr>
+                <td>运营方：</td>
+                <td>深圳市腾讯计算机系统有限公司</td>
+            </tr>
+            <tr>
+                <td>SDK 用途：</td>
+                <td>排查质量问题，帮助APP提升运行质量</td>
+            </tr>
+            <tr>
+                <td>处理的个人信息类型：</td>
+                <td>设备型号、操作系统版本、操作系统内部版本号、Wi-Fi状态、cpu属性、内存剩余空间、磁盘空间、运行时手机状态（进程所占内存）、IDFV、是否越狱、地区编码</td>
+            </tr>
+            <tr>
+                <td>处理方式：</td>
+                <td>SDK本机采集</td>
+            </tr>
+            <tr>
+                <td>官网/隐私政策链接：</td>
+                <td>https://privacy.qq.com/document/preview/fc748b3d96224fdb825ea79e132c1a56</td>
+            </tr>
+        </table>
+    </div>
+</div>
+</body>
+</html>

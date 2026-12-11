@@ -45,6 +45,12 @@ const settingsStore = read('entry/src/main/ets/utils/SettingsStore.ets');
 const connect = read('entry/src/main/ets/pages/ConnectPrinterPage.ets');
 const discovery = read('entry/src/main/ets/utils/PrinterDiscovery.ets');
 const reverseDoc = read('REVERSE_ENGINEERING.md');
+// 断言锚点指向反编译 strings.xml，不写死实现侧文案
+const stringsXml = read('reference/android/resources/res/values-zh-rCN/strings.xml');
+const xmlText = (n) => {
+  const m = stringsXml.match(new RegExp(`name="${n}">([^<]*)<`));
+  return m ? m[1] : null;
+};
 
 const GEN1 = '小俏印（一代）';
 
@@ -94,16 +100,21 @@ check('C7 选中态有边框/背景/放大反馈',
 console.log('\n=== D. 全屏设置页菜单点击回归 ===');
 const menuLabels = [
   ['打印机机型选择', 'this.pickModel()'],
-  ['连接打印机', "this.currentPage = 'connect'"],
-  ['打印机Wi-Fi设置', "this.currentPage = 'wifi'"],
-  ['路由器设置', "this.currentPage = 'wifiRouter'"],
+  [xmlText('switch_printer'), "this.currentPage = 'wifiJump'"],
+  [xmlText('wifi_mode_settings'), "this.currentPage = 'wifi'"],
+  [xmlText('router_mode_settings'), "this.currentPage = 'wifiRouter'"],
   ['自动关机设置', 'this.pickAutoOff()'],
   ['打印机固件更新', "this.currentPage = 'maintenance'"],
   ['打印机内置相册', "this.currentPage = 'printerAlbum'"],
-  ['照片增加日期设置', 'this.pickDateStamp()']
+  [xmlText('add_date_setting'), "this.currentPage = 'addDate'"]
 ];
-// 源码文案常量形态：this.RowItem(PrinterText.XXX, '', true)（v0.0.29 两个 Wi-Fi 入口改为逐字源码文案）
-const textConst = { '打印机Wi-Fi设置': 'WIFI_SETTINGS', '路由器设置': 'ROUTER_SETTINGS' };
+// 源码文案常量形态：this.RowItem(PrinterText.XXX, '', true)，键取自 strings.xml
+const textConst = {
+  [xmlText('switch_printer')]: 'SWITCH_PRINTER',
+  [xmlText('wifi_mode_settings')]: 'WIFI_MODE_SETTINGS',
+  [xmlText('router_mode_settings')]: 'ROUTER_MODE_SETTINGS',
+  [xmlText('add_date_setting')]: 'ADD_DATE_SETTING'
+};
 for (const [label, action] of menuLabels) {
   const atText = settings.indexOf(`Text('${label}'`);
   const atRow = settings.indexOf(`RowItem('${label}'`);
@@ -191,7 +202,7 @@ check('G8 Index 实现 onBackPress(): boolean',
   /onBackPress\(\)\s*:\s*boolean/.test(index));
 check('G9 系统返回在子页回退并 return true（消费事件）',
   // 窗口随返回栈分支增长同步放宽（v0.0.24 preview、v0.0.28 puzzleSelect/puzzleEdit）
-  /onBackPress\(\)[\s\S]{0,2600}?return true/.test(index));
+  /onBackPress\(\)[\s\S]{0,4000}?return true/.test(index));
 check('G10 根页（首页/我的）返回交给系统 return false',
   /onBackPress\(\)[\s\S]{0,300}?isSubPage\(\)[\s\S]{0,200}?return false/.test(index));
 check('G11 返回映射覆盖 settings/theme/model/web/album/edit 等来源',

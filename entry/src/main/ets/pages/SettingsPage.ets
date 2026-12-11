@@ -4,6 +4,7 @@ import { PickerHelper } from '../utils/PickerHelper';
 import { NavBar } from '../components/NavBar';
 import { FoundPrinter, PrinterDiscovery } from '../utils/PrinterDiscovery';
 import { PrinterText } from '../utils/PrinterErrors';
+import { fileIo } from '@kit.CoreFileKit';
 
 const TAG: string = 'SettingsPage';
 
@@ -30,8 +31,27 @@ export struct SettingsPage {
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
   // 主题切换强制重建开关（保留双保险：状态变量刷新 + 子树重建）
   @State themeTick: number = 0;
+  @State showClearDialog: boolean = false;   // MainActivity.cleanCacheDialog
   onAppDarkModeChanged(): void {
     this.themeTick += 1;
+  }
+
+  /** 源码 MainActivity:1366-1392 cleanCacheDialog：toast7 询问，toast4(是) 清 DataCleanManager.clearAllCache */
+  private clearCache(): void {
+    this.showClearDialog = false;
+    try {
+      const dir: string = getContext(this).cacheDir;
+      const f = fileIo.listFileSync(dir);
+      for (const name of f) {
+        try {
+          fileIo.unlinkSync(`${dir}/${name}`);
+        } catch (_e) {
+          // 源码 DataCleanManager 只清可清的缓存文件，不可清的跳过
+        }
+      }
+    } catch (_e) {
+      // 清缓存失败不抛提示（源码无对应文案）
+    }
   }
 
   aboutToDisappear(): void {
@@ -60,12 +80,17 @@ export struct SettingsPage {
 
   /** 秒数转文案（0xFFFF=关闭，其余按分钟显示），与维护页同一数据源 */
   private autoOffLabel(): string {
-    return this.autoOffSec === 0xFFFF ? '从不' : `${Math.round(this.autoOffSec / 60)} 分钟`;
+    if (this.autoOffSec === 0xFFFF) return '从不';
+    if (this.autoOffSec === 1200) return PrinterText.TWENTY_MINUTES;
+    if (this.autoOffSec === 3600) return PrinterText.SIXTY_MINUTES;
+    return `${Math.round(this.autoOffSec / 60)} 分钟`;
   }
 
   private pickAutoOff(): void {
-    const labels: string[] = ['10 分钟', '30 分钟', '60 分钟', '从不'];
-    const values: number[] = [600, 1800, 3600, 0xFFFF];
+    // 源码 AutoPoweroffSetting / AutoPoweroffSetting2 只有 twenty_minutes(20分钟) 与
+    // sixty_minutes(60分钟) 两个互斥开关 + confirm；activity_auto_poweroff_setting.xml 另有 toast76(关闭)。
+    const labels: string[] = [PrinterText.TWENTY_MINUTES, PrinterText.SIXTY_MINUTES, '从不'];
+    const values: number[] = [1200, 3600, 0xFFFF];
     const cur: number = values.indexOf(this.autoOffSec);
     PickerHelper.showSingle('自动关机设置', labels, cur >= 0 ? cur : 0, this.dark, (idx: number) => {
       if (idx >= 0 && idx < values.length) {
@@ -114,9 +139,14 @@ export struct SettingsPage {
     Row() {
       Column({ space: 3 }) {
         Text(label)
-          .fontSize(16)
+          .fontSize(15)
           .fontWeight(FontWeight.Medium)
           .fontColor(ThemeHelper.textPrimary(this.dark))
+          // 源码菜单项含「路由器模式(Infra Mode)设置」等长文案：用限行+省略在布局层解决挤压，
+          // 不改文案、不截短资源值（wifi_mode_settings / router_mode_settings 逐字保留）
+          .width('100%')
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
         if (sub.length > 0) {
           Text(sub)
             .fontSize(13)
@@ -192,18 +222,26 @@ export struct SettingsPage {
             .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
             .onClick(() => { this.pickModel(); })
             Row() {
-              this.RowItem('连接打印机', '', true)
+              // 源码 MainActivity:1186 switch_printer_layout → PrinterWifiJumpActivity（跳系统 Wi-Fi 设置）
+              this.RowItem(PrinterText.SWITCH_PRINTER, '', true)
             }
             .width('100%')
-            .onClick(() => { this.currentPage = 'connect'; })
+            .onClick(() => { this.currentPage = 'wifiJump'; })
             Row() {
-              // 入口文案逐字取自源码 strings.xml：wifi_settings / router_settings
-              this.RowItem(PrinterText.WIFI_SETTINGS, '', true)
+              // AddPrinterActivity（AndroidManifest.xml:98 声明的 Wi-Fi 列表添加/切换打印机页）
+              this.RowItem(PrinterText.ADD_PRINTER, '', true)
+            }
+            .width('100%')
+            .onClick(() => { this.currentPage = 'addPrinter'; })
+            Row() {
+              // 菜单项文案逐字取自源码 strings.xml:657 wifi_mode_settings
+              this.RowItem(PrinterText.WIFI_MODE_SETTINGS, '', true)
             }
             .width('100%')
             .onClick(() => { this.currentPage = 'wifi'; })
             Row() {
-              this.RowItem(PrinterText.ROUTER_SETTINGS, '', true)
+              // 菜单项文案逐字取自源码 strings.xml:447 router_mode_settings
+              this.RowItem(PrinterText.ROUTER_MODE_SETTINGS, '', true)
             }
             .width('100%')
             .onClick(() => { this.currentPage = 'wifiRouter'; })
@@ -240,26 +278,53 @@ export struct SettingsPage {
               this.currentPage = 'printerAlbum';
             })
 
-            // 照片日期设置（底部滚轮选择器）：动态值内联，Text 直接读 @StorageLink 保证即时刷新
+            // 源码 MainActivity:1016 add_date_setting_layout → AddDateActivity；
+            // 日期格式/位置/颜色在该页设置，打印确认页的 add_date_button 才负责水印开关。
             Row() {
-              Column({ space: 3 }) {
-                Text('照片增加日期设置')
-                  .fontSize(16)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(ThemeHelper.textPrimary(this.dark))
-              }
-              .alignItems(HorizontalAlign.Start)
-              .layoutWeight(1)
-              Text(this.dateStampMode === 'off' ? '关闭' : (this.dateStampMode === 'date' ? '日期' : '日期+时间'))
-                .fontSize(14)
-                .fontColor(ThemeHelper.textHint(this.dark))
-                .margin({ right: 8 })
-              Text('›').fontSize(26).fontColor(ThemeHelper.textHint(this.dark))
+              this.RowItem(PrinterText.ADD_DATE_SETTING, '', true)
             }
             .width('100%')
-            .padding({ top: 14, bottom: 14 })
-            .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
-            .onClick(() => { this.pickDateStamp(); })
+            .onClick(() => { this.currentPage = 'addDate'; })
+            // 源码 :1143 ribbon_reminding_layout → ColorBandRemindActivity
+            Row() {
+              this.RowItem(PrinterText.RIBBON_REMINDING, '', true)
+            }
+            .width('100%')
+            .onClick(() => { this.currentPage = 'colorBand'; })
+            // 源码 :1030 clean_mode_layout → CleanModeActivity（未连接时 toast6）
+            Row() {
+              this.RowItem(PrinterText.CLEAN_MODE, '', true)
+            }
+            .width('100%')
+            .onClick(() => {
+              if (!this.isConnected) {
+                ImmersiveHelper.showToast(PrinterText.TOAST6_CONNECT_FIRST);
+                return;
+              }
+              this.currentPage = 'cleanMode';
+            })
+            // 源码 :1300 update_layout_roll → 固件降级（鸿蒙维护页标注"需官方固件包，暂未开放"）
+            Row() {
+              this.RowItem(PrinterText.UPDATE_FIRMWARE_ROLL, '需官方固件包，暂未开放', true)
+            }
+            .width('100%')
+            .onClick(() => { this.currentPage = 'maintenance'; })
+            // 源码 :1077 help_layout → WebviewActivity(info_cn.html)，标题 help
+            Row() {
+              this.RowItem(PrinterText.HELP, '', true)
+            }
+            .width('100%')
+            .onClick(() => {
+              AppStorage.setOrCreate('webDocKey', 'help');
+              AppStorage.setOrCreate('webReturn', 'settings');
+              this.currentPage = 'web';
+            })
+            // 源码 :1038 clear_cache → cleanCacheDialog()（toast7 / toast4 / toast5）
+            Row() {
+              this.RowItem(PrinterText.CLEAR_CACHE, '', true)
+            }
+            .width('100%')
+            .onClick(() => { this.showClearDialog = true; })
 
             // 开关项：富士自动修正（打印画质业务）
             Row() {
@@ -284,6 +349,38 @@ export struct SettingsPage {
       .scrollable(ScrollDirection.Vertical)
       .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
       .layoutWeight(1)
+
+      // 清理缓存确认对话框（MainActivity:1366-1392 / toast7 / toast4 / toast5）
+      if (this.showClearDialog) {
+        Column() {
+          Column({ space: 10 }) {
+            Text(PrinterText.TOAST7_CLEAR_CACHE)
+              .fontSize(15)
+              .fontColor(ThemeHelper.textPrimary(this.dark))
+            Row({ space: 10 }) {
+              Button(PrinterText.TOAST5_NO)
+                .fontSize(14).layoutWeight(1).height(40)
+                .backgroundColor(ThemeHelper.cardBg(this.dark))
+                .fontColor(ThemeHelper.textSecondary(this.dark))
+                .onClick(() => { this.showClearDialog = false; })
+              Button(PrinterText.TOAST4_YES)
+                .fontSize(14).layoutWeight(1).height(40)
+                .backgroundColor(ThemeHelper.accent(this.dark))
+                .onClick(() => { this.clearCache(); })
+            }.width('100%')
+          }
+          .width('80%')
+          .padding(16)
+          .backgroundColor(ThemeHelper.cardBg(this.dark))
+          .borderRadius(10)
+        }
+        .width('100%')
+        .height('100%')
+        .backgroundColor('#80000000')
+        .justifyContent(FlexAlign.Center)
+        .position({ x: 0, y: 0 })
+        .zIndex(30)
+      }
     }
     .width('100%')
     .height('100%')

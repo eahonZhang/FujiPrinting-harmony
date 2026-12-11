@@ -10,6 +10,7 @@ import { LiveViewHelper } from '../utils/LiveViewHelper';
 import { NotificationHelper } from '../utils/NotificationHelper';
 import { DebugLog } from '../utils/DebugLog';
 import { PrinterText } from '../utils/PrinterErrors';
+import { I2Switch } from '../utils/I2Switch';
 
 const TAG: string = 'PrintPage';
 const DOMAIN: number = 0x0000;
@@ -29,6 +30,12 @@ interface OptionChipParams {
   label: string;
   active: boolean;
   onTap: () => void;
+}
+
+/** activity_print.xml:53-67 统计行按引用传参（label 固定宽 100dp，value 自适应） */
+interface StatRowParams {
+  label: string;
+  value: string;
 }
 
 /**
@@ -61,9 +68,18 @@ export struct PrintPage {
   /** 照片队列放在 AppStorage：切到相册/编辑页后返回时组件重建，@State 会丢失 */
   @StorageLink('printPhotos') photos: PrintPhoto[] = [];
 
-  @State copies: number = 1;
+  /** activity_print2.xml: photo_coloring RadioGroup 的 scenery(默认 checked=true) / figure */
+  @State photoColoring: string = 'scenery';
+  /** activity_print.xml:76 is_save_picture_button（是否保存所编辑图片至手机相册？），
+   *  按 PrintActivity:1171-1236 的 classType 分流读写 issavepicture */
+  @State saveEditedPhoto: boolean = false;
+  /** 份数由 PhotoPreviewActivity 的 preView_Copies 传入（integerlist），打印页沿用同一数据源 */
+  @StorageLink('printCopies') copies: number = 1;
+  @StorageLink('printMode') printMode: string = '一般打印';
   @State phase: string = 'idle';        // idle | converting | printing | done | error
   @State statusText: string = PrinterText.SELECT_PHOTO;
+  /** activity_print.xml:63 print_state，初值 notprint（PrintActivity:161），阶段文案全部取自源码 */
+  @State printState: string = PrinterText.NOTPRINT;
   @State progressPrinted: number = 0;
   @State progressTotal: number = 0;
   @State printerStatusText: string = '正在读取打印机状态…';
@@ -80,6 +96,8 @@ export struct PrintPage {
   aboutToAppear(): void {
     this.consumePicked();
     this.consumeEdited();
+    // 源码 PrintActivity:1218-1236 getIsSavePictureButton() 按 mClass 读 issavepicture 的 0/1
+    this.saveEditedPhoto = I2Switch.saveGet(I2Switch.classTypeOf(this.printMode));
     // 打印机刚连上会从"初始化中"过渡到"就绪"，原实现只在手动点刷新时读一次，
     // 导致状态长期停在"初始化中"。进入页面立即读一次，并仅在空闲态定时轮询，
     // 打印中/转换中不轮询，避免与 printBatch 争用同一 socket 的响应缓冲。
@@ -140,6 +158,35 @@ export struct PrintPage {
     }
     this.editedUri = '';
     this.editIndex = -1;
+  }
+
+  /** activity_print2.xml 是 2Pro/2 的打印页（MainActivity 按机型分流），色彩区仅此机型显示 */
+  private is2Pro(): boolean {
+    return this.selectedModel.includes('2Pro') || this.selectedModel.includes('小俏印 2');
+  }
+
+  /**
+   * 源码 activity_print2.xml:cancel(ImageView @mipmap/cancel_red) → Print2Activity:1619
+   * stopPrinterCommand → cancelJobList(:764) → PSPrinterManager.cancelJob(:447) →
+   * AvocadoManager.cancelJob（com.hannto.avocado，报告 §4 已列为依赖库缺失的有据边界）。
+   * 鸿蒙侧未复刻该 HTTP/JSON 协议，只保留 UI 与状态标注，不臆造 cancelJob 报文。
+   */
+  private cancelPrint(): void {
+    DebugLog.log(TAG, 'CANCEL_TAP: 源码走 AvocadoManager.cancelJob，鸿蒙侧协议边界未复刻');
+    this.printState = PrinterText.CANCEL;
+    this.statusText = PrinterText.CANCEL;
+  }
+
+  /** 源码 is_save_picture_layout(:74) 的作用是"编辑过的图片"是否回存相册；
+   *  布局默认 gone 且 PrintActivity 无 setVisibility(0)，鸿蒙按 P1-6 补齐需求在存在编辑图时显示 */
+  private hasEditedPhoto(): boolean {
+    return this.photos.some((p: PrintPhoto) => p.edited);
+  }
+
+  /** 源码 isSave()：把开关状态按 mClass 写入 issavepicture（0/1） */
+  private toggleSaveEdited(on: boolean): void {
+    this.saveEditedPhoto = on;
+    I2Switch.saveSet(I2Switch.classTypeOf(this.printMode), on);
   }
 
   private currentPrinter(): FoundPrinter {
@@ -253,6 +300,10 @@ export struct PrintPage {
     if (this.dateStampMode !== 'off' && !item.stamped) {
       opt.dateStamp = this.dateStampMode;
       opt.stampColor = AppStorage.get<string>('stampColor') ?? 'white';
+      // AddDateActivity 的 ShareDataLocal 三项：日期格式 / 显示位置 / 日期颜色
+      opt.dateFormat = AppStorage.get<string>('dateFormat') ?? 'dd/mm/yy';
+      opt.datePosition = AppStorage.get<string>('datePosition') ?? 'bottom_left';
+      opt.dateColor = AppStorage.get<string>('dateColor') ?? 'White';
     }
     return await ImageEditor.exportJpeg(src, opt, size.width, size.height, quality);
   }
@@ -332,6 +383,8 @@ export struct PrintPage {
     opt.bTxtr = this.printTexture === 'suede' ? 1 : 0;
 
     this.phase = 'printing';
+    // 源码 PrintActivity:748/:856 printState=printing；:870 发送中为 sending
+    this.printState = PrinterText.PRINT_STATE_PRINTING;
     this.statusText = `正在发送到打印机（共 ${this.progressTotal} 张）…`;
     // 实况窗：打印开始（失败静默降级，不影响打印主流程）
     LiveViewHelper.start(this.progressTotal);
@@ -352,11 +405,15 @@ export struct PrintPage {
 
     if (result.done) {
       this.phase = 'done';
+      // 源码 :706/:885 printState=print_completed，随后 :804/:927 回落 ready
+      this.printState = PrinterText.PRINT_COMPLETED_STATE;
       this.statusText = `打印完成，共 ${result.total} 张`;
     } else {
       this.phase = 'error';
       // 错误文案直接取自源码错误码映射（PrinterErrors.ets / strings.xml），不臆造、不重复拼接
       this.statusText = result.error.length > 0 ? result.error : this.discovery.lastPrintError;
+      // 源码 :756/:766/:786/:936/:951/:967 把 message（错误码描述串）直接写入 printState
+      this.printState = this.statusText;
     }
     // 实况窗：打印结束（完成/中断）
     LiveViewHelper.finish(result.done, result.printed, result.total);
@@ -404,6 +461,23 @@ export struct PrintPage {
   // 按引用传参（对象字面量 $$）：ArkUI 对 @Builder 的按值参数不建立响应式依赖，
   // 导致点击改了 printQuality/printSharpen 后 active 不刷新（标准/高清、锐化点不动的根因）。
   // 改为对象字面量后，active 与 this.dark 都参与 UI 重算，选中态即时刷新。
+  @Builder
+  StatRow($$: StatRowParams) {
+    Row() {
+      Text($$.label)
+        .fontSize(12)
+        .fontColor(ThemeHelper.textSecondary(this.dark))
+        .width(100)
+      Text($$.value)
+        .fontSize(12)
+        .fontColor(ThemeHelper.textPrimary(this.dark))
+        .layoutWeight(1)
+        .maxLines(2)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+    }
+    .width('100%')
+  }
+
   @Builder
   OptionChip($$: OptionChipParams) {
     Text($$.label)
@@ -456,6 +530,46 @@ export struct PrintPage {
             .fontSize(9)
             .fontColor(ThemeHelper.textHint(this.dark))
             .width('100%')
+        }
+      }
+      .width('88%')
+      .padding(10)
+      .backgroundColor(ThemeHelper.subtleBg(this.dark))
+      .borderRadius(10)
+      .margin({ bottom: 10 })
+
+      // ===== 源码 activity_print.xml:53-67 打印统计区 =====
+      // :53 print_sheets_2 / :54 total_files；:57 total / :58 total_sheets / :59 photos；
+      // :62 print_status / :63 print_state；:66 send / :67 send_sheets。
+      // PrintActivity:161 printState 初值 notprint；:186-188 totalFiles=mImageListCount、
+      // totalSheets=totalcopies(ΣcopiesList)、sendSheets="0/"+totalSheets；
+      // :444-445/:742 进度中 sendSheets=printedNum+"/"+totalSheets；:748 打印中 printState=printing；
+      // :706/:885 完成 print_completed；:756/:766/:786 直接把错误 message 写入 printState。
+      // :74-76 is_save_picture_layout 默认 visibility=gone，且 PrintActivity 全文无 setVisibility(0)、
+      // isSave()/getIsSavePictureButton() 无调用点（反编译失真边界）。鸿蒙按 P1-6 回填需求，
+      // 仅在存在编辑图时显示该开关；文案与偏好分流严格按源码（:1171-1236 按 classType 存
+      // issavepicture 0/1），不臆造新的文案、错误码或协议参数。
+      Column({ space: 4 }) {
+        this.StatRow({ label: PrinterText.PRINT_SHEETS_2, value: `${this.photos.length}` })
+        this.StatRow({ label: PrinterText.TOTAL_LABEL,
+          value: `${this.photos.length * this.copies} ${PrinterText.PHOTOS_UNIT}` })
+        this.StatRow({ label: PrinterText.PRINT_STATUS, value: this.printState })
+        this.StatRow({ label: PrinterText.SEND_LABEL,
+          value: `${this.progressPrinted}/${this.photos.length * this.copies}` })
+        // activity_print.xml:74-76 is_save_picture_layout / is_save_picture_button
+        if (this.hasEditedPhoto()) {
+          Row() {
+            Text(PrinterText.IS_SAVE_PHOTOS)
+              .fontSize(12)
+              .fontColor(ThemeHelper.textSecondary(this.dark))
+              .layoutWeight(1)
+              .maxLines(2)
+            Toggle({ type: ToggleType.Switch, isOn: this.saveEditedPhoto })
+              .selectedColor(ThemeHelper.accent(this.dark))
+              .onChange((on: boolean) => { this.toggleSaveEdited(on); })
+          }
+          .width('100%')
+          .padding({ top: 4 })
         }
       }
       .width('88%')
@@ -584,6 +698,22 @@ export struct PrintPage {
       .width('88%')
       .padding({ top: 4, bottom: 8 })
 
+      // 源码 activity_print2.xml: layout_photo_coloring / photo_coloring RadioGroup
+      // （scenery android:checked="true" / figure）。源码边界：Print2Activity:820 与
+      // Print2ProActivity:822 只给 photoSurface 绑定 setOnCheckedChangeListener，
+      // onCheckedChanged 仅处理 fine/normal/smooth/suede，photo_coloring 无监听器、无参数下发包。
+      // 故这里只复刻 UI 选中态，不臆造协议字段。
+      if (this.is2Pro()) {
+        Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
+          this.OptionChip({ label: PrinterText.PRINT_SCENERY, active: this.photoColoring === 'scenery',
+            onTap: () => { this.photoColoring = 'scenery'; } })
+          this.OptionChip({ label: PrinterText.PRINT_FIGURE, active: this.photoColoring === 'figure',
+            onTap: () => { this.photoColoring = 'figure'; } })
+        }
+        .width('88%')
+        .padding({ top: 4, bottom: 8 })
+      }
+
       // 进度与状态
       Column({ space: 6 }) {
         if (this.phase === 'printing' || this.phase === 'converting') {
@@ -602,6 +732,16 @@ export struct PrintPage {
             : (this.phase === 'error' ? ThemeHelper.danger(this.dark) : ThemeHelper.textHint(this.dark)))
           .textAlign(TextAlign.Center)
           .lineHeight(18)
+        // activity_print2.xml:cancel（取消），仅 2Pro 打印中显示；协议边界见 cancelPrint() 注释
+        if (this.phase === 'printing' && this.is2Pro()) {
+          Button(PrinterText.CANCEL)
+            .fontSize(12)
+            .fontColor(ThemeHelper.danger(this.dark))
+            .backgroundColor(ThemeHelper.cardBg(this.dark))
+            .height(30)
+            .borderRadius(15)
+            .onClick(() => { this.cancelPrint(); })
+        }
       }
       .width('88%')
       .layoutWeight(1)

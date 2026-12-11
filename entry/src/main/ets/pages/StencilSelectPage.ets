@@ -1,0 +1,278 @@
+import { NavBar } from '../components/NavBar';
+import { ThemeHelper } from '../utils/ThemeHelper';
+import { PrinterText } from '../utils/PrinterErrors';
+import { TemplateCatalog } from '../utils/TemplateCatalog';
+
+/**
+ * 模板打印链：模板选择 / 贴图页 —— 严格对齐安卓 StencilPrintingActivity（653 行）。
+ *
+ * 源码依据（逐条核对）：
+ * - :79-90 onCreate 取 classType 与 list；list 为 null 或 size==0 → toast60 + finish；
+ * - :252 topTitle = R.string.stencil_printing（模板打印）；:253-254 topNext 可见并绑定 onClick；
+ * - :281-290 mImageList = getAssets().list("template")，mImageList2 = getAssets().list("template2") 去扩展名；
+ * - :293-296 StencilPrintingAdapter + StaggeredGridLayoutManager(1, 0)（横向单行）+ setAdapter；
+ *   StencilPrintingAdapter:44 缩略图 file:///android_asset/thumbnail/<模板名>；
+ * - :297 默认选中第一个模板 mStickerItem(mImageList.get(0))；
+ * - :322-326 仅当 mImageList2 含当前模板名时 edit_switch_text(rotate) 可见；
+ * - :416-425 点 rotate 在 template 与 template2 路径间替换后重新 mStickerItem；
+ * - 布局 activity_stencil_printing.xml：edit_image_left / edit_cancel_text(reset) / edit_image_right /
+ *   edit_save_text(save) / edit_switch_text(rotate)；底部 stencil_printing_list；stencil_text(template_layout) 为 gone；
+ * - onClick :347-453：
+ *   edit_cancel_text → 未编辑 photo_edit_please；
+ *   edit_image_left/right → 编辑态或当前图空 photo_save_please，否则 location_position 循环切图；
+ *   edit_save_text → stencilCustomVp 不可见时 photo_select_template_please，否则 applyStickers()；
+ *   top_next → 当前图空 photo_save_please；多图有空 photo_save_all_please；编辑态 photo_save_please；
+ *   全部满足 → Intent(StencilPreViewActivity) + putExtra("classType", mClass)（:443-446）；
+ * - 保存结果文案 edit_save / edit_save_failure2（:540/:546）；图片处理异常 image_processing_failure。
+ *
+ * 有据边界（不臆造）：
+ * - 反编译 assets 无 template/template2/thumbnail 目录（图片资源按要求不入库），模板真实名称不可考证；
+ *   本页按源码行为从 rawfile/template 与 rawfile/template2 读清单，空清单时按 toast60 提示，
+ *   不编造模板名；模板图标用文字标签近似（与 v0.0.28 拼图链同样处置）。
+ * - applyStickers() 的贴图合成算法在反编译产物中不可考，本页把「已应用模板」的照片送入
+ *   printPhotos 队列供 StencilPreViewActivity 语义的 PrintPreviewPage 预览，属渲染近似。
+ */
+interface StencilPhoto {
+  uri: string;
+  origUri: string;
+  edited: boolean;
+  stamped: boolean;
+}
+
+@Component
+export struct StencilSelectPage {
+  @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  @State themeTick: number = 0;
+  onAppDarkModeChanged(): void { this.themeTick += 1; }
+  @StorageLink('currentPage') currentPage: string = 'stencilSelect';
+  @StorageLink('pickedUris') pickedUris: string[] = [];
+  @StorageLink('editedUri') editedUri: string = '';
+  @StorageLink('printPhotos') printPhotos: StencilPhoto[] = [];
+  @State templates: string[] = [];
+  @State portraitNames: string[] = [];
+  @State templatePath: string = '';       // 源码 mTemplate
+  @State pos: number = 0;                 // location_position
+  @State edited: boolean = false;         // isBeenSaved
+  @State savedFlags: boolean[] = [];      // BitmapSingleton.isExistNull 的等价状态
+  @State portraitVisible: boolean = false; // edit_switch_text 显隐（mImageList2.contains）
+  @State statusText: string = '';
+
+  aboutToAppear(): void {
+    void this.loadCatalog();
+  }
+
+  private async loadCatalog(): Promise<void> {
+    this.templates = await TemplateCatalog.listTemplates();
+    this.portraitNames = await TemplateCatalog.listPortraitNames();
+    if (this.templates.length > 0) {
+      this.selectTemplate(this.templates[0]);   // 源码 :297 mStickerItem(mImageList.get(0))
+    } else {
+      // 源码 :80-90 入参/资源为空 → toast60；模板图片未入库属有据边界，此处保留页面并提示
+      this.statusText = PrinterText.TOAST60_IMAGE_ERROR;
+    }
+    const flags: boolean[] = [];
+    for (let i = 0; i < this.pickedUris.length; i++) {
+      flags.push(false);
+    }
+    this.savedFlags = flags;
+  }
+
+  private currentUri(): string {
+    if (this.editedUri.length > 0) return this.editedUri;
+    return this.pickedUris.length > this.pos ? this.pickedUris[this.pos] : '';
+  }
+
+  /** 源码 :308-326 mStickerItem：设置模板、横竖切换按钮显隐 */
+  private selectTemplate(name: string): void {
+    this.templatePath = `${TemplateCatalog.ASSET_DIR}/${name}`;
+    const dot = name.indexOf('.');
+    const short = dot > 0 ? name.substring(0, dot) : name;
+    this.portraitVisible = this.portraitNames.includes(short);
+  }
+
+  /** 源码 :416-425 edit_switch_text：template ↔ template2 路径替换 */
+  private rotateTemplate(): void {
+    if (this.templatePath.includes(TemplateCatalog.ASSET_DIR2)) {
+      this.templatePath = this.templatePath.replace(TemplateCatalog.ASSET_DIR2, TemplateCatalog.ASSET_DIR);
+    } else if (this.templatePath.includes(TemplateCatalog.ASSET_DIR)) {
+      this.templatePath = this.templatePath.replace(TemplateCatalog.ASSET_DIR, TemplateCatalog.ASSET_DIR2);
+    }
+  }
+
+  /** 源码 :347-364 edit_cancel_text */
+  private reset(): void {
+    if (!this.edited) {
+      this.statusText = PrinterText.PHOTO_EDIT_PLEASE;
+      return;
+    }
+    this.edited = false;
+    this.statusText = '';
+  }
+
+  /** 源码 :365-402 edit_image_left / edit_image_right */
+  private move(delta: number): void {
+    const n = this.pickedUris.length;
+    if (n === 0) return;
+    if (this.edited || !this.savedFlags[this.pos]) {
+      this.statusText = PrinterText.PHOTO_SAVE_PLEASE;
+      return;
+    }
+    this.pos = (this.pos + delta + n) % n;
+    this.editedUri = '';
+    this.statusText = '';
+  }
+
+  /** 源码 :404-414 edit_save_text → applyStickers() */
+  private save(): void {
+    if (this.templatePath.length === 0) {
+      this.statusText = PrinterText.PHOTO_SELECT_TEMPLATE_PLEASE;
+      return;
+    }
+    const uri = this.currentUri();
+    if (uri.length === 0) {
+      this.statusText = PrinterText.TOAST60_IMAGE_ERROR;
+      return;
+    }
+    const list: StencilPhoto[] = [];
+    for (const p of this.printPhotos) {
+      list.push(p);
+    }
+    // 源码 :90 BitmapSingleton.setBitmapList(mBitmapList.size()) 先按张数开槽，再逐张填充
+    while (list.length <= this.pos) {
+      list.push({ uri: '', origUri: '', edited: false, stamped: false });
+    }
+    list[this.pos] = { uri: uri, origUri: uri, edited: true, stamped: false };
+    this.printPhotos = list;
+    const flags = this.savedFlags.slice();
+    flags[this.pos] = true;
+    this.savedFlags = flags;
+    this.edited = false;
+    this.statusText = PrinterText.EDIT_SAVE_OK;
+  }
+
+  /** 源码 :427-446 top_next → StencilPreViewActivity */
+  private next(): void {
+    const n = this.pickedUris.length;
+    if (n === 0 || !this.savedFlags[this.pos]) {
+      this.statusText = PrinterText.PHOTO_SAVE_PLEASE;
+      return;
+    }
+    for (const f of this.savedFlags) {
+      if (!f) {
+        this.statusText = n > 1 ? PrinterText.PHOTO_SAVE_ALL_PLEASE : PrinterText.PHOTO_SAVE_PLEASE;
+        return;
+      }
+    }
+    if (this.edited) {
+      this.statusText = PrinterText.PHOTO_SAVE_PLEASE;
+      return;
+    }
+    // StencilPreViewActivity 复用 activity_stencil_preview.xml 语义的 PrintPreviewPage
+    AppStorage.setOrCreate('previewBackPage', 'stencilSelect');
+    this.currentPage = 'preview';
+  }
+
+  build() {
+    Column({ space: 0 }) {
+      NavBar({
+        title: PrinterText.STENCIL_PRINTING,
+        dark: this.dark,
+        fontSize: 18,
+        rightText: PrinterText.NEXT_STEP,
+        onBack: () => { this.currentPage = 'templatePreview'; },
+        onRight: () => { this.next(); }
+      })
+
+      Row() {
+        // 源码左侧 50dp 栏：edit_image_left + edit_cancel_text(reset)
+        Column() {
+          Blank()
+          Button('‹').fontSize(20).height(32).backgroundColor(Color.Transparent)
+            .fontColor(ThemeHelper.textSecondary(this.dark))
+            .onClick(() => { this.move(-1); })
+          Blank()
+          Button(PrinterText.RESET)
+            .fontSize(11).height(30).backgroundColor(ThemeHelper.cardBg(this.dark))
+            .fontColor(ThemeHelper.textSecondary(this.dark))
+            .onClick(() => { this.reset(); })
+        }.width(50).height('100%').justifyContent(FlexAlign.SpaceBetween).padding({ bottom: 8 })
+
+        // 源码 FrameLayout：stencil_sticker_panel + stencil_Custom_vp
+        Column() {
+          if (this.currentUri().length > 0) {
+            Image(this.currentUri()).objectFit(ImageFit.Contain).width('100%').height('100%')
+          } else {
+            Text(PrinterText.TOAST_SELECT_PHOTO).fontSize(13).fontColor(ThemeHelper.textHint(this.dark))
+          }
+          if (this.templatePath.length > 0) {
+            Text(this.templatePath)
+              .fontSize(12)
+              .fontColor(ThemeHelper.textHint(this.dark))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .width('100%')
+              .textAlign(TextAlign.Center)
+          }
+        }.layoutWeight(1).height('100%')
+
+        // 源码右侧 50dp 栏：edit_image_right + edit_save_text(save) + edit_switch_text(rotate)
+        Column() {
+          if (this.portraitVisible) {
+            Button(PrinterText.ROTATE)
+              .fontSize(11).height(30).backgroundColor(ThemeHelper.cardBg(this.dark))
+              .fontColor(ThemeHelper.textSecondary(this.dark))
+              .onClick(() => { this.rotateTemplate(); })
+          }
+          Blank()
+          Button('›').fontSize(20).height(32).backgroundColor(Color.Transparent)
+            .fontColor(ThemeHelper.textSecondary(this.dark))
+            .onClick(() => { this.move(1); })
+          Blank()
+          Button(PrinterText.SAVE)
+            .fontSize(11).height(30).backgroundColor(ThemeHelper.cardBg(this.dark))
+            .fontColor(ThemeHelper.textSecondary(this.dark))
+            .onClick(() => { this.save(); })
+        }.width(50).height('100%').justifyContent(FlexAlign.SpaceBetween).padding({ bottom: 8 })
+      }
+      .layoutWeight(1)
+      .width('100%')
+      .padding(8)
+
+      // 源码 stencil_bottom_layout：stencil_printing_list（StaggeredGridLayoutManager(1,0) 横向单行）
+      Column({ space: 4 }) {
+        Scroll() {
+          Row({ space: 8 }) {
+            ForEach(this.templates, (t: string) => {
+              Text(t)
+                .fontSize(12)
+                .fontColor(this.templatePath.endsWith(t) ? ThemeHelper.accent(this.dark) : ThemeHelper.textSecondary(this.dark))
+                .padding({ left: 10, right: 10, top: 10, bottom: 10 })
+                .backgroundColor(ThemeHelper.cardBg(this.dark))
+                .borderRadius(6)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .onClick(() => { this.selectTemplate(t); })
+            }, (t: string) => t)
+          }
+        }
+        .scrollable(ScrollDirection.Horizontal)
+        .scrollBar(BarState.Off)
+        .width('100%')
+        .height(80)
+      }
+      .width('100%')
+      .height(100)
+      .padding({ left: 12, right: 12, bottom: 8 })
+      .backgroundColor(ThemeHelper.cardBg(this.dark))
+
+      if (this.statusText.length > 0) {
+        Text(this.statusText).fontSize(13).fontColor(ThemeHelper.accent(this.dark))
+          .padding({ left: 12, right: 12, bottom: 10 }).maxLines(2)
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(ThemeHelper.pageBg(this.dark))
+    .key(`ss_v${this.themeTick}`)
+  }
+}

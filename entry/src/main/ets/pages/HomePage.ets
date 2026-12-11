@@ -1,6 +1,7 @@
 import { FujiLogo, PrinciaoLogo } from '../components/BrandLogo';
 import { ModeIcon } from '../components/PrintModeIcon';
 import { ThemeHelper } from '../utils/ThemeHelper';
+import { PrinterText } from '../utils/PrinterErrors';
 
 /**
  * 功能主页：还原安卓 MainActivity/FragmentMainNew3（纸张尺寸 + 四种打印模式 + 连接状态）。
@@ -26,10 +27,18 @@ export struct HomePage {
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
   // 主题切换强制重建开关（保留双保险：状态变量刷新 + 子树重建）
   @State themeTick: number = 0;
+  /** 源码 MainActivity:1195 top_help 用 flag 切换 mainFragmentLayout / mainHelpLayout 显隐 */
+  @State showHelp: boolean = false;
   onAppDarkModeChanged(): void {
     this.themeTick += 1;
   }
   onPrintMode: (mode: string) => void = () => {};
+
+  /** 源码 fragment_main_new3.xml main_help_layout 的 5 项说明（逐字文案，图标不入库用文字近似） */
+  private readonly helpTitles: string[] = [PrinterText.HELP_GENERAL_TITLE, PrinterText.HELP_PUZZLE_TITLE,
+    '', PrinterText.HELP_STENCIL_TITLE, PrinterText.HELP_DOCUMENT_TITLE];
+  private readonly helpTexts: string[] = [PrinterText.HELP_GENERAL_TEXT, PrinterText.HELP_PUZZLE_TEXT,
+    PrinterText.HELP_RAPID_TEXT, PrinterText.HELP_STENCIL_TEXT, PrinterText.HELP_DOCUMENT_TEXT];
 
   /** 纸张尺寸区仅 2pro 显示（源码 initPrinterSDK/onResume：type1、type2 setVisibility(4)）。
    *  鸿蒙机型字符串 '小俏印 2Pro' 对应源码 currentPrinter==21。 */
@@ -54,12 +63,19 @@ export struct HomePage {
 
   build() {
     Column({ space: 0 }) {
-      // 顶部 logo（菜单已迁到「我的」页）
+      // 顶部 logo + 源码 top_help 帮助浮层开关（MainActivity:1195）
       Stack() {
-        FujiLogo({ logoSize: 30 })
-          .margin({ top: 18 })
+        FujiLogo({ logoSize: 30 }).margin({ top: 18 })
+        Text('?')
+          .fontSize(20)
+          .fontColor(ThemeHelper.accent(this.dark))
+          .width(36).height(36)
+          .textAlign(TextAlign.Center)
+          .position({ x: '86%', y: 20 })
+          .onClick(() => { this.showHelp = !this.showHelp; })
       }
       .height(70)
+      .width('100%')
 
       // 纸张尺寸（只读状态展示，对齐源码：值由打印机 getDeviceInfo().getPaper_size() 上报，
       // 用户不可点选；此处仅按当前值高亮，无 onClick）
@@ -140,6 +156,46 @@ export struct HomePage {
 
       PrinciaoLogo({ logoSize: 24 })
         .margin({ bottom: 90 })
+
+      // 源码 main_help_layout：点击自身关闭浮层（MainActivity:1103 main_help_layout 分支）
+      if (this.showHelp) {
+        Column() {
+          Scroll() {
+            Column({ space: 14 }) {
+              ForEach(this.helpTitles, (title: string, i: number) => {
+                Column({ space: 4 }) {
+                  if (title.length > 0) {
+                    Text(title)
+                      .fontSize(16)
+                      .fontColor(ThemeHelper.textPrimary(this.dark))
+                      .width('100%')
+                      .maxLines(1)
+                  }
+                  Text(this.helpTexts[i])
+                    .fontSize(13)
+                    .fontColor(ThemeHelper.textSecondary(this.dark))
+                    .width('100%')
+                    .lineHeight(20)
+                }
+                .width('100%')
+                .padding(12)
+                .backgroundColor(ThemeHelper.cardBg(this.dark))
+                .borderRadius(8)
+              }, (title: string, i: number) => `help_${i}_${title}`)
+            }
+            .width('100%')
+            .padding({ left: 16, right: 16, top: 60, bottom: 100 })
+          }
+          .layoutWeight(1)
+          .width('100%')
+        }
+        .width('100%')
+        .height('100%')
+        .backgroundColor(ThemeHelper.pageBg(this.dark))
+        .position({ x: 0, y: 0 })
+        .zIndex(40)
+        .onClick(() => { this.showHelp = false; })
+      }
     }
     .width('100%')
     .height('100%')

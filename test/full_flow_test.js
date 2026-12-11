@@ -40,6 +40,18 @@ const ability = read('entry/src/main/ets/entryability/EntryAbility.ets');
 const settingsStore = read('entry/src/main/ets/utils/SettingsStore.ets');
 const app = read('AppScope/app.json5');
 const moduleJson = read('entry/src/main/module.json5');
+// 断言锚点统一指向反编译资源 strings.xml，不再写死实现侧文案（v0.0.30 第一批纠偏）
+const stringsXml = read('reference/android/resources/res/values-zh-rCN/strings.xml');
+const xmlText = (n) => {
+  const m = stringsXml.match(new RegExp(`name="${n}">([^<]*)<`));
+  return m ? m[1] : null;
+};
+// Android 资源值用外层双引号包裹多行文本（如 step4_content / protect_dialog_content），
+// getString() 返回时去掉外层引号；鸿蒙常量用 \n 表达换行，故断言按显示值规范化。
+const xmlDisplay = (n) => {
+  const v = xmlText(n);
+  return v === null ? null : v.replace(/^"|"$/g, '').replace(/\n/g, '\\n');
+};
 
 console.log('\n=== A. 菜单点击回归 ===');
 
@@ -48,16 +60,22 @@ console.log('\n=== A. 菜单点击回归 ===');
 // 用「label 出现位置 + 该行专属 action」判定绑定，窗口放宽到内联布局长度，且 action 精确避免误匹配。
 const menuLabels = [
   ['打印机机型选择', 'this.pickModel()'],
-  ['连接打印机', "this.currentPage = 'connect'"],
-  ['打印机Wi-Fi设置', "this.currentPage = 'wifi'"],
-  ['路由器设置', "this.currentPage = 'wifiRouter'"],
+  [xmlText('switch_printer'), "this.currentPage = 'wifiJump'"],
+  [xmlText('wifi_mode_settings'), "this.currentPage = 'wifi'"],
+  [xmlText('router_mode_settings'), "this.currentPage = 'wifiRouter'"],
   ['自动关机设置', 'this.pickAutoOff()'],
   ['打印机固件更新', "this.currentPage = 'maintenance'"],
   ['打印机内置相册', "this.currentPage = 'printerAlbum'"],
-  ['照片增加日期设置', 'this.pickDateStamp()']
+  [xmlText('add_date_setting'), "this.currentPage = 'addDate'"]
 ];
-// 源码文案常量形态：this.RowItem(PrinterText.XXX, '', true)（v0.0.29 两个 Wi-Fi 入口改为逐字源码文案）
-const textConst = { '打印机Wi-Fi设置': 'WIFI_SETTINGS', '路由器设置': 'ROUTER_SETTINGS' };
+// 源码文案常量形态：this.RowItem(PrinterText.XXX, '', true)
+// 键取自 strings.xml 资源值，值为 PrinterErrors 常量名（菜单项用 wifi_mode_settings/router_mode_settings）
+const textConst = {
+  [xmlText('switch_printer')]: 'SWITCH_PRINTER',
+  [xmlText('wifi_mode_settings')]: 'WIFI_MODE_SETTINGS',
+  [xmlText('router_mode_settings')]: 'ROUTER_MODE_SETTINGS',
+  [xmlText('add_date_setting')]: 'ADD_DATE_SETTING'
+};
 for (const [label, action] of menuLabels) {
   const atText = settings.indexOf(`Text('${label}'`);
   const atRow = settings.indexOf(`RowItem('${label}'`);
@@ -153,7 +171,8 @@ check('C2b 我的页通用设置不再打开 drawerOpen',
 check('C2c Index 不再挂载 SettingsDrawer 侧边栏',
   !/SettingsDrawer/.test(index));
 check('C2d 设置页后续目标均为全屏子页（机型选择改为底部下拉，不再跳 model 页）',
-  ['connect', 'wifi', 'maintenance', 'printerAlbum'].every((p) =>
+  ['wifi', 'wifiRouter', 'maintenance', 'printerAlbum', 'wifiJump', 'addPrinter',
+   'addDate', 'colorBand', 'cleanMode', 'web'].every((p) =>
     new RegExp(`currentPage\\s*=\\s*'${p}'`).test(settings))
   && /pickModel\(\)/.test(settings));
 check('C2e 设置页顶部返回栏（统一 NavBar，标题居中+左上箭头，非抽屉收起）',
@@ -389,7 +408,7 @@ check('D10-5 Index.onBackPress 返回 boolean',
   /onBackPress\(\)\s*:\s*boolean/.test(index));
 check('D10-6 onBackPress 子页消费返回、根页放行',
   // 窗口随返回栈分支增长同步放宽（v0.0.24 preview、v0.0.28 puzzleSelect/puzzleEdit）
-  /onBackPress\(\)[\s\S]{0,2600}?return true/.test(index)
+  /onBackPress\(\)[\s\S]{0,4000}?return true/.test(index)
   && /onBackPress\(\)[\s\S]{0,300}?isSubPage\(\)[\s\S]{0,200}?return false/.test(index));
 check('D10-7 返回映射覆盖各来源页',
   ['settings', 'theme', 'model', 'web', 'album', 'edit', 'connect', 'wifi'].every(k =>
@@ -670,7 +689,6 @@ console.log('\n=== H. 实况窗诊断/日期刷新/WiFi双页面 回归 ===');
 const wifiPage = read('entry/src/main/ets/pages/WifiPage.ets');
 const liveView = read('entry/src/main/ets/utils/LiveViewHelper.ets');
 const printerTextSrc = read('entry/src/main/ets/utils/PrinterErrors.ets');
-const stringsXml = read('reference/android/resources/res/values-zh-rCN/strings.xml');
 
 // H1-H4: 问题1 实况窗权益门槛可诊断 + 通知降级通道日志
 check('H1 实况窗三处失败均桥接 DebugLog（1003500005 权益提示）',
@@ -739,9 +757,11 @@ check('H6 日期选择器仍写回 dateStampMode（off/date/datetime 三态）',
   /idx === 0 \? 'off' : \(idx === 1 \? 'date' : 'datetime'\)/.test(settings));
 
 // H7-H12: 问题3 两个 WiFi 页面拆分 + 自动读取 + 源码报文/文案
-check('H7 两个入口分别指向 wifi 与 wifiRouter（文案逐字取自源码 wifi_settings/router_settings）',
-  /RowItem\(PrinterText\.WIFI_SETTINGS[\s\S]{0,160}?currentPage = 'wifi'/.test(settings)
-  && /RowItem\(PrinterText\.ROUTER_SETTINGS[\s\S]{0,160}?currentPage = 'wifiRouter'/.test(settings));
+check('H7 两个入口分别指向 wifi 与 wifiRouter（菜单项锚定 wifi_mode_settings/router_mode_settings）',
+  /RowItem\(PrinterText\.WIFI_MODE_SETTINGS[\s\S]{0,160}?currentPage = 'wifi'/.test(settings)
+  && /RowItem\(PrinterText\.ROUTER_MODE_SETTINGS[\s\S]{0,160}?currentPage = 'wifiRouter'/.test(settings)
+  && stringsXml.includes(`name="wifi_mode_settings">${xmlText('wifi_mode_settings')}<`)
+  && stringsXml.includes(`name="router_mode_settings">${xmlText('router_mode_settings')}<`));
 check('H8 Index 渲染两个 mode 的 WifiPage（ap/router）',
   /pageStage === 'wifi'[\s\S]{0,120}?WifiPage\(\{ mode: 'ap' \}\)/.test(index)
   && /pageStage === 'wifiRouter'[\s\S]{0,120}?WifiPage\(\{ mode: 'router' \}\)/.test(index));
@@ -753,17 +773,18 @@ check('H11 AP 模式报文逐字对齐源码 Configure_AP(0)：00 09 80 00 07 02
   /configureApMode[\s\S]*?\[0x00, 0x09, 0x80, 0x00, 0x07, 0x02, 0x01, 0x08, 0x01, 0x01, 0x00, 0xFF\]/.test(discovery)
   && /enableRouterMode/.test(discovery) && /disableRouterMode/.test(discovery));
 check('H12 两页标题逐字取自源码 wifi_settings/router_settings',
-  /WIFI_SETTINGS: string = '打印机Wi-Fi设置'/.test(printerTextSrc)
-  && /ROUTER_SETTINGS: string = '路由器设置'/.test(printerTextSrc)
-  && stringsXml.includes('name="wifi_settings">打印机Wi-Fi设置<')
-  && stringsXml.includes('name="router_settings">路由器设置<')
+  printerTextSrc.includes(`WIFI_SETTINGS: string = '${xmlText('wifi_settings')}'`)
+  && printerTextSrc.includes(`ROUTER_SETTINGS: string = '${xmlText('router_settings')}'`)
+  && stringsXml.includes(`name="wifi_settings">${xmlText('wifi_settings')}<`)
+  && stringsXml.includes(`name="router_settings">${xmlText('router_settings')}<`)
   && /this\.isRouter\(\) \? PrinterText\.ROUTER_SETTINGS : PrinterText\.WIFI_SETTINGS/.test(wifiPage));
 
 // H13-H15: 问题4 动态值 @Builder 按值传参导致「设置当下不刷新、退出重进才变」→ 内联直读状态修复
 check('H13 SettingsPage 机型/自动关机/日期动态值内联为 Text 直读状态（不再走 RowItem value 参数）',
   /Text\('打印机机型选择'\)[\s\S]{0,400}?Text\(this\.selectedModel\)/.test(settings)
   && /Text\('自动关机设置'\)[\s\S]{0,400}?Text\(this\.autoOffLabel\(\)\)/.test(settings)
-  && /Text\('照片增加日期设置'\)[\s\S]{0,400}?Text\(this\.dateStampMode/.test(settings));
+  // v0.0.30：日期设置菜单改为跳 AddDateActivity 语义页，格式/位置/颜色在那页设置
+  && /RowItem\(PrinterText\.ADD_DATE_SETTING/.test(settings));
 check('H14 GeneralSettingsPage 光感/缓存/日志行数动态值内联直读状态',
   /Text\('光感强度'\)[\s\S]{0,400}?Text\(this\.lightLabel\(\)\)/.test(generalSettings)
   && /Text\('清理缓存'\)[\s\S]{0,400}?Text\(this\.clearing/.test(generalSettings)
@@ -952,8 +973,8 @@ check('H28 ★Wi-Fi 配网偏好持久化 + 文案逐字取自 strings.xml + 设
       ['UNDERSTAND', '知道了', 'understand_the_message']]
     .every(([k, v, xml]) => printerTextSrc.includes(`${k}: string = '${v}'`)
       && stringsXml.includes(`name="${xml}">${v}<`))
-  && /RowItem\(PrinterText\.WIFI_SETTINGS, '', true\)/.test(settingsPageSrc)
-  && /RowItem\(PrinterText\.ROUTER_SETTINGS, '', true\)/.test(settingsPageSrc));
+  && /RowItem\(PrinterText\.WIFI_MODE_SETTINGS, '', true\)/.test(settingsPageSrc)
+  && /RowItem\(PrinterText\.ROUTER_MODE_SETTINGS, '', true\)/.test(settingsPageSrc));
 
 check('H29 ★多页文字挤压修复：等权按钮 / FlexWrap.Wrap / 限行省略 / 深色 Logo 可读',
   // ComposePage：版式卡片加宽、名称限 2 行居中、三按钮等权、信息行拆分
@@ -970,6 +991,440 @@ check('H29 ★多页文字挤压修复：等权按钮 / FlexWrap.Wrap / 限行�
   && (brandLogo.match(/this\.dark \? '#E8E8E8'/g) || []).length >= 4
   // WifiPage 长标签限行
   && /\.maxLines\(2\)/.test(wifiPage));
+
+check('H30 ★第一批纠偏：菜单文案锚定 strings.xml 资源名，挤压用布局解决而非改文案',
+  // 菜单项常量值逐字等于源码资源值，且不与页面标题常量混用
+  printerTextSrc.includes(`WIFI_MODE_SETTINGS: string = '${xmlText('wifi_mode_settings')}'`)
+  && printerTextSrc.includes(`ROUTER_MODE_SETTINGS: string = '${xmlText('router_mode_settings')}'`)
+  && xmlText('wifi_mode_settings') !== null && xmlText('router_mode_settings') !== null
+  && xmlText('wifi_mode_settings') !== xmlText('wifi_settings')
+  && xmlText('router_mode_settings') !== xmlText('router_settings')
+  // activity_printer_settings.xml 的菜单项确实是这两个资源名
+  && /android:id="@id\/wifi_setting_text"[^>]*android:text="@string\/wifi_mode_settings"/
+    .test(read('reference/android/resources/res/layout/activity_printer_settings.xml'))
+  && /android:id="@id\/router_setting_text"[^>]*android:text="@string\/router_mode_settings"/
+    .test(read('reference/android/resources/res/layout/activity_printer_settings.xml'))
+  // 布局层：RowItem 的 label 限行 + 省略 + 100% 宽，不靠缩短文案
+  && /Text\(label\)[\s\S]{0,320}?\.width\('100%'\)[\s\S]{0,320}?\.maxLines\(2\)[\s\S]{0,320}?TextOverflow\.Ellipsis/.test(settings)
+  // 测试自身锚点：menuLabels 用 xmlText(资源名) 生成，不再写死实现文案
+  && /\[xmlText\('wifi_mode_settings'\)/.test(read('test/full_flow_test.js'))
+  && /\[xmlText\('router_mode_settings'\)/.test(read('test/full_flow_test.js')));
+
+// ===== 第二批：模板打印链（v0.0.30）=====
+const templateCatalog = read('entry/src/main/ets/utils/TemplateCatalog.ets');
+const templatePreview = read('entry/src/main/ets/pages/TemplatePreviewPage.ets');
+const templateEdit = read('entry/src/main/ets/pages/TemplateEditPage.ets');
+const stencilSelect = read('entry/src/main/ets/pages/StencilSelectPage.ets');
+const connectSrc2 = read('entry/src/main/ets/pages/ConnectPrinterPage.ets');
+const composeSrc2 = read('entry/src/main/ets/pages/ComposePage.ets');
+
+check('H31 ★模板链四页全部接入 Index 路由与返回栈，主页/连接后入口都走 album',
+  ['TemplatePreviewPage', 'TemplateEditPage', 'StencilSelectPage'].every(n => index.includes(`import { ${n} }`))
+  && ["pageStage === 'templatePreview'", "pageStage === 'templateEdit'", "pageStage === 'stencilSelect'"]
+    .every(s => index.includes(s))
+  && ["from === 'templatePreview'", "from === 'templateEdit'", "from === 'stencilSelect'"]
+    .every(s => index.includes(s))
+  // 源码 MainActivity:1168 stencil_printing → LocalAlbumActivity(classType=TemplatePrint)
+  && /mode === '模板打印'[\s\S]{0,500}?pickerReturnPage', 'templatePreview'[\s\S]{0,160}?currentPage = 'album'/.test(connectSrc2)
+  && /stencil_printing[\s\S]{0,500}?pickerReturnPage', 'templatePreview'[\s\S]{0,160}?currentPage = 'album'/.test(index)
+  // 臆造页停用：ComposePage 的 template 分支重定向到源码链
+  && /composeMode === 'template'[\s\S]{0,500}?pickerReturnPage', 'templatePreview'[\s\S]{0,160}?currentPage = 'album'/.test(composeSrc2)
+  && /停用：源码模板列表来自 StencilPrintingActivity:284-288/.test(composeSrc2));
+
+check('H32 ★模板清单严格按源码 assets 行为，不臆造模板名',
+  // StencilPrintingActivity:284-288 getAssets().list("template") / ("template2") 去扩展名
+  /getAssets\(\)\.list\("template"\)/.test(templateCatalog)
+  && /getAssets\(\)\.list\("template2"\)/.test(templateCatalog)
+  && /ASSET_DIR: string = 'template'/.test(templateCatalog)
+  && /ASSET_DIR2: string = 'template2'/.test(templateCatalog)
+  && /getRawFileList\(TemplateCatalog\.ASSET_DIR\)/.test(templateCatalog)
+  && /substring\(0, dot\)/.test(templateCatalog)
+  && /图片资源按要求不入库/.test(templateCatalog)
+  // 页面不写死任何模板名，只从目录读取
+  && /TemplateCatalog\.listTemplates\(\)/.test(stencilSelect)
+  && /TemplateCatalog\.listPortraitNames\(\)/.test(stencilSelect)
+  && !/日期模板|双联|三联|四联/.test(stencilSelect));
+
+check('H33 ★StencilSelectPage 分支与文案逐字锚定 strings.xml',
+  // 5 个 onClick 分支 + 标题/按钮
+  /STENCIL_PRINTING/.test(stencilSelect) && /PrinterText\.NEXT_STEP/.test(stencilSelect)
+  && /PrinterText\.RESET/.test(stencilSelect) && /PrinterText\.SAVE/.test(stencilSelect)
+  && /PrinterText\.ROTATE/.test(stencilSelect)
+  && /PrinterText\.PHOTO_SELECT_TEMPLATE_PLEASE/.test(stencilSelect)
+  && /PrinterText\.PHOTO_SAVE_ALL_PLEASE/.test(stencilSelect)
+  && /PrinterText\.PHOTO_SAVE_PLEASE/.test(stencilSelect)
+  && /PrinterText\.PHOTO_EDIT_PLEASE/.test(stencilSelect)
+  && /PrinterText\.TOAST60_IMAGE_ERROR/.test(stencilSelect)
+  && /PrinterText\.EDIT_SAVE_OK/.test(stencilSelect)
+  // 源码 :416-425 template ↔ template2 替换；:322-326 仅名单内显示 rotate
+  && /replace\(TemplateCatalog\.ASSET_DIR2, TemplateCatalog\.ASSET_DIR\)/.test(stencilSelect)
+  && /portraitNames\.includes\(short\)/.test(stencilSelect)
+  // top_next 写 previewBackPage 后跳 StencilPreViewActivity 语义的 PrintPreviewPage
+  && /previewBackPage', 'stencilSelect'[\s\S]{0,120}?currentPage = 'preview'/.test(stencilSelect)
+  && [['STENCIL_PRINTING', 'stencil_printing'], ['RESET', 'reset'], ['SAVE', 'save'], ['ROTATE', 'rotate'],
+      ['PHOTO_SELECT_TEMPLATE_PLEASE', 'photo_select_template_please'],
+      ['PHOTO_SAVE_ALL_PLEASE', 'photo_save_all_please'], ['PHOTO_SAVE_PLEASE', 'photo_save_please'],
+      ['PHOTO_EDIT_PLEASE', 'photo_edit_please'], ['TOAST60_IMAGE_ERROR', 'toast60'],
+      ['EDIT_SAVE_OK', 'edit_save'], ['NEXT_STEP', 'next_step']]
+    .every(([k, n]) => printerTextSrc.includes(`${k}: string = '${xmlText(n)}'`)));
+
+check('H34 ★TemplateEditPage 三 Fragment Tab 与文案按源码',
+  /PrinterText\.PHOTO_EDIT/.test(templateEdit) && /PrinterText\.COMPLETE/.test(templateEdit)
+  && ['COLORING', 'FILTER', 'ADD_TEXT'].every(k => templateEdit.includes(`PrinterText.${k}`))
+  && /tab === 0[\s\S]{0,600}?tab === 1[\s\S]{0,600}?/.test(templateEdit)
+  && /PrinterText\.PHOTO_EDIT_PLEASE/.test(templateEdit)
+  && /PrinterText\.PHOTO_SAVE_PLEASE/.test(templateEdit)
+  && /PrinterText\.EDIT_SAVE_OK/.test(templateEdit)
+  && /PrinterText\.EDIT_SAVE_FAILURE/.test(templateEdit)
+  && [['PHOTO_EDIT', 'photo_edit'], ['COMPLETE', 'complete'], ['COLORING', 'Coloring'],
+      ['FILTER', 'filter'], ['ADD_TEXT', 'add_text'], ['EDIT_SAVE_FAILURE', 'edit_save_failure2']]
+    .every(([k, n]) => printerTextSrc.includes(`${k}: string = '${xmlText(n)}'`))
+  // 源码 :188-198 三 Fragment 顺序与 local_template_edits_layout.xml 三个 tab
+  && /TypographyTempFragment、FilterTempFragment、AddTextFragment/.test(templateEdit)
+  && /edit_text_pan/.test(templateEdit) && /edit_text_bian/.test(templateEdit) && /edit_text_moudle/.test(templateEdit));
+
+check('H35 ★TemplatePreviewPage preview_switch / photo_edit / top_next 按源码',
+  /PrinterText\.PHOTO_PREVIEW/.test(templatePreview)
+  && /PrinterText\.CORRECTION/.test(templatePreview)
+  && /PrinterText\.EDIT/.test(templatePreview)
+  && /PrinterText\.NEXT_STEP/.test(templatePreview)
+  && /PrinterText\.MEIJI_COMPLAIN/.test(templatePreview)
+  && /PrinterText\.UNDERSTAND/.test(templatePreview)
+  // 源码 :145-163 / :295-309 按 classType 读写 I2SharedPreference.getTemplateModeSwitch
+  // （第四批改为 I2Switch 五套分流，键名严格取源码 I2SharedPreference.java:8-17）
+  && /@StorageLink\('templateModeSwitch'\) templateAutoFix/.test(templatePreview)
+  && /I2Switch\.fixSet\(I2Switch\.classTypeOf\('模板打印'\)/.test(templatePreview)
+  && /\{ key: 'templateModeSwitch'/.test(settingsStore)
+  && /@StorageLink\('templateModeSwitch'\) @Watch\('onPrefChanged'\)/.test(index)
+  // 源码 :412-418 gotoPrintActivity TemplatePrint → StencilPrintingActivity
+  && /currentPage = 'stencilSelect'/.test(templatePreview)
+  && /currentPage = 'templateEdit'/.test(templatePreview)
+  && [['PHOTO_PREVIEW', 'photo_preview'], ['CORRECTION', 'correction'], ['EDIT', 'Edit'],
+      ['MEIJI_COMPLAIN', 'meiji_complain'], ['UNDERSTAND', 'understand_the_message']]
+    .every(([k, n]) => printerTextSrc.includes(`${k}: string = '${xmlText(n)}'`)));
+
+// ===== 第三批：设置/维护域（v0.0.30）=====
+const addDatePage = read('entry/src/main/ets/pages/AddDatePage.ets');
+const cleanModePage = read('entry/src/main/ets/pages/CleanModePage.ets');
+const colorBandPage = read('entry/src/main/ets/pages/ColorBandRemindPage.ets');
+const wifiJumpPage = read('entry/src/main/ets/pages/WifiJumpPage.ets');
+const addPrinterPage = read('entry/src/main/ets/pages/AddPrinterPage.ets');
+const webDocPage = read('entry/src/main/ets/pages/WebDocPage.ets');
+const homeSrc3 = read('entry/src/main/ets/pages/HomePage.ets');
+const generalSrc3 = read('entry/src/main/ets/pages/GeneralSettingsPage.ets');
+const maintenanceSrc = read('entry/src/main/ets/pages/MaintenancePage.ets');
+
+check('H36 ★设置侧栏 5 个新入口按源码 Activity 接入路由与返回栈',
+  ['AddDatePage', 'CleanModePage', 'ColorBandRemindPage', 'WifiJumpPage', 'AddPrinterPage']
+    .every(n => index.includes(`import { ${n} }`))
+  && ["pageStage === 'addDate'", "pageStage === 'cleanMode'", "pageStage === 'colorBand'",
+      "pageStage === 'wifiJump'", "pageStage === 'addPrinter'"].every(s => index.includes(s))
+  && ["from === 'addDate'", "from === 'cleanMode'"].every(s => index.includes(s))
+  // MainActivity:1186 switch_printer_layout → PrinterWifiJumpActivity
+  && /RowItem\(PrinterText\.SWITCH_PRINTER[\s\S]{0,160}?currentPage = 'wifiJump'/.test(settings)
+  // MainActivity:1143 ribbon_reminding_layout → ColorBandRemindActivity
+  && /RowItem\(PrinterText\.RIBBON_REMINDING[\s\S]{0,160}?currentPage = 'colorBand'/.test(settings)
+  // MainActivity:1030 clean_mode_layout → CleanModeActivity（未连接 toast6）
+  && /RowItem\(PrinterText\.CLEAN_MODE[\s\S]{0,300}?PrinterText\.TOAST6_CONNECT_FIRST[\s\S]{0,160}?currentPage = 'cleanMode'/.test(settings)
+  && [['SWITCH_PRINTER', 'switch_printer'], ['RIBBON_REMINDING', 'ribbon_reminding'],
+      ['CLEAN_MODE', 'clean_mode'], ['ADD_DATE_SETTING', 'add_date_setting'],
+      ['UPDATE_FIRMWARE_ROLL', 'update_firmware_roll'], ['HELP', 'help'], ['CLEAR_CACHE', 'clear_cache']]
+    .every(([k, n]) => printerTextSrc.includes(`${k}: string = '${xmlText(n)}'`)));
+
+check('H37 ★AddDateActivity 三组候选值与日期水印闭环',
+  // :56-61 List1 六种格式
+  ['dd/mm/yy', 'dd/mm/yyyy', 'dd.mm.yyyy', 'yyyy-mm-dd', 'dd-mm-yy', 'mm-dd-yy']
+    .every(f => addDatePage.includes(`'${f}'`))
+  && ['BOTTOM_LEFT', 'BOTTOM_RIGHT', 'COLOR_WHITE', 'COLOR_BLACK', 'COLOR_ORANGE', 'COLOR_YELLOW']
+    .every(k => addDatePage.includes(`PrinterText.${k}`))
+  && /PickerHelper\.showSingle/.test(addDatePage)
+  && /@StorageLink\('dateFormat'\)/.test(addDatePage)
+  && /@StorageLink\('datePosition'\)/.test(addDatePage)
+  && /@StorageLink\('dateColor'\)/.test(addDatePage)
+  && ["{ key: 'dateFormat'", "{ key: 'datePosition'", "{ key: 'dateColor'"].every(s => settingsStore.includes(s))
+  // 水印渲染真正读取三项（AddDateActivity 的 ShareDataLocal 语义）
+  && /dateText\(mode: string, format: string = 'dd\/mm\/yy'\)/.test(read('entry/src/main/ets/utils/ImageEditor.ets'))
+  && /opt\.datePosition === 'bottom_left'/.test(read('entry/src/main/ets/utils/ImageEditor.ets'))
+  && /opt\.dateColor === 'Orange'/.test(read('entry/src/main/ets/utils/ImageEditor.ets'))
+  && /opt\.dateFormat = AppStorage\.get<string>\('dateFormat'\)/.test(printPageSrc)
+  && /opt\.datePosition = AppStorage\.get<string>\('datePosition'\)/.test(printPageSrc)
+  && /opt\.dateColor = AppStorage\.get<string>\('dateColor'\)/.test(printPageSrc)
+  && [['ADD_DATE_CONTENT', 'add_date_content'], ['ADD_DATE_WARN', 'add_date_warn'],
+      ['DATE_TYPE', 'date_type'], ['DISPLAY_POSITION', 'display_position'], ['DATE_COLOR', 'date_color']]
+    .every(([k, n]) => printerTextSrc.includes(`${k}: string = '${xmlText(n)}'`)));
+
+check('H38 ★CleanModeActivity 4 步引导 + ColorBandRemindActivity 整页',
+  // CleanModeActivity CleanStep/PreviousStep 与 5 个状态
+  ['STEP1', 'STEP2', 'STEP3', 'STEP4'].every(k => cleanModePage.includes(`PrinterText.${k}`))
+  && /step: number = 1/.test(cleanModePage)
+  && /this\.step = 5/.test(cleanModePage)
+  && /PrinterText\.PREVIOUS_STEP/.test(cleanModePage) && /PrinterText\.DETERMINE/.test(cleanModePage)
+  && /PrinterText\.CLEAN_PROCESSING/.test(cleanModePage) && /PrinterText\.CLEAN_END/.test(cleanModePage)
+  && /PrinterText\.CLEAN_ERROR_COVER_NOT_OPEN/.test(cleanModePage)
+  && /this\.discovery\.runCleanMode\(\)/.test(cleanModePage)
+  && /this\.discovery\.errorRecovery\(\)/.test(cleanModePage)
+  && /actionRow\(PrinterText\.CLEAN_MODE[\s\S]{0,200}?currentPage = 'cleanMode'/.test(maintenanceSrc)
+  // ColorBandRemindActivity:37-40 60/40 分流、归零、剩余<=10 提醒
+  && /return this\.selectedModel\.includes\('一代'\) \? 60 : 40/.test(colorBandPage)
+  && /PrinterText\.RETURN_TO_ZERO/.test(colorBandPage)
+  && /this\.printedPhotosNumber = 0/.test(colorBandPage)
+  && /<= 10/.test(colorBandPage)
+  && /@StorageLink\('colorBandRemind'\)/.test(colorBandPage)
+  && ["{ key: 'colorBandRemind'", "{ key: 'printedPhotosNumber'"].every(s => settingsStore.includes(s))
+  && [['STEP1_CONTENT', 'step1_content'], ['STEP4_CONTENT', 'step4_content'],
+      ['CLEAN_PROCESSING', 'clean_processing'], ['TOAST44_CLEAN_DONE', 'toast44'],
+      ['RIBBON_REMINDING_TITLE', 'ribbon_reminding_title'], ['RESETTING_SUCCESS', 'resetting_success']]
+    .every(([k, n]) => printerTextSrc.includes(`${k}: string = '${xmlDisplay(n)}'`)));
+
+check('H39 ★自动关机时长统一到源码 20/60 分钟，两处口径一致',
+  // AddDateActivity 之外：AutoPoweroffSetting 的 twenty_minutes / sixty_minutes
+  /\[PrinterText\.TWENTY_MINUTES, PrinterText\.SIXTY_MINUTES, '从不'\]/.test(settings)
+  && /\[1200, 3600, 0xFFFF\]/.test(settings)
+  && /PrinterText\.TWENTY_MINUTES/.test(maintenanceSrc)
+  && /PrinterText\.SIXTY_MINUTES/.test(maintenanceSrc)
+  && /setAutoOff\(1200\)/.test(maintenanceSrc) && /setAutoOff\(3600\)/.test(maintenanceSrc)
+  && !/Text\('10 分钟'\)/.test(maintenanceSrc) && !/Text\('30 分钟'\)/.test(maintenanceSrc)
+  && !/\[600, 1800/.test(settings)
+  && printerTextSrc.includes(`TWENTY_MINUTES: string = '${xmlText('twenty_minutes')}'`)
+  && printerTextSrc.includes(`SIXTY_MINUTES: string = '${xmlText('sixty_minutes')}'`));
+
+check('H40 ★六个文档入口 + 源码 HTML 资源 + 帮助浮层 + 首开协议对话框',
+  // MainActivity:1225-1266 六入口，逐条 openDoc(key) 与源码标题常量
+  [['privacy', 'PRIVACY'], ['servicePrivacyAbstract', 'SERVICE_PRIVACY_ABSTRACT'],
+   ['appendix1', 'APPENDIX1'], ['appendix3', 'APPENDIX3'], ['service', 'SERVICE'], ['help', 'HELP']]
+    .every(([key, k]) => generalSrc3.includes(`this.openDoc('${key}')`)
+      && generalSrc3.includes(`Text(PrinterText.${k})`))
+  // WebviewActivity 加载的 6 个源码 HTML 文件逐条在 WebDocPage 分支中
+  && ["INFO_PRINGO/appendix1.html", "INFO_PRINGO/appendix3.html", "INFO_PRINGO/privacy.html",
+      "INFO_PRINGO/service_cn.html", "INFO_PRINGO/privacy_abstract.html", "INFO_PRINGO/info_cn.html"]
+    .every(f => webDocPage.includes(`$rawfile('${f}')`))
+  && ["INFO_PRINGO/appendix1.html", "INFO_PRINGO/appendix3.html", "INFO_PRINGO/privacy.html",
+      "INFO_PRINGO/service_cn.html", "INFO_PRINGO/privacy_abstract.html", "INFO_PRINGO/info_cn.html"]
+    .every(f => fs.existsSync(path.join(ROOT, 'entry/src/main/resources/rawfile', f)))
+  // fragment_main_new3.xml main_help_layout 5 项说明
+  && ['HELP_GENERAL_TITLE', 'HELP_PUZZLE_TITLE', 'HELP_STENCIL_TITLE', 'HELP_DOCUMENT_TITLE']
+    .every(k => homeSrc3.includes(`PrinterText.${k}`))
+  && /@State showHelp: boolean = false/.test(homeSrc3)
+  && /ForEach\(this\.helpTitles/.test(homeSrc3)
+  // StartActivity:141-207 app_first_open_dialog
+  && /@StorageLink\('userAgreed'\)/.test(index)
+  && /PrinterText\.PROTECT_DIALOG_CONTENT/.test(index)
+  && /PrinterText\.DISAGREE/.test(index) && /PrinterText\.AGREE/.test(index)
+  && /this\.userAgreed = true/.test(index)
+  && /this\.uiContext\.terminateSelf\(\)/.test(index)
+  && /\{ key: 'userAgreed'/.test(settingsStore)
+  && printerTextSrc.includes(`PROTECT_DIALOG_CONTENT: string = '${xmlDisplay('protect_dialog_content')}'`));
+
+check('H41 ★PrinterWifiJumpActivity 跳系统 Wi-Fi / AddPrinterActivity Wi-Fi 列表',
+  // PrinterWifiJumpActivity:32 NFC 项 setVisibility(8) 隐藏，故只做 Wi-Fi 一项
+  /PrinterText\.WIFI_SETTING_CONTENT/.test(wifiJumpPage)
+  && /startAbility\(want\)/.test(wifiJumpPage)
+  && /action: 'ohos\.settings\.wifi'/.test(wifiJumpPage)
+  && !/NFC_SETTINGS/.test(wifiJumpPage)
+  && /PrinterText\.SWITCH_PRINTER/.test(wifiJumpPage)
+  // AddPrinterActivity 的对话框与状态文案
+  && /PrinterText\.TOAST70_CONNECT_PRINTER/.test(addPrinterPage)
+  && /PrinterText\.TOAST37_ADD/.test(addPrinterPage)
+  && /PrinterText\.TOAST35_ALREADY_ADDED/.test(addPrinterPage)
+  && /PrinterText\.TOAST25_CONNECT_FAIL/.test(addPrinterPage)
+  && /PrinterText\.TOAST68_ADD_CURRENT/.test(addPrinterPage)
+  && /PrinterText\.WIFI_LIST/.test(addPrinterPage)
+  && /startMdnsDiscovery/.test(addPrinterPage)
+  && /@StorageLink\('savedPrinters'\)/.test(addPrinterPage)
+  && [['WIFI_SETTING_CONTENT', 'wifi_setting_content'], ['ADD_PRINTER', 'add_printer'],
+      ['TOAST70_CONNECT_PRINTER', 'toast70'], ['TOAST68_ADD_CURRENT', 'toast68'],
+      ['CURRENT_WIFI', 'current_wifi'], ['WIFI_LIST', 'wifi_list']]
+    .every(([k, n]) => printerTextSrc.includes(`${k}: string = '${xmlText(n)}'`)));
+
+// ===== 第四批：编辑与预览域（v0.0.30）=====
+const i2Switch = read('entry/src/main/ets/utils/I2Switch.ets');
+const i2Java = read('reference/android/sources/com/asdc/fushi/utils/I2SharedPreference.java');
+const functionConstant = read('reference/android/sources/com/asdc/fushi/contans/FunctionConstant.java');
+const photoPreviewPage = read('entry/src/main/ets/pages/PhotoPreviewPage.ets');
+const photoEdit = read('entry/src/main/ets/pages/PhotoEditPage.ets');
+const templateEditSrc = read('entry/src/main/ets/pages/TemplateEditPage.ets');
+const printLayout = read('reference/android/resources/res/layout/activity_print.xml');
+const localEditLayout = read('reference/android/resources/res/layout/local_album_edit_layout.xml');
+const idEditLayout = read('reference/android/resources/res/layout/activity_id_photo_edit_layout.xml');
+const addTextLayout = read('reference/android/resources/res/layout/activity_template_edit_addtext.xml');
+
+check('H42 ★I2SharedPreference 五套自动修正开关 + checkMasterSwitch + issavepicture 分流',
+  // 源码键名逐一在鸿蒙 I2Switch / SettingsStore 中出现，不臆造键
+  ['fastModeSwitch', 'commonModeSwitch', 'idModeSwitch', 'templateModeSwitch', 'puzzleSwitchKey', 'masterSwitch']
+    .every(k => i2Java.includes(`"${k}"`) && i2Switch.includes(`'${k}'`) && settingsStore.includes(`{ key: '${k}'`))
+  // FunctionConstant 的 5 个 classType 映射
+  && /case '1': return 'fastModeSwitch'/.test(i2Switch)
+  && /case '2': return 'commonModeSwitch'/.test(i2Switch)
+  && /case '3': return 'idModeSwitch'/.test(i2Switch)
+  && /case '4': return 'templateModeSwitch'/.test(i2Switch)
+  && /case '5': return 'puzzleSwitchKey'/.test(i2Switch)
+  // checkMasterSwitch：全开置 true / 全关置 false（源码 :27-45）
+  && /static checkMaster\(\)/.test(i2Switch)
+  && /allOn && !master[\s\S]{0,200}?!anyOn && master/.test(i2Switch)
+  && /static setMaster\(/.test(i2Switch)
+  // issavepicture 五键（PrintActivity:1171-1236）
+  && ['saveQuickPrint', 'saveNormalPrint', 'saveIdcardPrint', 'saveTemplatePrint', 'savePuzzlePrint']
+    .every(k => i2Switch.includes(`'${k}'`) && settingsStore.includes(`{ key: '${k}', def: 0 }`))
+  && /classType === '4' \? 0 :/.test(i2Switch)
+  // Index 六键统一 @Watch 落盘
+  && ['fastModeSwitch', 'commonModeSwitch', 'idModeSwitch', 'templateModeSwitch', 'puzzleSwitchKey', 'masterSwitch']
+    .every(k => index.includes(`@StorageLink('${k}') @Watch('onPrefChanged')`)));
+
+check('H43 ★独立 PhotoPreviewActivity 与 5 套自动修正分流 + 主链入口按源码走 album',
+  // PhotoPreviewActivity:117 标题 / :118 topNext / :85-95 份数仅 Quick+Normal / :268-289 上下限
+  /PrinterText\.PHOTO_PREVIEW/.test(photoPreviewPage)
+  && /PrinterText\.NEXT_STEP/.test(photoPreviewPage)
+  && /t === '1' \|\| t === '2'/.test(photoPreviewPage)
+  && /PrinterText\.TOAST16_MAX_COPIES/.test(photoPreviewPage)
+  && /PrinterText\.TOAST17_MIN_COPIES/.test(photoPreviewPage)
+  && /I2Switch\.fixGet\(this\.classType\(\)\)/.test(photoPreviewPage)
+  && /I2Switch\.fixSet\(this\.classType\(\)/.test(photoPreviewPage)
+  // :412-418 gotoPrintActivity 按 classType 分流
+  && /currentPage = 'stencilSelect'/.test(photoPreviewPage)
+  && /currentPage = 'puzzleEdit'/.test(photoPreviewPage)
+  && /currentPage = 'compose'/.test(photoPreviewPage)
+  && /previewBackPage', 'photoPreview'/.test(photoPreviewPage)
+  // 写 printPhotos / printCopies 供打印页消费（integerlist / list 语义）
+  && /AppStorage\.setOrCreate\('printPhotos'/.test(photoPreviewPage)
+  && /AppStorage\.setOrCreate\('printCopies'/.test(photoPreviewPage)
+  // MainActivity:1050 general_printing → LocalAlbumActivity → PhotoPreviewActivity
+  && /pickerReturnPage', 'photoPreview'/.test(index)
+  && /pageStage === 'photoPreview'/.test(index)
+  && /from === 'photoPreview'/.test(index)
+  && /pickerReturnPage', 'photoPreview'/.test(connect)
+  && /@StorageLink\('printCopies'\) copies/.test(printPage)
+  && [['PHOTO_PREVIEW', 'photo_preview'], ['NEXT_STEP', 'next_step'], ['CORRECTION', 'correction'],
+      ['TOAST16_MAX_COPIES', 'toast16'], ['TOAST17_MIN_COPIES', 'toast17']]
+    .every(([k, n]) => printerTextSrc.includes(`${k}: string = '${xmlText(n)}'`)));
+
+check('H44 ★activity_print.xml 统计区 / print_state 状态机 / is_save_picture 开关',
+  // 布局 ID 逐条取证
+  ['total_files', 'total_sheets', 'send_sheets', 'print_state', 'is_save_picture_layout', 'is_save_picture_button']
+    .every(id => printLayout.includes(`@id/${id}`))
+  && ['print_sheets_2', 'total', 'photos', 'print_status', 'ready', 'send', 'is_save_photos']
+    .every(n => printLayout.includes(`@string/${n}`))
+  // 四行统计值按源码 :186-188 / :444-445 / :742 计算
+  && /this\.StatRow\(\{ label: PrinterText\.PRINT_SHEETS_2/.test(printPage)
+  && /TOTAL_LABEL[\s\S]{0,160}?PHOTOS_UNIT/.test(printPage)
+  && /PrinterText\.PRINT_STATUS, value: this\.printState/.test(printPage)
+  && /PrinterText\.SEND_LABEL[\s\S]{0,120}?progressPrinted/.test(printPage)
+  && /@State printState: string = PrinterText\.NOTPRINT/.test(printPage)
+  && /PrinterText\.PRINT_STATE_PRINTING/.test(printPage)
+  && /PrinterText\.PRINT_COMPLETED_STATE/.test(printPage)
+  && /I2Switch\.saveGet\(I2Switch\.classTypeOf\(this\.printMode\)\)/.test(printPage)
+  && /PrinterText\.IS_SAVE_PHOTOS/.test(printPage)
+  && /hasEditedPhoto\(\)/.test(printPage)
+  && /I2Switch\.saveSet\(I2Switch\.classTypeOf\(this\.printMode\), on\)/.test(printPage)
+  // 文案常量逐字锚定 strings.xml（total/send 含 U+00A0，源码常量用 \u00a0 转义）
+  && (() => {
+    const totalConst = printerTextSrc.match(/TOTAL_LABEL: string = '([^']*)'/);
+    const sendConst = printerTextSrc.match(/SEND_LABEL: string = '([^']*)'/);
+    const decode = (s) => s.replace(/\\u00a0/g, '\u00a0');
+    return totalConst && sendConst
+      && decode(totalConst[1]) === xmlText('total')
+      && decode(sendConst[1]) === xmlText('send');
+  })()
+  && [['PRINT_SHEETS_2', 'print_sheets_2'], ['PHOTOS_UNIT', 'photos'], ['PRINT_STATUS', 'print_status'],
+      ['IS_SAVE_PHOTOS', 'is_save_photos'], ['NOTPRINT', 'notprint'], ['READY', 'ready'],
+      ['PRINT_STATE_PRINTING', 'printing'], ['SENDING', 'sending'], ['STARTCHECK', 'startcheck'],
+      ['ENDCHECK', 'endcheck'], ['PRINT_COMPLETED_STATE', 'print_completed'],
+      ['JAMPAPER_DONE', 'jamPaper_done'], ['JAMPAPER_DOING', 'jamPaper_doing'],
+      ['WATERMARK_PHOTOS', 'watermark_photos']]
+    .every(([k, n]) => printerTextSrc.includes(`${k}: string = '${xmlText(n)}'`)));
+
+check('H45 ★四套编辑 Fragment 分流 + AddTextFragment 文字/StickerView 渲染近似',
+  // 四套布局的源码 tab 文案
+  ['shear', 'filter', 'Coloring'].every(n => localEditLayout.includes(`@string/${n}`))
+  && idEditLayout.includes('@string/replace_background')
+  && ['Coloring', 'filter', 'add_text'].every(n =>
+    read('reference/android/resources/res/layout/local_template_edits_layout.xml').includes(`@string/${n}`))
+  // PhotoEditPage 按 editSource 分流 4 套 Fragment 组合与源码 tab 文案
+  && /@StorageLink\('editSource'\)/.test(photoEdit)
+  && ['IDPhotoEditActivity', 'AlbumEditActivity', 'TemplateAlbumEditActivity', 'LocalAlbumEditActivity']
+    .every(a => photoEdit.includes(a))
+  && ['CropIdPhotoFragment', 'Crop2Fragment', 'TypographyTempFragment', 'CropFragment']
+    .every(f => photoEdit.includes(f))
+  && /PrinterText\.SHEAR/.test(photoEdit) && /PrinterText\.FILTER/.test(photoEdit)
+  && /PrinterText\.COLORING/.test(photoEdit)
+  && /PrinterText\.REPLACE_BACKGROUND/.test(photoEdit)
+  && /currentPage = 'idBackground'/.test(photoEdit)
+  && /this\.sideLabels\(\)/.test(photoEdit)
+  // AddTextFragment 的三个源码标签 toast743/744/746 + toast745(字体)
+  && ['toast743', 'toast744', 'toast746'].every(n => addTextLayout.includes(`@string/${n}`))
+  && ['TEXT_CONTENT', 'TEXT_FONT', 'TEXT_COLOR', 'TEXT_FONT_LABEL']
+    .every(k => templateEditSrc.includes(`PrinterText.${k}`))
+  && /Text\(this\.textInput\)/.test(templateEditSrc)
+  && /StickerView\/TextObject/.test(templateEditSrc)
+  && [['SHEAR', 'shear'], ['PRINTER_TEMPLATE', 'printer_template'], ['TEXT_CONTENT', 'toast743'],
+      ['TEXT_FONT', 'toast744'], ['TEXT_COLOR', 'toast746'], ['TEXT_FONT_LABEL', 'toast745']]
+    .every(([k, n]) => printerTextSrc.includes(`${k}: string = '${xmlText(n)}'`)));
+
+// ===== 第五批：相册域与 2Pro 打印分流（v0.0.30）=====
+const albumPicker = read('entry/src/main/ets/pages/AlbumPickerPage.ets');
+const localAlbumLayout = read('reference/android/resources/res/layout/activity_local_album.xml');
+const fileListLayout = read('reference/android/resources/res/layout/activity_file_list.xml');
+const print2Layout = read('reference/android/resources/res/layout/activity_print2.xml');
+const print2Java = read('reference/android/sources/com/asdc/fushi/ui/majorfunction/Print2Activity.java');
+const print2ProJava = read('reference/android/sources/com/asdc/fushi/ui/majorfunction/Print2ProActivity.java');
+const psManager = read('reference/android/sources/com/asdc/fushi/print/hannto/PSPrinterManager.java');
+
+check('H46 ★文件/日期双 Tab + 相机拍照 + 打印机记忆卡入口',
+  // 两套布局的 id 与文案
+  ['top_file_list', 'top_time_list', 'camera', 'memory_card', 'memory_card_layout', 'local_album_list']
+    .every(id => localAlbumLayout.includes(`@id/${id}`))
+  && ['file_list', 'time_list', 'camera_camera', 'printer_memory_card', 'Album_initialization']
+    .every(n => localAlbumLayout.includes(`@string/${n}`))
+  && ['top_file_list', 'top_time_list'].every(id => fileListLayout.includes(`@id/${id}`))
+  // 源码 LocalAlbumActivity 的入口条件与提示
+  && /binding\.memoryCardLayout\.setVisibility\(8\)/.test(
+    read('reference/android/sources/com/asdc/fushi/ui/album/LocalAlbumActivity.java'))
+  && /R\.string\.printer_connection_state_off/.test(
+    read('reference/android/sources/com/asdc/fushi/ui/album/LocalAlbumActivity.java'))
+  // 鸿蒙实现
+  && /@State listMode: string = 'file'/.test(albumPicker)
+  && /private groupByFile\(/.test(albumPicker)
+  && /private switchTab\(/.test(albumPicker)
+  && /relative_path/.test(albumPicker)
+  && /cameraPicker\.pick\(/.test(albumPicker)
+  && /private memoryCardVisible\(\)/.test(albumPicker)
+  && /currentPage = 'printerAlbum'/.test(albumPicker)
+  && ['FILE_LIST', 'TIME_LIST', 'CAMERA_CAMERA', 'PRINTER_MEMORY_CARD',
+      'ALBUM_INITIALIZATION', 'PRINTER_CONNECTION_STATE_OFF', 'PERMISSION_CAMERA_TIP']
+    .every(k => albumPicker.includes(`PrinterText.${k}`))
+  && [['MOBILE_ALBUM', 'mobile_album'], ['FILE_LIST', 'file_list'], ['TIME_LIST', 'time_list'],
+      ['PRINTER_MEMORY_CARD', 'printer_memory_card'], ['CAMERA_CAMERA', 'camera_camera'],
+      ['ALBUM_INITIALIZATION', 'Album_initialization'],
+      ['PRINTER_CONNECTION_STATE_OFF', 'printer_connection_state_off'],
+      ['PERMISSION_CAMERA_TIP', 'permission_camera_tip']]
+    .every(([k, n]) => printerTextSrc.includes(`${k}: string = '${xmlText(n)}'`)));
+
+check('H47 ★2Pro 风景/人物色彩与 cancel 边界（不臆造 AvocadoManager 协议）',
+  // activity_print2.xml 取证
+  ['scenery', 'figure', 'cancel', 'photo_coloring', 'layout_photo_coloring', 'print_state']
+    .every(id => print2Layout.includes(`@id/${id}`))
+  && ['print_scenery', 'print_figure', 'print_copies', 'print_sheets', 'print_size']
+    .every(n => print2Layout.includes(`@string/${n}`))
+  // 源码只给 photoSurface 绑定监听器，photo_coloring 无业务下发
+  && /binding\.photoSurface\.setOnCheckedChangeListener\(this\)/.test(print2Java)
+  && /binding\.photoSurface\.setOnCheckedChangeListener\(this\)/.test(print2ProJava)
+  && !/photoColoring\.setOnCheckedChangeListener/.test(print2Java)
+  // cancelJob 走 AvocadoManager（依赖库缺失的有据边界）
+  && /AvocadoManager\.getInstance\(\)\.cancelJob/.test(psManager)
+  && /cancelJobList\(\)/.test(print2Java)
+  // 鸿蒙只复刻 UI 与状态标注
+  && /@State photoColoring: string = 'scenery'/.test(printPage)
+  && /private is2Pro\(\)/.test(printPage)
+  && /PrinterText\.PRINT_SCENERY/.test(printPage)
+  && /PrinterText\.PRINT_FIGURE/.test(printPage)
+  && /private cancelPrint\(\)/.test(printPage)
+  && /PrinterText\.CANCEL/.test(printPage)
+  && /AvocadoManager\.cancelJob/.test(printPage)
+  // 只保留源码依据注释，不出现实际协议调用（注释里的 cancelJob(:447) 属取证标注）
+  && !/this\.discovery\.cancelJob\(/.test(printPage)
+  && !/PSPrinterManager\.getInstance/.test(printPage)
+  && [['PRINT_SCENERY', 'print_scenery'], ['PRINT_FIGURE', 'print_figure'],
+      ['PRINT_COPIES', 'print_copies'], ['PRINT_SHEETS', 'print_sheets'], ['PRINT_SIZE', 'print_size']]
+    .every(([k, n]) => printerTextSrc.includes(`${k}: string = '${xmlText(n)}'`)));
 
 console.log(`\n=== 结果：${pass} 通过，${fail} 失败 ===\n`);
 process.exit(fail === 0 ? 0 : 1);

@@ -51,7 +51,11 @@ export struct ConnectPrinterPage {
     const mode = this.pendingMode;
     this.pendingMode = '';
     if (mode === '一般打印') {
-      this.currentPage = 'print';
+      // 与 Index.gotoMode 一致：源码 general_printing → LocalAlbumActivity → PhotoPreviewActivity
+      AppStorage.setOrCreate('pickerMax', 9);
+      AppStorage.setOrCreate('pickerReturnPage', 'photoPreview');
+      AppStorage.setOrCreate('pickerTitle', '选择照片');
+      this.currentPage = 'album';
     } else if (mode === '拼图打印') {
       // 与 Index.gotoMode 一致：源码走 PuzzleSelectActivity（拼图模式选择）
       this.composeMode = 'puzzle';
@@ -60,8 +64,13 @@ export struct ConnectPrinterPage {
       this.composeMode = 'idphoto';
       this.currentPage = 'compose';
     } else if (mode === '模板打印') {
+      // 与 Index.gotoMode 一致：源码 MainActivity:1168 → LocalAlbumActivity(classType=TemplatePrint)
+      // → PhotoPreviewActivity → StencilPrintingActivity；不再进入自造的模板网格页
       this.composeMode = 'template';
-      this.currentPage = 'compose';
+      AppStorage.setOrCreate('pickerMax', 9);
+      AppStorage.setOrCreate('pickerReturnPage', 'templatePreview');
+      AppStorage.setOrCreate('pickerTitle', '选择照片');
+      this.currentPage = 'album';
     } else {
       this.currentPage = 'home';
     }

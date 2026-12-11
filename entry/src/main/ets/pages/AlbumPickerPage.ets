@@ -6,6 +6,8 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ImageUtil } from '../utils/ImageUtil';
 import { NavBar } from '../components/NavBar';
+import { PrinterText } from '../utils/PrinterErrors';
+import { camera, cameraPicker } from '@kit.CameraKit';
 
 const TAG: string = 'AlbumPickerPage';
 const DOMAIN: number = 0x0000;
@@ -14,6 +16,8 @@ const PAGE_SIZE: number = 400;
 interface PhotoCell {
   uri: string;
   ts: number;
+  /** photoAccessHelper 的 relative_path，用于 activity_local_album.xml 的「文件列表」分组 */
+  dir: string;
 }
 
 interface PhotoGroup {
@@ -36,7 +40,14 @@ export struct AlbumPickerPage {
   @StorageLink('pickerMax') pickerMax: number = 9;
   @StorageLink('pickerReturnPage') pickerReturnPage: string = 'print';
   @StorageLink('pickerTitle') pickerTitle: string = '选择照片';
+  @StorageLink('selectedModel') selectedModel: string = '小俏印 2Pro';
+  @StorageLink('isConnected') isConnected: boolean = false;
 
+  /** 源码 activity_local_album.xml / activity_file_list.xml 的 top_file_list / top_time_list 双 Tab。
+   *  LocalAlbumActivity:124-125 初始把 topTimeList 设为不可点，加载完成后 :195-196 才置可点，
+   *  即初始落在「文件列表」。点击 top_time_list(:237) 进 FileListActivity（按日期分组）。 */
+  @State listMode: string = 'file';   // file | time
+  @State cells: PhotoCell[] = [];
   @State groups: PhotoGroup[] = [];
   @State selected: string[] = [];
   @State loading: boolean = true;
@@ -70,7 +81,8 @@ export struct AlbumPickerPage {
 
   private async load(): Promise<void> {
     this.loading = true;
-    this.hint = '';
+    // 源码 activity_local_album.xml 的 Album_initialization
+    this.hint = PrinterText.ALBUM_INITIALIZATION;
     const ok = await this.ensurePermission();
     if (!ok) {
       this.denied = true;
@@ -82,7 +94,8 @@ export struct AlbumPickerPage {
       const pred = new dataSharePredicates.DataSharePredicates();
       pred.orderByDesc('date_added');
       const opts: photoAccessHelper.FetchOptions = {
-        fetchColumns: ['uri', 'date_added', 'display_name'],
+        // relative_path 用于「文件列表」按相册目录分组（源码 local_album_list 的 FolderAdapter）
+        fetchColumns: ['uri', 'date_added', 'display_name', 'relative_path'],
         predicates: pred
       };
       const result = await helper.getAssets(opts);
@@ -104,9 +117,17 @@ export struct AlbumPickerPage {
         if (!Number.isFinite(ts)) {
           ts = 0;
         }
-        cells.push({ uri: asset.uri, ts: ts });
+        let dir: string = '';
+        try {
+          const rp = asset.get('relative_path');
+          if (typeof rp === 'string') dir = rp as string;
+        } catch (_e) {
+          dir = '';
+        }
+        cells.push({ uri: asset.uri, ts: ts, dir: dir });
       }
-      this.groups = this.groupByDate(cells);
+      this.cells = cells;
+      this.groups = this.listMode === 'time' ? this.groupByDate(cells) : this.groupByFile(cells);
       this.hint = count > PAGE_SIZE ? `共 ${count} 张，仅显示最近 ${PAGE_SIZE} 张` : `共 ${count} 张照片`;
     } catch (err) {
       const e = err as BusinessError;
@@ -115,6 +136,66 @@ export struct AlbumPickerPage {
     } finally {
       this.loading = false;
     }
+  }
+
+  /** 源码 LocalAlbumActivity 的 FolderAdapter：local_album_list 是相册目录列表 */
+  private groupByFile(cells: PhotoCell[]): PhotoGroup[] {
+    const order: string[] = [];
+    const map: Map<string, PhotoCell[]> = new Map<string, PhotoCell[]>();
+    for (const c of cells) {
+      const key: string = c.dir.length > 0 ? c.dir : '/';
+      let bucket: PhotoCell[] | undefined = map.get(key);
+      if (bucket === undefined) {
+        bucket = [];
+        map.set(key, bucket);
+        order.push(key);
+      }
+      bucket.push(c);
+    }
+    const groups: PhotoGroup[] = [];
+    for (const key of order) {
+      const parts: string[] = key.split('/').filter((s: string) => s.length > 0);
+      const label: string = parts.length > 0 ? parts[parts.length - 1] : PrinterText.MOBILE_ALBUM;
+      groups.push({ key: key, label: label, items: map.get(key) ?? [] });
+    }
+    return groups;
+  }
+
+  /** 源码 top_time_list(:237) 点击进 FileListActivity；鸿蒙在同一页内切换分组口径 */
+  private switchTab(mode: string): void {
+    this.listMode = mode;
+    this.groups = mode === 'time' ? this.groupByDate(this.cells) : this.groupByFile(this.cells);
+  }
+
+  /** 源码 activity_local_album.xml:135-139：isreplace 或 currentPrinter != 1 时 memory_card_layout 隐藏 */
+  private memoryCardVisible(): boolean {
+    return this.selectedModel.includes('一代');
+  }
+
+  /** 源码 LocalAlbumActivity:212-233 camera → takePho()；权限拒绝提示 permission_camera_tip */
+  private async takePhoto(): Promise<void> {
+    try {
+      const profile = new cameraPicker.PickerProfile();
+      profile.cameraPosition = camera.CameraPosition.CAMERA_POSITION_BACK;
+      const res: cameraPicker.PickerResult = await cameraPicker.pick(
+        this.context, [cameraPicker.PickerMediaType.PHOTO], profile);
+      if (res.resultCode === 0 && res.resultUri.length > 0) {
+        AppStorage.setOrCreate('pickedUris', [res.resultUri]);
+        this.currentPage = this.pickerReturnPage;
+      }
+    } catch (err) {
+      this.hint = PrinterText.PERMISSION_CAMERA_TIP;
+      hilog.error(DOMAIN, TAG, `takePhoto failed: ${JSON.stringify(err)}`);
+    }
+  }
+
+  /** 源码 LocalAlbumActivity:256-263 memory_card：未连接提示 printer_connection_state_off，否则 SDAlbumActivity */
+  private openMemoryCard(): void {
+    if (!this.isConnected) {
+      this.hint = PrinterText.PRINTER_CONNECTION_STATE_OFF;
+      return;
+    }
+    this.currentPage = 'printerAlbum';
   }
 
   private groupByDate(cells: PhotoCell[]): PhotoGroup[] {
@@ -234,6 +315,53 @@ export struct AlbumPickerPage {
       .width('100%')
       .height(52)
       .backgroundColor(ThemeHelper.cardBg(this.dark))
+
+      // 源码 activity_local_album.xml / activity_file_list.xml 的 top_list_layout：
+      // top_file_list(file_list) / top_time_list(time_list) 双 Tab；LocalAlbumActivity:124-125
+      // 初始 topTimeList 不可点，加载完成后 :195-196 置可点。
+      Row() {
+        Text(PrinterText.FILE_LIST)
+          .fontSize(14)
+          .fontColor(this.listMode === 'file' ? ThemeHelper.accent(this.dark) : ThemeHelper.textSecondary(this.dark))
+          .fontWeight(this.listMode === 'file' ? FontWeight.Medium : FontWeight.Normal)
+          .layoutWeight(1)
+          .textAlign(TextAlign.Center)
+          .maxLines(1)
+          .onClick(() => { this.switchTab('file'); })
+        Text(PrinterText.TIME_LIST)
+          .fontSize(14)
+          .fontColor(this.listMode === 'time' ? ThemeHelper.accent(this.dark) : ThemeHelper.textSecondary(this.dark))
+          .fontWeight(this.listMode === 'time' ? FontWeight.Medium : FontWeight.Normal)
+          .layoutWeight(1)
+          .textAlign(TextAlign.Center)
+          .maxLines(1)
+          .onClick(() => { this.switchTab('time'); })
+      }
+      .width('100%')
+      .height(40)
+      .backgroundColor(ThemeHelper.cardBg(this.dark))
+
+      // 源码 camera / camera_sd（相机拍照）与 memory_card / memory_card_layout（打印机记忆卡）
+      Row({ space: 8 }) {
+        Button(PrinterText.CAMERA_CAMERA)
+          .fontSize(13)
+          .fontColor(ThemeHelper.textSecondary(this.dark))
+          .backgroundColor(ThemeHelper.subtleBg(this.dark))
+          .height(34)
+          .layoutWeight(1)
+          .onClick(() => { void this.takePhoto(); })
+        if (this.memoryCardVisible()) {
+          Button(PrinterText.PRINTER_MEMORY_CARD)
+            .fontSize(13)
+            .fontColor(ThemeHelper.textSecondary(this.dark))
+            .backgroundColor(ThemeHelper.subtleBg(this.dark))
+            .height(34)
+            .layoutWeight(1)
+            .onClick(() => { this.openMemoryCard(); })
+        }
+      }
+      .width('100%')
+      .padding({ left: 12, right: 12, top: 6, bottom: 6 })
 
       if (this.hint.length > 0) {
         Text(this.hint)
