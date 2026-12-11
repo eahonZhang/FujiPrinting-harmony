@@ -103,10 +103,11 @@ export struct PrintPage {
     // 打印机刚连上会从"初始化中"过渡到"就绪"，原实现只在手动点刷新时读一次，
     // 导致状态长期停在"初始化中"。进入页面立即读一次，并仅在空闲态定时轮询，
     // 打印中/转换中不轮询，避免与 printBatch 争用同一 socket 的响应缓冲。
-    this.refreshStatus();
+    // refreshStatus 内部已完整 catch，这里用 void 明确丢弃 Promise，不再产生未捕获 rejection。
+    void this.refreshStatus();
     this.statusTimer = setInterval(() => {
       if (this.phase === 'idle' || this.phase === 'done' || this.phase === 'error') {
-        this.refreshStatus(true);
+        void this.refreshStatus(true);
       }
     }, 4000);
   }
@@ -283,6 +284,16 @@ export struct PrintPage {
         }
         this.printerInfoText = parts.join(' · ');
       }
+    } catch (err) {
+      // 首进打印页时 socket 可能仍在扫描/建链竞争（真机日志见 "Operation in progress"），
+      // openSession/查询任一步抛错若变成未捕获 rejection 会导致应用闪退。
+      // 统一在此兜底并记录，UI 显示为"连接打印机"，下一轮定时轮询会自动恢复。
+      this.printerStatusCode = -1;
+      if (!silent) {
+        this.printerStatusText = PrinterText.CONNECT;
+      }
+      hilog.error(DOMAIN, TAG, `refreshStatus error: ${JSON.stringify(err)}`);
+      DebugLog.log(TAG, `refreshStatus caught error: ${JSON.stringify(err)}`);
     } finally {
       this.readingStatus = false;
     }

@@ -11,6 +11,7 @@ import { NavBar } from '../components/NavBar';
 import { PrinterText } from '../utils/PrinterErrors';
 import { AmbientLight } from '../components/AmbientLight';
 import { LightStyle } from '../utils/LightStyle';
+import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 
 const TAG: string = 'GeneralSettingsPage';
 const DOMAIN: number = 0x0000;
@@ -70,6 +71,8 @@ export struct GeneralSettingsPage {
   exportLog(): void {
     const text: string = DebugLog.readAll();
     if (text.length === 0) {
+      // 无日志也给出明确反馈，避免"点了没反应"的错觉
+      ImmersiveHelper.showToast('暂无调试日志，请先打开调试开关');
       hilog.info(DOMAIN, TAG, 'exportLog skipped: no debug log');
       return;
     }
@@ -85,9 +88,12 @@ export struct GeneralSettingsPage {
       } catch (_e) {
         // 副本写入失败不影响剪贴板导出
       }
+      // 剪贴板操作无系统 UI 反馈，这里显式 toast，让用户知道已复制
+      ImmersiveHelper.showToast(`调试日志已复制到剪贴板（${this.logLines} 行）`);
       hilog.info(DOMAIN, TAG, `debug log exported, ${text.length} chars`);
     } catch (err) {
       const e = err as BusinessError;
+      ImmersiveHelper.showToast('导出失败，请重试');
       hilog.error(DOMAIN, TAG, `exportLog failed: ${JSON.stringify(e)}`);
     }
   }
@@ -105,7 +111,10 @@ export struct GeneralSettingsPage {
       const docPicker = new picker.DocumentViewPicker(this.context);
       const opts: picker.DocumentSaveOptions = {
         newFileNames: [`fuji-log-${ts}.txt`],
-        fileSuffixChoices: ['文本文件|txt']
+        // fileSuffixChoices 的后缀必须带点（官方格式 '描述|.后缀'）。
+        // 旧写法 '文本文件|txt' 少了点，Picker 会把主名与裸后缀直接拼接，
+        // 导出成 fuji-log-xxxxx.txttxt（扩展名黏在文件名后），因此补上点号。
+        fileSuffixChoices: ['文本文件|.txt']
       };
       const uris: string[] = await docPicker.save(opts);
       if (uris.length === 0) {
