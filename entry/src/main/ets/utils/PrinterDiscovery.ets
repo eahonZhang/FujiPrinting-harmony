@@ -540,9 +540,17 @@ export class PrinterDiscovery {
     }
   }
 
-  private async send(data: number[]): Promise<void> {
+  /**
+   * 发送原始字节。返回是否发送成功。
+   * SDK 的 TCPSocket.send() 带 @throws（参数错误/权限/系统内部错误，见 d.ts:2034），
+   * ArkTS 对未处理的抛异常调用会告警。这里把异常转为受控的 false：
+   * - 消除 "Function may throw exceptions" 告警；
+   * - 避免未捕获的 Promise rejection 冒到 UI 层（本项目无 unhandledrejection 捕获）；
+   * - 让调用方走既有失败路径（空响应/超时文案），不因异常中断事务锁。
+   */
+  private async send(data: number[]): Promise<boolean> {
     if (!this.tcpClient) {
-      return;
+      return false;
     }
     const buf = new ArrayBuffer(data.length);
     const view = new Uint8Array(buf);
@@ -550,7 +558,13 @@ export class PrinterDiscovery {
       view[i] = data[i] & 0xFF;
     }
     const opts: socket.TCPSendOptions = { data: buf };
-    await this.tcpClient.send(opts);
+    try {
+      await this.tcpClient.send(opts);
+      return true;
+    } catch (err) {
+      DebugLog.log(TAG, `send FAIL len=${data.length} ${JSON.stringify(err)}`);
+      return false;
+    }
   }
 
   /**
@@ -650,7 +664,12 @@ export class PrinterDiscovery {
         return [];
       }
       this.responseBuffer = [];
-      await this.send(req);
+      if (!(await this.send(req))) {
+        // 发送失败按"无应答"处理：返回空响应，上层 isSuccess=false 走既有失败文案，
+        // 不在这里等满 waitMs（避免白等一个事务超时）。
+        DebugLog.log(TAG, `TX abort: send failed reqLen=${req.length}`);
+        return [];
+      }
       if (!silent) {
         DebugLog.log(TAG, `TX reqLen=${req.length} req=${this.toHex(req, 32)}`);
       }
@@ -722,7 +741,10 @@ export class PrinterDiscovery {
       }
       req.push(0xFF);
       this.responseBuffer = [];
-      await this.send(req);
+      if (!(await this.send(req))) {
+        DebugLog.log(TAG, `AUTH abort: send failed`);
+        return false;
+      }
       const start = Date.now();
       while (this.responseBuffer.length < 4 && Date.now() - start < 3000) {
         await sleep(50);
@@ -806,13 +828,22 @@ export class PrinterDiscovery {
       ];
       DebugLog.log(TAG, `SEND_DATA start jobId=${this.jobId} len=${len} header=${this.toHex(req)}`);
       this.responseBuffer = [];
-      await this.send(req);
+      if (!(await this.send(req))) {
+        DebugLog.log(TAG, `SEND_DATA abort: header send failed`);
+        return false;
+      }
       const segLen = len + 9;
       const mask: number[] = [0x01, 0x00, 0x00, 0x00, 0x01,
         (segLen >>> 24) & 0xFF, (segLen >>> 16) & 0xFF, (segLen >>> 8) & 0xFF, segLen & 0xFF];
       DebugLog.log(TAG, `SEND_DATA mask=${this.toHex(mask)}`);
-      await this.send(mask);
-      await this.send(Array.from(imageData));
+      if (!(await this.send(mask))) {
+        DebugLog.log(TAG, `SEND_DATA abort: mask send failed`);
+        return false;
+      }
+      if (!(await this.send(Array.from(imageData)))) {
+        DebugLog.log(TAG, `SEND_DATA abort: image send failed`);
+        return false;
+      }
       const start = Date.now();
       while (this.responseBuffer.length < 4 && Date.now() - start < 8000) {
         await sleep(50);
