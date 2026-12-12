@@ -13,6 +13,10 @@ const DOMAIN: number = 0x0000;
 const PRINGO_PRINTER_IP: string = '192.168.5.1';   // 直连热点网关
 const PRINGO_PRINTER_PORT: number = 54321;          // PPR 协议端口
 const SOCKET_TIMEOUT_MS: number = 5000;
+/** connect 硬超时保险：系统 socket.connect 在 "Operation in progress"（旧连接残留）时会
+ *  挂起且不接受自身 timeout 参数，必须用 Promise.race 兜底释放 connectLock，
+ *  否则后续所有 openSession 卡在等锁（真机日志：connect start gen=N 后无任何结束日志）。 */
+const CONNECT_HARD_TIMEOUT_MS: number = SOCKET_TIMEOUT_MS + 1500;
 const AUTH_KEY: string = 'hiti';                    // 认证秘钥
 
 // 每张照片占用的打印帧数（默认按小俏印 P462）。
@@ -553,6 +557,38 @@ export class PrinterDiscovery {
    *  异步回调），直接忽略，杜绝"重连被误判为被动掉线"。 */
   private socketGeneration: number = 0;
 
+  /**
+   * socket.connect 的硬超时包装。系统 socket.connect 的 timeout 参数在
+   * "Operation in progress"（半开/旧连接残留）时可能不生效而永久挂起，
+   * 这里用 Promise.race 兜底：超时即 resolve(false)，并交给调用方 close() 释放 socket。
+   * 注意：不在这里直接 close——connect() 的 catch/调用链统一处理，避免 gen 竞态误伤。
+   */
+  private async connectWithHardTimeout(client: socket.TCPSocket, opts: socket.TCPConnectOptions): Promise<boolean> {
+    let timer: number = -1;
+    const timeout = new Promise<boolean>((resolve: (v: boolean) => void): void => {
+      timer = setTimeout((): void => {
+        DebugLog.log(TAG, `connect hard timeout after ${CONNECT_HARD_TIMEOUT_MS}ms`);
+        resolve(false);
+      }, CONNECT_HARD_TIMEOUT_MS);
+    });
+    const attempt = (async (): Promise<boolean> => {
+      try {
+        await client.connect(opts);
+        return true;
+      } catch (err) {
+        DebugLog.log(TAG, `connect throw ${JSON.stringify(err)}`);
+        return false;
+      }
+    })();
+    try {
+      return await Promise.race([attempt, timeout]);
+    } finally {
+      if (timer >= 0) {
+        clearTimeout(timer);
+      }
+    }
+  }
+
   private async connect(host: string, port: number): Promise<boolean> {
     const t0: number = Date.now();
     DebugLog.log(TAG, `connect start ${host}:${port} gen=${this.socketGeneration + 1}`);
@@ -584,7 +620,13 @@ export class PrinterDiscovery {
       });
       const netAddr: socket.NetAddress = { address: host, port: port, family: 1 };
       const opts: socket.TCPConnectOptions = { address: netAddr, timeout: SOCKET_TIMEOUT_MS };
-      await this.tcpClient.connect(opts);
+      // 硬超时保险：系统 connect 在 Operation in progress 时可能挂起，必须兜底释放 connectLock。
+      const connected: boolean = await this.connectWithHardTimeout(this.tcpClient, opts);
+      if (!connected) {
+        DebugLog.log(TAG, `connect TIMEOUT/FAIL ${host}:${port}, closing stale socket to release lock`);
+        this.close();
+        return false;
+      }
       // SDK 增强（审查报告 4.2）：connect 成功后设置 TCP 选项（d.ts:2180 要求 connect/bind 后调用）。
       // - TCPNoDelay=true：禁用 Nagle，PPR 命令帧多为 7~74 字节小包，立即发出降低交互延迟；
       // - keepAlive=true：TCP 层保活，配合被动断链回调更早发现打印机掉电/离线。
@@ -702,6 +744,14 @@ export class PrinterDiscovery {
    */
   async openSession(printer: FoundPrinter): Promise<boolean> {
     const key = `${printer.address}:${printer.port}`;
+    // 配网切到家用 WiFi 后，守护层可能仍持有旧的目标地址（直连热点网关 192.168.5.1）。
+    // 此时手机已不在打印机热点，去连该网关必然失败且系统 socket 会挂死
+    // （真机日志：Operation in progress + connect 无结束日志 → connectLock 永久锁死）。
+    // 直接拒绝这种无效建连，等守护 markOffline 后由用户重新搜索新地址。
+    if (printer.address === PRINGO_PRINTER_IP && !this.isOnPrinterHotspot()) {
+      DebugLog.log(TAG, `openSession SKIP stale hotspot address ${key} (not on printer hotspot)`);
+      return false;
+    }
     return await this.withConnectLock(async (): Promise<boolean> => {
       // 双检：锁内再判一次，可能前一个排队者已经建好同一会话。
       if (this.tcpClient !== undefined && this.sessionKey === key) {
