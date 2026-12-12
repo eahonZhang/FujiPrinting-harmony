@@ -195,7 +195,16 @@ struct Index {
     this.connTimer = setInterval(() => {
       this.checkConnection();
     }, Index.CONN_POLL_MS);
-    // 连接守护【网络变化层】：监听 WiFi 状态变化（对齐安卓 PrintWifiManager 的 STATE_CHANGE 广播）
+    // 连接守护【网络变化层】：
+    // 安卓断线最快路径是 PrintWifiManager 的 android.net.wifi.STATE_CHANGE 广播（连接状态变化），
+    // 对应鸿蒙 wifiConnectionChange(0=断开/1=连接)，不是 wifiStateChange(WiFi 开关 0/1/2/3)。
+    // 之前只监听 wifiStateChange：拔掉打印机热点时不会触发 → 只能靠 3s 状态轮询 + 两阶段重连兜底，
+    // 用户要等 5~6 秒才显示断开。补上 wifiConnectionChange 后与 STATE_CHANGE 对齐，断网即时复查。
+    try {
+      wifiManager.on('wifiConnectionChange', this.onWifiConnectionChange);
+    } catch (err) {
+      DebugLog.log('Index', `wifiConnectionChange register fail ${JSON.stringify(err)}`);
+    }
     try {
       wifiManager.on('wifiStateChange', this.onWifiStateChange);
     } catch (err) {
@@ -215,6 +224,9 @@ struct Index {
       clearTimeout(this.netRestoreTimer);
       this.netRestoreTimer = -1;
     }
+    try {
+      wifiManager.off('wifiConnectionChange', this.onWifiConnectionChange);
+    } catch (_e) { /* ignore */ }
     try {
       wifiManager.off('wifiStateChange', this.onWifiStateChange);
     } catch (_e) { /* ignore */ }
@@ -274,9 +286,22 @@ struct Index {
     }
   }
 
-  /** WiFi 状态变化回调（对齐安卓 NetworkConnectChangedReceiver.onReceive）。
-   *  安卓做法：状态变化后延迟 2 秒再处理（避开切换中间态），这里完全对齐。
-   *  wifiStateChange: 0=未激活 1=已激活 2=激活中 3=激活关闭中。 */
+  /** WiFi 连接状态变化回调（对齐安卓 PrintWifiManager 的 STATE_CHANGE 广播，断线最快路径）。
+   *  wifiConnectionChange: 0=断开 1=连接。断开打印机热点时立即触发，
+   *  经 2 秒去抖（对齐源码 TIMER_DISCONNECT_DELAY=2000）后复查 SSID 判掉线。 */
+  private onWifiConnectionChange = (connected: number): void => {
+    DebugLog.log('Index', `wifiConnectionChange connected=${connected} isConnected=${this.isConnected}`);
+    if (this.netRestoreTimer >= 0) {
+      clearTimeout(this.netRestoreTimer);
+    }
+    this.netRestoreTimer = setTimeout(() => {
+      this.netRestoreTimer = -1;
+      this.onNetworkChanged();
+    }, Index.NET_RECHECK_DELAY_MS);
+  }
+
+  /** WiFi 开关状态变化回调（0=未激活 1=已激活 2=激活中 3=激活关闭中）。
+   *  仅作为补充：开关 WiFi 时也会触发连接变化，这里同样复查，去重由 netRestoreTimer 完成。 */
   private onWifiStateChange = (state: number): void => {
     DebugLog.log('Index', `wifiStateChange state=${state} isConnected=${this.isConnected}`);
     if (this.netRestoreTimer >= 0) {
