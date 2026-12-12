@@ -203,6 +203,12 @@ export class PrinterDiscovery {
   private mdnsOnFound: ((printer: FoundPrinter) => void) | undefined = undefined;
   private tcpClient: socket.TCPSocket | undefined = undefined;
   private responseBuffer: number[] = [];
+  /** 切网类命令（Configure_Infra/AP）专用：打印机切网时会先回成功帧再主动断链，
+   *  而 close 回调会清空 responseBuffer，导致 transact 读到空响应误判失败。
+   *  这里在 handleLinkLost 清空 buffer 前把已收到的字节快照留一份，供当前切网事务收尾读取。
+   *  仅当 switchNetPending=true 时写入，避免污染普通事务。 */
+  private switchNetPending: boolean = false;
+  private switchNetResponse: number[] = [];
   /** 作业号：对齐安卓 JobInfo.<init> 里 shJobId=0（SendPhoto 初始化阶段也置 0）。
    *  旧值 1 无源码依据；各打印事务均用此值，保持一致。 */
   private jobId: number = 0;
@@ -552,6 +558,12 @@ export class PrinterDiscovery {
   /** 被动断链统一处理：清理失效会话，回调守护层立即复查。 */
   private handleLinkLost(reason: string): void {
     DebugLog.log(TAG, `passive link lost (${reason}), clear session ${this.sessionKey}`);
+    // 切网命令竞态保护：close 回调会清空 responseBuffer，但打印机切网前可能已回成功帧。
+    // 若当前有切网事务在途，先把已收字节快照留存，让该事务能以真实应答判定成败。
+    if (this.switchNetPending && this.responseBuffer.length > 0) {
+      this.switchNetResponse = this.responseBuffer.slice();
+      DebugLog.log(TAG, `switchNet snapshot before clear len=${this.switchNetResponse.length}`);
+    }
     this.tcpClient = undefined;
     this.sessionKey = '';
     this.responseBuffer = [];
@@ -700,9 +712,16 @@ export class PrinterDiscovery {
    * 先等到最少 minBytes，再等数据静默（120ms 无新增）以确保分片收齐。
    * 整体在事务锁内执行，避免与其他事务（状态轮询 / 打印）交错。
    */
-  private async transact(req: number[], minBytes: number, waitMs: number, silent: boolean = false): Promise<number[]> {
+  private async transact(req: number[], minBytes: number, waitMs: number, silent: boolean = false,
+    switchNetwork: boolean = false): Promise<number[]> {
     return await this.withLock(async (): Promise<number[]> => {
       const t0: number = Date.now();
+      // 切网命令：开启断链快照，close 回调清 buffer 前会保留已收应答（对齐安卓 Configure_Infra
+      // 成功后主动断链的行为：成功帧可能先到、随即 socket 被打印机关闭）。
+      if (switchNetwork) {
+        this.switchNetPending = true;
+        this.switchNetResponse = [];
+      }
       // SDK 增强（审查报告 4.1）：发送前用 getState() 校验内核 socket 活性。
       // 半开连接（对端静默断电、close/error 回调未到）时不再白等一个事务超时，
       // 立即走既有被动断链处理：清 sessionKey + 回调守护层重建。
@@ -727,6 +746,11 @@ export class PrinterDiscovery {
       }
       const deadline = Date.now() + waitMs;
       while (this.responseBuffer.length < minBytes && Date.now() < deadline) {
+        // 切网命令：对端在回帧后主动断链（切 Infra/AP 预期行为），快照已留存即提前收尾，
+        // 不必空等满 waitMs（否则配网 UI 卡 10 秒）。
+        if (switchNetwork && this.switchNetResponse.length >= minBytes) {
+          break;
+        }
         await sleep(40);
       }
       let last: number = this.responseBuffer.length;
@@ -741,8 +765,17 @@ export class PrinterDiscovery {
           last = this.responseBuffer.length;
         }
       }
-      const result: number[] = this.responseBuffer.slice();
+      let result: number[] = this.responseBuffer.slice();
       this.responseBuffer = [];
+      // 切网命令：常规 buffer 因对端断链被清空时，回退到 handleLinkLost 留存的快照。
+      if (switchNetwork && result.length === 0 && this.switchNetResponse.length > 0) {
+        result = this.switchNetResponse.slice();
+        DebugLog.log(TAG, `RX from switchNet snapshot len=${result.length} raw=${this.toHex(result)}`);
+      }
+      if (switchNetwork) {
+        this.switchNetPending = false;
+        this.switchNetResponse = [];
+      }
       if (!silent) {
         DebugLog.log(TAG, `RX len=${result.length} cost=${Date.now() - t0}ms raw=${this.toHex(result)}`);
       }
@@ -1278,7 +1311,9 @@ export class PrinterDiscovery {
       }
     }
     req.push(0xFF);
-    const resp = await this.transact(req, 7, 10000);
+    // 切网命令（Infra/AP）：启用断链快照——打印机切网时会先回成功帧再主动 close socket，
+    // 普通事务会被 close 回调清空 buffer 而误判失败；快照保留切面应答供成功判定。
+    const resp = await this.transact(req, 7, 10000, false, true);
     return this.isSuccess(resp);
   }
 

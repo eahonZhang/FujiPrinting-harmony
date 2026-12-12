@@ -351,7 +351,8 @@ export struct PrintPage {
    * HitiPPR_GetPSC:247-265：printerStatus!=1 或 busy 标志置位即视为忙，
    * 忙时延后重查 RE_CHECK_IF_BUSY，不直接下发）。
    *
-   * v0.0.43 抖动退避：固件证实存在作业队列与 busy（JOB_STILL_ON_QUEUE / ABD_BUSY），
+   * v0.0.43 抖动退避：安卓客户端源码有"读到 busy→等待重查"逻辑（固件侧 JOB_/ABD_ 字符串
+   * 经深度反编译证实是通用状态码名表，非 PPR 队列专有证据，详见 docs/固件深度反编译报告.md）。
    * 若两台手机同时读到空闲后提交，固定 2s 重查会让它们步调一致地再次撞 busy。
    * 改用指数退避 + 随机抖动打散重试时刻：2s → 3s → 4.5s → 6.75s → 封顶 8s，
    * 每次再叠加 0~500ms 抖动。最多 10 次，超时即放弃并提示，不会永久卡住。

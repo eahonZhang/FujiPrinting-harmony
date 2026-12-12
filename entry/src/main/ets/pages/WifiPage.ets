@@ -171,12 +171,13 @@ export struct WifiPage {
         this.statusText = PrinterText.PLEASE_ENTER;
         return;
       }
+      // 对齐安卓 RouteSettingsActivity.onClick:105-113：openInfraMode 返回 true（命令成功启动）
+      // 即 saveRouterInfo，不等异步应答。保存时机前移，避免切网成功后因断链误判失败而漏存，
+      // 导致下次进入本页 SSID/密码不回填。
+      this.saveRouterInfo();
       const ok = await this.discovery.enableRouterMode(this.ssid, this.password);
       // 失败 toast46「切换路由模式失败」；成功 settingFinishedDialog → router_setting_completed
       this.statusText = ok ? PrinterText.ROUTER_SETTING_COMPLETED : PrinterText.TOAST_ROUTE_SWITCH_FAIL;
-      if (ok) {
-        this.saveRouterInfo();
-      }
     } finally {
       this.busy = false;
     }
