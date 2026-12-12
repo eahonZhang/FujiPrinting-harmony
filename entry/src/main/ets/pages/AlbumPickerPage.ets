@@ -2,7 +2,6 @@ import { ThemeHelper } from '../utils/ThemeHelper';
 import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { dataSharePredicates } from '@kit.ArkData';
-import { image } from '@kit.ImageKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ImageUtil } from '../utils/ImageUtil';
@@ -14,17 +13,35 @@ import { DebugLog } from '../utils/DebugLog';
 
 const TAG: string = 'AlbumPickerPage';
 const DOMAIN: number = 0x0000;
-const PAGE_SIZE: number = 400;
-/** 网格缩略图尺寸：对齐源码 LocalAlbumActivity + Glide 的缩略图加载，避免解码原图 OOM */
-const THUMB_SIZE: image.Size = { width: 240, height: 240 };
 
-interface PhotoCell {
+/**
+ * 一张照片的轻量数据（等价于源码 LocalFile）。
+ * 只存 uri/时间/目录，绝不在这里解码像素 —— 对齐源码 LocalImageHelper
+ * 只查 MediaStore 元数据（_data/datetaken）不解码图片的机制。
+ */
+@Observed
+class PhotoCell {
   uri: string;
   ts: number;
-  /** photoAccessHelper 的 relative_path，用于 activity_local_album.xml 的「文件列表」分组 */
+  /** photoAccessHelper 的 relative_path，用于「文件列表」按目录分组 */
   dir: string;
-  /** 系统媒体库缩略图（Glide 等价）；生成失败时回退 uri 原图 */
-  thumb?: image.PixelMap;
+  /** 选中序号（1 起，-1 未选）；@Observed 驱动选中态增量刷新 */
+  selectedIndex: number = -1;
+
+  constructor(uri: string, ts: number, dir: string) {
+    this.uri = uri;
+    this.ts = ts;
+    this.dir = dir;
+  }
+}
+
+/** 扁平网格项：分组头 / 照片 / 尾部「使用系统选择器」 */
+interface GridItemData {
+  type: 'header' | 'photo' | 'footer';
+  key: string;
+  label?: string;
+  count?: number;
+  cell?: PhotoCell;
 }
 
 interface PhotoGroup {
@@ -34,12 +51,98 @@ interface PhotoGroup {
 }
 
 /**
- * 自建相册页：读取系统媒体库，按拍摄日期分组显示网格，支持多选与顺序编号。
- * 与安卓版「选择照片」页一致（日期分组 + 网格 + 右上角完成）。
+ * LazyForEach 数据源。源码用 RecyclerView/GridView 只创建可见项 + 复用 ViewHolder；
+ * 鸿蒙用 LazyForEach 等价实现：只渲染可见格子，Image(uri) 由 ArkUI 内部异步解码 + LRU 缓存
+ * （等价于 Glide），彻底避免"进页面全量解码 4000+ 原图"导致的首屏卡顿/闪退。
+ */
+class AlbumDataSource implements IDataSource {
+  private items: GridItemData[] = [];
+  private listeners: DataChangeListener[] = [];
+
+  setData(items: GridItemData[]): void {
+    this.items = items;
+    this.listeners.forEach((l: DataChangeListener) => { l.onDataReloaded(); });
+  }
+
+  totalCount(): number {
+    return this.items.length;
+  }
+
+  getData(index: number): GridItemData {
+    return this.items[index];
+  }
+
+  registerDataChangeListener(listener: DataChangeListener): void {
+    this.listeners.push(listener);
+  }
+
+  unregisterDataChangeListener(listener: DataChangeListener): void {
+    const i: number = this.listeners.indexOf(listener);
+    if (i >= 0) {
+      this.listeners.splice(i, 1);
+    }
+  }
+}
+
+/**
+ * 单个照片格子（对齐源码 PhotoAdapter.getView + ViewHolder 复用）。
+ * 直接用 Image(uri) 加载原图 uri：ArkUI 自带异步解码与缓存，滑出可见区即回收，
+ * 不手动管理 PixelMap，避免内存泄漏。
+ * 选中序号用 @Prop 单向传入：选中时父级 dataSource.setData() 触发 onDataReloaded，
+ * LazyForEach 复用同 key 组件并更新 @Prop，实现选中态刷新（不依赖 @ObjectLink）。
+ */
+@Component
+struct PhotoGridCell {
+  @Prop uri: string = '';
+  @Prop selectedIndex: number = -1;
+  @StorageProp('appDarkMode') dark: boolean = false;
+  onToggle: (uri: string) => void = () => {};
+
+  build() {
+    Stack({ alignContent: Alignment.TopEnd }) {
+      // 占位底色（图片未解码完成时显示，等价于源码 placeholder=img_def）
+      Column()
+        .width('100%')
+        .height('100%')
+        .borderRadius(4)
+        .backgroundColor(ThemeHelper.subtleBg(this.dark))
+      Image(this.uri)
+        .width('100%')
+        .height('100%')
+        .objectFit(ImageFit.Cover)
+        .borderRadius(4)
+      if (this.selectedIndex >= 0) {
+        Row()
+          .width('100%')
+          .height('100%')
+          .backgroundColor(ThemeHelper.accentOverlay(this.dark))
+          .border({ width: 2, color: ThemeHelper.accent(this.dark) })
+          .borderRadius(4)
+        Text(`${this.selectedIndex}`)
+          .fontSize(11)
+          .fontColor(Color.White)
+          .width(20)
+          .height(20)
+          .textAlign(TextAlign.Center)
+          .backgroundColor(ThemeHelper.accent(this.dark))
+          .borderRadius(10)
+          .margin({ top: 4, right: 4 })
+      }
+    }
+    .width('100%')
+    .aspectRatio(1)
+    .onClick(() => {
+      this.onToggle(this.uri);
+    })
+  }
+}
+
+/**
+ * 自建相册页：读取系统媒体库，按目录/日期分组显示网格，支持多选与顺序编号。
+ * 与安卓版「选择照片」页一致（分组 + 网格 + 右上角完成）。
  */
 @Component
 export struct AlbumPickerPage {
-  // 主题唯一驱动源，对齐 legado3-harmony
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
   @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @State themeTick: number = 0;
@@ -52,36 +155,19 @@ export struct AlbumPickerPage {
   @StorageLink('selectedModel') selectedModel: string = '小俏印 2Pro';
   @StorageLink('isConnected') isConnected: boolean = false;
 
-  /** 源码 activity_local_album.xml / activity_file_list.xml 的 top_file_list / top_time_list 双 Tab。
-   *  LocalAlbumActivity:124-125 初始把 topTimeList 设为不可点，加载完成后 :195-196 才置可点，
-   *  即初始落在「文件列表」。点击 top_time_list(:237) 进 FileListActivity（按日期分组）。 */
+  /** 源码 top_file_list / top_time_list 双 Tab；初始落在「文件列表」 */
   @State listMode: string = 'file';   // file | time
   @State cells: PhotoCell[] = [];
-  @State groups: PhotoGroup[] = [];
   @State selected: string[] = [];
   @State loading: boolean = true;
   @State denied: boolean = false;
   @State hint: string = '';
 
+  private dataSource: AlbumDataSource = new AlbumDataSource();
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
 
   aboutToAppear(): void {
     this.load();
-  }
-
-  aboutToDisappear(): void {
-    // 缩略图 PixelMap 持有大块图形内存，离页必须释放，避免反复进出累积导致 OOM
-    this.releaseThumbs();
-  }
-
-  /** 释放当前所有缩略图 PixelMap（切换分组/重载/离页调用） */
-  private releaseThumbs(): void {
-    for (const c of this.cells) {
-      if (c.thumb) {
-        c.thumb.release();
-        c.thumb = undefined;
-      }
-    }
   }
 
   private async ensurePermission(): Promise<boolean> {
@@ -95,7 +181,8 @@ export struct AlbumPickerPage {
         return true;
       }
       const res = await at.requestPermissionsFromUser(this.context, ['ohos.permission.READ_IMAGEVIDEO' as Permissions]);
-      return res.authResults.length > 0 && res.authResults[0] === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED;
+      return res.authResults.length > 0 &&
+        res.authResults[0] === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED;
     } catch (err) {
       const e = err as BusinessError;
       hilog.error(DOMAIN, TAG, `ensurePermission failed: ${JSON.stringify(e)}`);
@@ -103,86 +190,6 @@ export struct AlbumPickerPage {
     }
   }
 
-  private async load(): Promise<void> {
-    this.loading = true;
-    // 源码 activity_local_album.xml 的 Album_initialization
-    this.hint = PrinterText.ALBUM_INITIALIZATION;
-    const ok = await this.ensurePermission();
-    if (!ok) {
-      this.denied = true;
-      this.loading = false;
-      return;
-    }
-    try {
-      const helper = photoAccessHelper.getPhotoAccessHelper(this.context);
-      const pred = new dataSharePredicates.DataSharePredicates();
-      pred.orderByDesc('date_added');
-      const opts: photoAccessHelper.FetchOptions = {
-        // relative_path 用于「文件列表」按相册目录分组（源码 local_album_list 的 FolderAdapter）
-        fetchColumns: ['uri', 'date_added', 'display_name', 'relative_path'],
-        predicates: pred
-      };
-      const result = await helper.getAssets(opts);
-      const count: number = result.getCount();
-      const assets = await result.getAllObjects();
-      result.close();
-      DebugLog.log(TAG, `load assets count=${count} fetched=${assets.length}`);
-
-      const cells: PhotoCell[] = [];
-      const max: number = Math.min(count, PAGE_SIZE, assets.length);
-      // 关键修复：源码 LocalAlbumActivity:371 用 Glide 缩略图（Glide.with().load(thumbnail)），
-      // RecyclerView 只解码可见项。此前鸿蒙端对每个 Cell 用 Image(uri) 直接解码原图，
-      // 首进无系统缓存时一次性高分辨率解码导致内存峰值闪退（第二遍有缓存才正常）。
-      // 这里按源码等价为每张生成固定小尺寸缩略图，失败则回退 uri；同时逐张容错，
-      // 单张缩略图失败不影响整页加载。
-      let thumbOk: number = 0;
-      let thumbFail: number = 0;
-      for (let i = 0; i < max; i++) {
-        const asset = assets[i];
-        const raw = asset.get('date_added');
-        let ts: number = 0;
-        if (typeof raw === 'number') {
-          ts = raw as number;
-        } else if (typeof raw === 'string') {
-          ts = parseInt(raw as string);
-        }
-        if (!Number.isFinite(ts)) {
-          ts = 0;
-        }
-        let dir: string = '';
-        try {
-          const rp = asset.get('relative_path');
-          if (typeof rp === 'string') dir = rp as string;
-        } catch (_e) {
-          dir = '';
-        }
-        let thumb: image.PixelMap | undefined = undefined;
-        try {
-          thumb = await asset.getThumbnail(THUMB_SIZE);
-          thumbOk++;
-        } catch (_e) {
-          // 单个缩略图失败不影响整页；Cell 回退 uri 原图
-          thumbFail++;
-        }
-        cells.push({ uri: asset.uri, ts: ts, dir: dir, thumb: thumb });
-      }
-      DebugLog.log(TAG, `load thumbnails ok=${thumbOk} fail=${thumbFail} cells=${cells.length}`);
-      // 切页/重载前释放上一批 PixelMap，避免重复加载累积内存
-      this.releaseThumbs();
-      this.cells = cells;
-      this.groups = this.listMode === 'time' ? this.groupByDate(cells) : this.groupByFile(cells);
-      this.hint = `${count}${PrinterText.PHOTOS_UNIT}`;
-    } catch (err) {
-      const e = err as BusinessError;
-      hilog.error(DOMAIN, TAG, `load failed: ${JSON.stringify(e)}`);
-      DebugLog.log(TAG, `load failed: ${JSON.stringify(e)}`);
-      this.hint = PrinterText.GET_ALBUM_FAILED;
-    } finally {
-      this.loading = false;
-    }
-  }
-
-  /** 源码 LocalAlbumActivity 的 FolderAdapter：local_album_list 是相册目录列表 */
   private groupByFile(cells: PhotoCell[]): PhotoGroup[] {
     const order: string[] = [];
     const map: Map<string, PhotoCell[]> = new Map<string, PhotoCell[]>();
@@ -203,43 +210,6 @@ export struct AlbumPickerPage {
       groups.push({ key: key, label: label, items: map.get(key) ?? [] });
     }
     return groups;
-  }
-
-  /** 源码 top_time_list(:237) 点击进 FileListActivity；鸿蒙在同一页内切换分组口径 */
-  private switchTab(mode: string): void {
-    this.listMode = mode;
-    this.groups = mode === 'time' ? this.groupByDate(this.cells) : this.groupByFile(this.cells);
-  }
-
-  /** 源码 activity_local_album.xml:135-139：isreplace 或 currentPrinter != 1 时 memory_card_layout 隐藏 */
-  private memoryCardVisible(): boolean {
-    return this.selectedModel.includes('一代');
-  }
-
-  /** 源码 LocalAlbumActivity:212-233 camera → takePho()；权限拒绝提示 permission_camera_tip */
-  private async takePhoto(): Promise<void> {
-    try {
-      const profile = new cameraPicker.PickerProfile();
-      profile.cameraPosition = camera.CameraPosition.CAMERA_POSITION_BACK;
-      const res: cameraPicker.PickerResult = await cameraPicker.pick(
-        this.context, [cameraPicker.PickerMediaType.PHOTO], profile);
-      if (res.resultCode === 0 && res.resultUri.length > 0) {
-        AppStorage.setOrCreate('pickedUris', [res.resultUri]);
-        this.currentPage = this.pickerReturnPage;
-      }
-    } catch (err) {
-      this.hint = PrinterText.PERMISSION_CAMERA_TIP;
-      hilog.error(DOMAIN, TAG, `takePhoto failed: ${JSON.stringify(err)}`);
-    }
-  }
-
-  /** 源码 LocalAlbumActivity:256-263 memory_card：未连接提示 printer_connection_state_off，否则 SDAlbumActivity */
-  private openMemoryCard(): void {
-    if (!this.isConnected) {
-      this.hint = PrinterText.PRINTER_CONNECTION_STATE_OFF;
-      return;
-    }
-    this.currentPage = 'printerAlbum';
   }
 
   private groupByDate(cells: PhotoCell[]): PhotoGroup[] {
@@ -271,12 +241,50 @@ export struct AlbumPickerPage {
     return v < 10 ? `0${v}` : `${v}`;
   }
 
+  /** 源码 top_time_list(:237) 点击进 FileListActivity；鸿蒙在同一页内切换分组口径 */
+  private switchTab(mode: string): void {
+    this.listMode = mode;
+    this.buildGridItems();
+  }
+
+  /** 源码 activity_local_album.xml:135-139：isreplace 或 currentPrinter != 1 时 memory_card_layout 隐藏 */
+  private memoryCardVisible(): boolean {
+    return this.selectedModel.includes('一代');
+  }
+
+  /** 源码 LocalAlbumActivity:212-233 camera → takePho() */
+  private async takePhoto(): Promise<void> {
+    try {
+      const profile = new cameraPicker.PickerProfile();
+      profile.cameraPosition = camera.CameraPosition.CAMERA_POSITION_BACK;
+      const res: cameraPicker.PickerResult = await cameraPicker.pick(
+        this.context, [cameraPicker.PickerMediaType.PHOTO], profile);
+      if (res.resultCode === 0 && res.resultUri.length > 0) {
+        AppStorage.setOrCreate('pickedUris', [res.resultUri]);
+        this.currentPage = this.pickerReturnPage;
+      }
+    } catch (err) {
+      this.hint = PrinterText.PERMISSION_CAMERA_TIP;
+      hilog.error(DOMAIN, TAG, `takePhoto failed: ${JSON.stringify(err)}`);
+    }
+  }
+
+  /** 源码 LocalAlbumActivity:256-263 memory_card */
+  private openMemoryCard(): void {
+    if (!this.isConnected) {
+      this.hint = PrinterText.PRINTER_CONNECTION_STATE_OFF;
+      return;
+    }
+    this.currentPage = 'printerAlbum';
+  }
+
   private toggle(uri: string): void {
     const idx: number = this.selected.indexOf(uri);
     if (idx >= 0) {
       const next = this.selected.slice();
       next.splice(idx, 1);
       this.selected = next;
+      this.refreshSelectedIndex();
       return;
     }
     if (this.selected.length >= this.pickerMax) {
@@ -286,7 +294,18 @@ export struct AlbumPickerPage {
     const next = this.selected.slice();
     next.push(uri);
     this.selected = next;
-    this.hint = `${next.length}/${this.pickerMax}${PrinterText.PHOTOS_UNIT}`;
+    this.refreshSelectedIndex();
+  }
+
+  /** 重算选中序号并触发 LazyForEach 刷新：同 key 组件被复用、仅 @Prop 更新，不重新解码图片 */
+  private refreshSelectedIndex(): void {
+    for (const c of this.cells) {
+      const i: number = this.selected.indexOf(c.uri);
+      c.selectedIndex = i >= 0 ? i + 1 : -1;
+    }
+    this.hint = `${this.selected.length}/${this.pickerMax}${PrinterText.PHOTOS_UNIT}`;
+    // 重建扁平数据源 → onDataReloaded → 可见格子的 selectedIndex @Prop 更新
+    this.buildGridItems();
   }
 
   private done(): void {
@@ -307,43 +326,96 @@ export struct AlbumPickerPage {
     });
   }
 
-  private indexOfSelected(uri: string): number {
-    return this.selected.indexOf(uri);
+  /** 把分组结果扁平化为 GridItemData[]，供 LazyForEach 使用 */
+  private buildGridItems(): void {
+    // 切换 Tab 复用同一批 cell 对象，选中序号随之保留，无需重建
+    const items: GridItemData[] = [];
+    const groups: PhotoGroup[] = this.listMode === 'time' ? this.groupByDate(this.cells) : this.groupByFile(this.cells);
+    for (const g of groups) {
+      items.push({ type: 'header', key: `h_${g.key}`, label: g.label, count: g.items.length });
+      for (const cell of g.items) {
+        items.push({ type: 'photo', key: `p_${cell.uri}`, cell: cell });
+      }
+    }
+    items.push({ type: 'footer', key: 'footer' });
+    this.dataSource.setData(items);
+  }
+
+  private async load(): Promise<void> {
+    this.loading = true;
+    this.hint = PrinterText.ALBUM_INITIALIZATION;
+    const ok = await this.ensurePermission();
+    if (!ok) {
+      this.denied = true;
+      this.loading = false;
+      return;
+    }
+    try {
+      const helper = photoAccessHelper.getPhotoAccessHelper(this.context);
+      const pred = new dataSharePredicates.DataSharePredicates();
+      pred.orderByDesc('date_added');
+      const opts: photoAccessHelper.FetchOptions = {
+        fetchColumns: ['uri', 'date_added', 'display_name', 'relative_path'],
+        predicates: pred
+      };
+      const result = await helper.getAssets(opts);
+      const count: number = result.getCount();
+      const assets = await result.getAllObjects();
+      result.close();
+      DebugLog.log(TAG, `load assets count=${count} fetched=${assets.length}`);
+
+      // 只组装元数据（uri/时间/目录），不解码任何图片 —— 对齐源码 contentResolverQuery 只查元数据。
+      // 4000+ 张也仅是轻量对象；真正的解码交给可见区内 Image(uri) 按需进行。
+      const cells: PhotoCell[] = [];
+      for (let i = 0; i < assets.length; i++) {
+        const asset = assets[i];
+        const raw = asset.get('date_added');
+        let ts: number = 0;
+        if (typeof raw === 'number') {
+          ts = raw as number;
+        } else if (typeof raw === 'string') {
+          ts = parseInt(raw as string);
+        }
+        if (!Number.isFinite(ts)) {
+          ts = 0;
+        }
+        let dir: string = '';
+        try {
+          const rp = asset.get('relative_path');
+          if (typeof rp === 'string') dir = rp as string;
+        } catch (_e) {
+          dir = '';
+        }
+        cells.push(new PhotoCell(asset.uri, ts, dir));
+      }
+      this.cells = cells;
+      this.buildGridItems();
+      this.hint = `${count}${PrinterText.PHOTOS_UNIT}`;
+      DebugLog.log(TAG, `load done cells=${cells.length} 图片按可见区解码`);
+    } catch (err) {
+      const e = err as BusinessError;
+      hilog.error(DOMAIN, TAG, `load failed: ${JSON.stringify(e)}`);
+      DebugLog.log(TAG, `load failed: ${JSON.stringify(e)}`);
+      this.hint = PrinterText.GET_ALBUM_FAILED;
+    } finally {
+      this.loading = false;
+    }
   }
 
   @Builder
-  Cell(cell: PhotoCell) {
-    Stack({ alignContent: Alignment.TopEnd }) {
-      // 优先用系统缩略图（Glide 等价）；生成失败时回退 uri，避免首进解码原图 OOM
-      Image(cell.thumb ?? cell.uri)
-        .width('100%')
-        .height('100%')
-        .objectFit(ImageFit.Cover)
-        .borderRadius(4)
-      if (this.indexOfSelected(cell.uri) >= 0) {
-        Row()
-          .width('100%')
-          .height('100%')
-          .backgroundColor(ThemeHelper.accentOverlay(this.dark))
-          .border({ width: 2, color: ThemeHelper.accent(this.dark) })
-          .borderRadius(4)
-        Text(`${this.indexOfSelected(cell.uri) + 1}`)
-          .fontSize(11)
-          .fontColor(Color.White)
-          .width(20)
-          .height(20)
-          .textAlign(TextAlign.Center)
-          .backgroundColor(ThemeHelper.accent(this.dark))
-          .borderRadius(10)
-          .margin({ top: 4, right: 4 })
-      }
+  GridHeader(item: GridItemData) {
+    Row() {
+      Text(item.label ?? '')
+        .fontSize(13)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(ThemeHelper.textPrimary(this.dark))
+      Blank()
+      Text(`${item.count ?? 0}`)
+        .fontSize(11)
+        .fontColor(ThemeHelper.textHint(this.dark))
     }
-    .width('23%')
-    .aspectRatio(1)
-    .margin({ right: '2%', bottom: 8 })
-    .onClick(() => {
-      this.toggle(cell.uri);
-    })
+    .width('100%')
+    .padding({ top: 10, bottom: 8 })
   }
 
   build() {
@@ -362,9 +434,6 @@ export struct AlbumPickerPage {
       .height(52)
       .backgroundColor(ThemeHelper.cardBg(this.dark))
 
-      // 源码 activity_local_album.xml / activity_file_list.xml 的 top_list_layout：
-      // top_file_list(file_list) / top_time_list(time_list) 双 Tab；LocalAlbumActivity:124-125
-      // 初始 topTimeList 不可点，加载完成后 :195-196 置可点。
       Row() {
         Text(PrinterText.FILE_LIST)
           .fontSize(14)
@@ -387,7 +456,6 @@ export struct AlbumPickerPage {
       .height(40)
       .backgroundColor(ThemeHelper.cardBg(this.dark))
 
-      // 源码 camera / camera_sd（相机拍照）与 memory_card / memory_card_layout（打印机记忆卡）
       Row({ space: 8 }) {
         Button(PrinterText.CAMERA_CAMERA)
           .fontSize(13)
@@ -443,44 +511,42 @@ export struct AlbumPickerPage {
         .layoutWeight(1)
         .justifyContent(FlexAlign.Center)
       } else {
-        List({ space: 0 }) {
-          ForEach(this.groups, (g: PhotoGroup) => {
-            ListItem() {
-              Column({ space: 0 }) {
-                Row() {
-                  Text(g.label)
-                    .fontSize(13)
-                    .fontWeight(FontWeight.Medium)
-                    .fontColor(ThemeHelper.textPrimary(this.dark))
-                  Blank()
-                  Text(`${g.items.length}`)
-                    .fontSize(11)
-                    .fontColor(ThemeHelper.textHint(this.dark))
-                }
-                .width('100%')
-                .padding({ top: 10, bottom: 8 })
-
-                Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
-                  ForEach(g.items, (cell: PhotoCell) => {
-                    this.Cell(cell)
-                  }, (cell: PhotoCell) => cell.uri)
-                }
-                .width('100%')
+        Grid() {
+          LazyForEach(this.dataSource, (item: GridItemData) => {
+            if (item.type === 'header') {
+              GridItem() {
+                this.GridHeader(item)
               }
-              .width('100%')
+              .columnStart(0)
+              .columnEnd(3)
+            } else if (item.type === 'footer') {
+              GridItem() {
+                Row() {
+                  Text('使用系统选择器').fontSize(13).fontColor(ThemeHelper.linkColor(this.dark))
+                }
+                .width('100%')
+                .justifyContent(FlexAlign.Center)
+                .padding({ top: 16, bottom: 40 })
+                .onClick(() => { this.useSystemPicker(); })
+              }
+              .columnStart(0)
+              .columnEnd(3)
+            } else if (item.cell !== undefined) {
+              // 照片格子走 Grid 自动布局（不设置 columnStart/End）
+              GridItem() {
+                PhotoGridCell({
+                  uri: item.cell.uri,
+                  selectedIndex: item.cell.selectedIndex,
+                  onToggle: (uri: string): void => { this.toggle(uri); }
+                })
+              }
             }
-          }, (g: PhotoGroup) => g.key)
-
-          ListItem() {
-            Row() {
-              Text('使用系统选择器').fontSize(13).fontColor(ThemeHelper.linkColor(this.dark))
-            }
-            .width('100%')
-            .justifyContent(FlexAlign.Center)
-            .padding({ top: 16, bottom: 40 })
-            .onClick(() => { this.useSystemPicker(); })
-          }
+          }, (item: GridItemData) => item.key)
         }
+        .columnsTemplate('1fr 1fr 1fr 1fr')
+        .columnsGap(8)
+        .rowsGap(8)
+        .cachedCount(2)
         .width('100%')
         .layoutWeight(1)
         .padding({ left: 14, right: 14 })
