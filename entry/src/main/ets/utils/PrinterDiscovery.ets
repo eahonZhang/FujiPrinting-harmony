@@ -43,6 +43,10 @@ const REQ_PRINTER_STATUS: number[] = [0x00, 0x09, 0x80, 0x00, 0x03, 0x02, 0xFF];
 const REQ_PRINTER_INFO: number[] = [0x00, 0x09, 0x80, 0x00, 0x01, 0x01, 0xFF, 0x05, 0x01, 0x01, 0x01, 0x04, 0x01, 0x05, 0x01, 0x06];
 // Get_NetWork_Info_Request —— 当前 Wi-Fi 配置
 const REQ_NETWORK_INFO: number[] = [0x00, 0x09, 0x80, 0x00, 0x07, 0x01, 0xFF, 0x00];
+/** Get_NetWork_Current_Config_Request：读打印机当前网络模式（源码 HitiPPR_PrinterCommandNew.java:261）
+ *  00 09 80 00 07 01 FF 02，与 REQ_NETWORK_INFO 仅末字节不同（02=当前配置 / 00=热点信息）。
+ *  响应 payload[3]=连接模式（1=Infra路由 / 0=AP直连），payload[7]=SSID长度；+7 偏移 → 整帧[10]/[14]。 */
+const REQ_NETWORK_CURRENT_CONFIG: number[] = [0x00, 0x09, 0x80, 0x00, 0x07, 0x01, 0xFF, 0x02];
 // Get_UnClean_Number_Request —— 距上次清洁的张数
 const REQ_UNCLEAN_NUMBER: number[] = [0x00, 0x09, 0x80, 0x00, 0x00, 0x00, 0xFF, 0xA5, 0x00, 0x03, 0x50, 0x80, 0x18];
 // Clean_Mode_Run_Request —— 执行清洁
@@ -140,6 +144,14 @@ export interface PrinterInfo {
   productName: string;
   firmware: string;
   serial: string;
+}
+
+/** 打印机当前网络配置（来自 Get_NetWork_Current_Config 响应）
+ *  mode: 1=Infra路由器模式 / 0=AP直连模式 / -1=读取失败
+ *  ssid: 当前连接的网络 SSID（Infra 下为家用 WiFi，AP 下为打印机热点） */
+export interface CurrentNetworkMode {
+  mode: number;
+  ssid: string;
 }
 
 /** 打印进度 */
@@ -1332,6 +1344,46 @@ export class PrinterDiscovery {
     const ssid = strings.length > 0 ? strings[0] : '';
     DebugLog.log(TAG, `NETWORK_INFO ssid="${ssid}"`);
     return ssid;
+  }
+
+  /**
+   * 从打印机读回「当前网络配置」：连接模式 + 当前连接 SSID。
+   * 对齐源码 HitiPPR_GetWifiConfig.GetNetworkInfo（case4-6）：
+   *   请求 Get_NetWork_Current_Config_Request（00 09 80 00 07 01 FF 02）；
+   *   case6 m_iCnnectionMode = payload[3]（1=Infra路由 / 0=AP直连，同 SetWifiModeSetting 常量）；
+   *   case6 ssidLen = payload[7]，SSID = 其后 ssidLen 字节。
+   * 鸿蒙 transact 收整帧，源码 payload 下标 +7 → 整帧[10]=模式、整帧[14]=SSID长度、整帧[15..]=SSID。
+   * 这是修复「家用网关恰为 192.168.5.1 时网段误判」的关键：直接问打印机，不依赖手机 IP。
+   * ⚠️ 偏移基于已实测的 +7 先例与源码字节布局推断，需本次真机日志（raw）核对：
+   *    当前机器为路由模式，mode 应为 1；若不符据 raw 调 offset 即可。
+   */
+  async getCurrentNetworkMode(): Promise<CurrentNetworkMode> {
+    const result: CurrentNetworkMode = { mode: -1, ssid: '' };
+    const resp = await this.transact(REQ_NETWORK_CURRENT_CONFIG, 7, 2000);
+    if (resp.length < 11 || !this.isSuccess(resp)) {
+      DebugLog.log(TAG, `NET_MODE_READ fail ok=${this.isSuccess(resp)} len=${resp.length} raw=${this.toHex(resp)}`);
+      return result;
+    }
+    const mode: number = resp[10] & 0xFF;
+    // 只接受 0/1，其余视为解析失败，避免错误偏移导致误判开关。
+    result.mode = (mode === 0 || mode === 1) ? mode : -1;
+    // SSID 长度在整帧[14]，内容从[15]起；长度做边界钳制防止越界。
+    if (resp.length > 14) {
+      const ssidLen: number = resp[14] & 0xFF;
+      if (ssidLen > 0 && resp.length >= 15 + ssidLen) {
+        let s: string = '';
+        for (let i = 0; i < ssidLen; i++) {
+          const c: number = resp[15 + i] & 0xFF;
+          if (c === 0xFF || c === 0) {
+            break;
+          }
+          s += String.fromCharCode(c);
+        }
+        result.ssid = s;
+      }
+    }
+    DebugLog.log(TAG, `NET_MODE_READ raw=${this.toHex(resp)} mode=${result.mode} ssid="${result.ssid}"`);
+    return result;
   }
 
   /**

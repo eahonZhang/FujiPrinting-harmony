@@ -2,7 +2,7 @@ import { ThemeHelper } from '../utils/ThemeHelper';
 import { common, Permissions } from '@kit.AbilityKit';
 import { FujiLogo } from '../components/BrandLogo';
 import { NearbyPermissionDialog } from '../dialogs/NearbyPermissionDialog';
-import { FoundPrinter, PrinterDiscovery } from '../utils/PrinterDiscovery';
+import { CurrentNetworkMode, FoundPrinter, PrinterDiscovery } from '../utils/PrinterDiscovery';
 import { PermissionHelper } from '../utils/PermissionHelper';
 import { DebugLog } from '../utils/DebugLog';
 import { PrinterText } from '../utils/PrinterErrors';
@@ -95,18 +95,22 @@ export struct ConnectPrinterPage {
         AppStorage.setOrCreate('autoOffSec', sec);
       }
     });
-    // 连接成功后按「手机当前网段」回填路由器模式开关，回显打印机真实工作模式。
-    // 真机日志实证的判断依据：
-    //   - 直连/AP 模式：手机连打印机热点 192.168.5.x → isOnPrinterHotspot=true → 开关关
-    //   - 路由/Infra 模式：手机连家用 WiFi（如 192.168.21.x）、经 mDNS 同网段发现打印机
-    //     → isOnPrinterHotspot=false → 开关开
-    // 源码 RouteSettingsActivity 的开关本是本地偏好、不从打印机读；这里补足运行时回显，
-    // 避免「打印机已是路由模式但开关显示关、点配网误下发 Configure_AP(0) 切回直连」。
-    // 只用网段旁证、不发新协议命令，失败/异常最坏退化为开关关（与改动前一致），不影响配网主链路。
-    // 注：家用路由器恰用 192.168.5.x 时会漏判为关，概率低；不因此误开、不破坏直连流程。
-    const onHotspot: boolean = this.discovery.isOnPrinterHotspot();
-    AppStorage.setOrCreate('routeEnabled', !onHotspot);
-    DebugLog.log('ConnectPrinter', `afterConnected 回填 routeEnabled=${!onHotspot} onHotspot=${onHotspot}`);
+    // 连接成功后从打印机读回「当前网络配置」，回显路由器模式开关（对齐安卓 getPrinterSetting 链路）。
+    // 首选协议读回 Get_NetWork_Current_Config：mode=1(Infra路由)→开关开、mode=0(AP直连)→开关关。
+    // 这是权威来源，直接问打印机，不受「家用网关恰为 192.168.5.1」的网段误判影响。
+    // 协议读回失败时才回退到网段旁证（手机在 192.168.5.x 热点网段=直连→关，否则=路由→开）；
+    // 两段都失败则不动开关、保留本地值。均不阻塞页面跳转、不影响配网主链路。
+    void this.discovery.getCurrentNetworkMode().then((res: CurrentNetworkMode) => {
+      const onHotspot: boolean = this.discovery.isOnPrinterHotspot();
+      const routeOn: boolean = res.mode >= 0 ? (res.mode === 1) : !onHotspot;
+      // 顺带把打印机当前连接的家用 WiFi SSID 读回，供路由器设置页回填（源码 mSSID 链路）。
+      // 仅在 Infra 模式下写：AP 模式下该 SSID 是打印机自身热点名，不能覆盖用户保存的家用 WiFi。
+      if (res.mode === 1 && res.ssid.length > 0) {
+        AppStorage.setOrCreate('routerSsid', res.ssid);
+      }
+      AppStorage.setOrCreate('routeEnabled', routeOn);
+      DebugLog.log('ConnectPrinter', `afterConnected 回填 routeEnabled=${routeOn} mode=${res.mode} ssid="${res.ssid}" onHotspot=${onHotspot}`);
+    });
   }
 
   onPermResult(): void {
