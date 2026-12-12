@@ -103,10 +103,18 @@ export struct ConnectPrinterPage {
     void this.discovery.getCurrentNetworkMode().then((res: CurrentNetworkMode) => {
       const onHotspot: boolean = this.discovery.isOnPrinterHotspot();
       const routeOn: boolean = res.mode >= 0 ? (res.mode === 1) : !onHotspot;
-      // 注意（严格对齐源码）：FF02 读回的 ssid 是打印机「当前连接的网络」，源码仅用于
-      // 开关/判断，从不回填输入框——路由器设置页输入框来自本地 route_info（用户自己填的），
-      // 打印机 WiFi 设置页输入框来自 mSSID（FF00 读回的打印机热点名）。
-      // 早期版本曾把这里的 ssid 写进 routerSsid，导致 ap 页串味显示家用 WiFi 名，已撤销。
+      // FF02 读回的 ssid 是打印机「当前连接的家用 WiFi」，回填到路由器设置页输入框（routerSsid）。
+      // 安全前提（bdc14e6 已落实）：打印机 WiFi 设置页(ap)已改读独立的 printerStoredSsid，
+      //   不再读 routerSsid，故回填这里不会再让 ap 页串味显示家用 WiFi 名。
+      // 守卫：仅在 Infra 模式(mode===1)、ssid 非空、且本地 routerSsid 尚未保存时才回填。
+      //   - Infra 限定：AP 模式下该 ssid 是打印机自身热点名，不能写进家用 WiFi 历史；
+      //   - 本地空值守卫：不覆盖用户配网时 saveRouterInfo 保存的 SSID/密码配对，
+      //     固件不返回家用 WiFi 密码，无条件覆盖会造成「新 SSID + 旧密码」错配。
+      const savedRouterSsid: string = (AppStorage.get('routerSsid') as string) ?? '';
+      if (res.mode === 1 && res.ssid.length > 0 && savedRouterSsid.length === 0) {
+        AppStorage.setOrCreate('routerSsid', res.ssid);
+        DebugLog.log('ConnectPrinter', `回填 routerSsid="${res.ssid}" (本地为空,Infra)`);
+      }
       AppStorage.setOrCreate('routeEnabled', routeOn);
       DebugLog.log('ConnectPrinter', `afterConnected 回填 routeEnabled=${routeOn} mode=${res.mode} ssid="${res.ssid}" onHotspot=${onHotspot}`);
       // 对齐安卓 getSettingInfo：再从打印机读回其存储的网络凭据（FF 00 五步状态机）。
