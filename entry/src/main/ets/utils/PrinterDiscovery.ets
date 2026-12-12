@@ -62,10 +62,31 @@ const REQ_PRODUCT_ID: number[] = [0x00, 0x09, 0x80, 0x00, 0x01, 0x01, 0xFF, 0x01
 // Get_Printer_Capabilities_Request —— 读取打印机能力集
 const REQ_CAPABILITIES: number[] = [0x00, 0x09, 0x80, 0x00, 0x01, 0x02, 0xFF, 0x01, 0x01, 0x13];
 
-/** 内置存储（Albums）相关请求：组 0x04 为数据组，子命令与标签见各方法注释 */
-const ALBUM_GROUP: number = 0x04;
-const ALBUM_SUB_META: number = 0x01;
-const ALBUM_SUB_DATA: number = 0x02;
+// ---------------- 内置存储（Albums）协议 ----------------
+// 严格对齐反编译源码 com.hiti.printerprotocol.request.HitiPPR_PrinterCommandNew.java:17-51
+// 与其 6 个 HitiPPR_GetXxx 状态机。所有请求都属 PPR 组 0x08（存储/对象服务），
+// 字节、TLV 标签、响应解析偏移均逐字节取自源码，不使用自造命令。
+//
+// 源码通用请求（WriteRequest 的 byte[] 字面量）：
+//   Get_Storage_Id_Request          : 00 09 80 00 08 01 FF                       (:25-27)
+//   Get_Storage_Info_Request(sid)   : 00 09 80 00 08 02 03 09 01 04 <sid4> FF    (:17-19)
+//   Get_Object_Number_Request       : 00 09 80 00 08 03 03 09 01 04 <sid4> 02 09 04 02 <type2> 03 09 02 04 <id4> FF (:37-39)
+//   Get_Object_Handle_Request       : 00 09 80 00 08 04 ... 2 09 4 2 <type2> 3 9 2 4 <id4> FF (:29-31)
+//   Get_Object_Handle_Range_Request : 同上 + 3 9 5 4 <range4>                      (:33-35)
+//   Get_Object_Info_Request         : 00 09 80 00 08 05 3 9 1 4 <sid4> 3 9 2 4 <id4> FF (:41-43)
+//   Get_Object_Request              : 00 09 80 00 08 06 ...（同 Get_Object_Info）    (:49-51)
+//   Get_Thumbnail_Request           : 00 09 80 00 08 07 ...（同 Get_Object_Info）    (:45-47)
+// 对象类型标签：album handle = {0x30,0x02}(48,2)；photo object = {0x38,0x01}(56,1)。
+// 所有多字节整数均为大端（ByteConvertUtility.ByteToInt/IntToByte:17-31）。
+// 响应 framing：源码按分片连续 ReadResponse 读「7字节应答头 + payload」，鸿蒙 transact
+// 一次性收整帧，故源码 m_lpReadData[k] 对应鸿蒙 resp[7+k]（+7 偏移，与已验证命令一致）。
+
+const ALBUM_GRP: number = 0x08;
+const ALBUM_OBJ_ALBUM: number[] = [0x30, 0x02]; // 48,2：相册句柄类型
+const ALBUM_OBJ_PHOTO: number[] = [0x38, 0x01]; // 56,1：照片对象类型
+const ALBUM_ALL_ID: number[] = [0xFF, 0xFF, 0xFF, 0xFF]; // 源码 new byte[]{-1,-1,-1,-1}：取全部
+const ALBUM_OBJ_TAG_SID: number[] = [0x03, 0x09, 0x01, 0x04]; // 标签 3.9.1.4 = storageId
+const ALBUM_OBJ_TAG_ID: number[] = [0x03, 0x09, 0x02, 0x04];  // 标签 3.9.2.4 = 对象ID(album/photo)
 
 export interface FoundPrinter {
   name: string;
@@ -1311,8 +1332,8 @@ export class PrinterDiscovery {
    *
    * 偏移换算：安卓 m_lpReadData 是「能力集 6 字节分片」的起点，鸿蒙 transact 返回
    * 「7 字节头 + payload」整帧，需 +7 → payload[3]=整帧[10], payload[4]=整帧[11]。
-   * 该 +7 与 getPrinterStatus 已验证的偏移先例一致，但本命令未经真机抓包校验：
-   * ⚠️ 待真机验证——若设置页显示与打印机实际不符，优先调整此处偏移。
+   * ✅ 已真机验证：一代 P462 日志 AUTO_POWER_OFF_READ 返回 04 b0（大端 0x04B0=1200），
+   *    解析得 seconds=1200、accepted=1200，与打印机实际设置一致，偏移 +7 成立。
    *
    * @returns 合法秒数（含 0）；无应答 / 否定帧 / 非法值返回 -1，调用方应保留本地值。
    */
@@ -1738,149 +1759,222 @@ export class PrinterDiscovery {
 
   // ---------------- 内置存储（Albums）----------------
   //
-  // 原 App 通过 HitiPPR_GetStorageId / GetAlbumMeta / GetAlbumData / GetThumbMeta /
-  // GetThumbData / GetImageData 六个请求类浏览打印机内置存储（仅带屏/带卡机型支持）。
-  // 这六个类的字节布局未能从参考安卓版源码产物中完整还原（只拿到类名与调用链），
-  // 下面按 PPR 的 "00 09 80 00 | 组 04 | 子命令 | FF | TLV" 规范补全，
-  // 报文未经真机校验；不支持时所有方法都会安全返回空结果，UI 侧会提示机型不支持。
+  // 严格对齐反编译源码 com.hiti.printerprotocol.request 下 6 个状态机：
+  //   HitiPPR_GetStorageId / GetAlbumMeta / GetAlbumData / GetThumbMeta /
+  //   GetThumbData / GetImageData，及通用请求族 HitiPPR_PrinterCommandNew.java:17-51。
+  // 全部使用源码真实字节（组 0x08），整数大端（ByteConvertUtility.ByteToInt/IntToByte:17-31）。
+  // 源码每次 PrepareReadBuff(len,0,...) 从 m_lpReadData[0] 重读：首段是 7 字节应答头，
+  // 后续段是紧随其后无新头的 payload；鸿蒙 transact 一次收整帧，故
+  // 源码 m_lpReadData[k] ↔ 鸿蒙 resp[7+k]（+7 偏移，与已真机验证的自动关机偏移一致）。
+  //
+  // 对象句柄链（源码语义）：storageId(4B) → albumId(4B) → photoId(4B) → 缩略图/原图。
+  // 兼容鸿蒙对外接口：AlbumImage.index 承载 photoId 句柄，storageId/albumId 以 4 字节
+  // 数组形式在 getAlbumMeta→getAlbumData→getThumb*/getImageData 调用链间用实例字段传递。
+  // 功能仅带屏/带卡机型支持；一代 P462 无内置存储，返回空结果由 UI 提示不支持。
 
-  /** 组装内置存储请求：00 09 80 00 04 <sub> FF <TLV...> */
-  private buildAlbumRequest(sub: number, tags: number[]): number[] {
-    const req: number[] = [0x00, 0x09, 0x80, 0x00, ALBUM_GROUP, sub, 0xFF];
-    for (const b of tags) {
+  /** 大端 int → 4 字节（对齐 ByteConvertUtility.IntToByte:25-31） */
+  private intToBytes4(v: number): number[] {
+    return [(v >>> 24) & 0xFF, (v >>> 16) & 0xFF, (v >>> 8) & 0xFF, v & 0xFF];
+  }
+
+  /** 通用存储/对象请求构造：00 09 80 00 08 <sub> <tlv...> FF */
+  private buildAlbumRequest(sub: number, tlv: number[]): number[] {
+    const req: number[] = [0x00, 0x09, 0x80, 0x00, ALBUM_GRP, sub];
+    for (const b of tlv) {
       req.push(b & 0xFF);
     }
+    req.push(0xFF);
     return req;
   }
 
-  /** Get_StorageId：读取内置存储 ID（标签 01 01 01，与 Get_Product_ID 同构） */
+  /** Get_Storage_Id_Request (PrinterCommandNew.java:25-27)：00 09 80 00 08 01 FF */
+  private albumGetStorageIdReq(): number[] {
+    return this.buildAlbumRequest(0x01, []);
+  }
+
+  /**
+   * Get_Object_Handle_Request (:29-31)：
+   *   00 09 80 00 08 04 | 3 9 1 4 <sid4> | 2 9 4 2 <type2> | 3 9 2 4 <id4> | FF
+   */
+  private albumObjectHandleReq(sid: number[], id: number[], type: number[]): number[] {
+    return this.buildAlbumRequest(0x04,
+      [...ALBUM_OBJ_TAG_SID, ...sid, 0x02, 0x09, 0x04, 0x02, ...type, ...ALBUM_OBJ_TAG_ID, ...id]);
+  }
+
+  /** Get_Object_Number_Request (:37-39)：sub=03，带类型标签 */
+  private albumObjectNumberReq(sid: number[], id: number[], type: number[]): number[] {
+    return this.buildAlbumRequest(0x03,
+      [...ALBUM_OBJ_TAG_SID, ...sid, 0x02, 0x09, 0x04, 0x02, ...type, ...ALBUM_OBJ_TAG_ID, ...id]);
+  }
+
+  /** Get_Object_Info/Thumbnail/Object_Request (:41-51)：sub=05/07/06，sid + 对象ID */
+  private albumObjectByIdReq(sub: number, sid: number[], objId: number[]): number[] {
+    return this.buildAlbumRequest(sub, [...ALBUM_OBJ_TAG_SID, ...sid, ...ALBUM_OBJ_TAG_ID, ...objId]);
+  }
+
+  /** Get_Storage_Info_Request (:17-19)：00 09 80 00 08 02 3 9 1 4 <sid4> FF */
+  private albumStorageInfoReq(sid: number[]): number[] {
+    return this.buildAlbumRequest(0x02, [...ALBUM_OBJ_TAG_SID, ...sid]);
+  }
+
+  // 调用链间传递的 4 字节句柄（源码用 byte[] 存）
+  private albumSid: number[] = [];
+  private albumId: number[] = [];
+  private albumPhotoCount: number = 0;
+
+  /** GetStorageID（HitiPPR_GetStorageId.java:36-42/58-170）：
+   *  发 Get_Storage_Id → 应答 payload = [count:4][id0:4][id1:4]...
+   *  GetStorageID() 取第 0 个；无存储返回 -1。 */
   async getStorageId(): Promise<number> {
-    const resp = await this.transact(this.buildAlbumRequest(ALBUM_SUB_META, [0x01, 0x01, 0x01]), 7, 1500);
-    if (resp.length < 9 || !this.isSuccess(resp)) {
+    const resp = await this.transact(this.albumGetStorageIdReq(), 11, 2000);
+    if (resp.length < 11 || !this.isSuccess(resp)) {
       DebugLog.log(TAG, `GET_STORAGE_ID fail len=${resp.length}`);
+      this.albumSid = [];
       return -1;
     }
-    const sid = this.byteToInt(resp, 7, 2);
-    DebugLog.log(TAG, `GET_STORAGE_ID id=${sid}`);
+    const count: number = this.byteToInt(resp, 7, 4);
+    if (count <= 0 || resp.length < 15) {
+      DebugLog.log(TAG, `GET_STORAGE_ID count=${count} (no storage)`);
+      this.albumSid = [];
+      return -1;
+    }
+    const sid: number = this.byteToInt(resp, 11, 4); // 第 0 个 storageId（源码取 list[0]）
+    this.albumSid = this.intToBytes4(sid);
+    DebugLog.log(TAG, `GET_STORAGE_ID count=${count} sid=${sid}`);
     return sid;
   }
 
-  /** Get_AlbumMeta：读取相册元信息（照片总数）。tags: 01 01 <storageId> 02 01 01 */
+  /** GetAlbumMeta（HitiPPR_GetAlbumMeta.java:76-306）+ GetAlbumData 的照片计数部分：
+   *  ① Get_Object_Handle(sid, ALL_ID, {48,2}) 取 albumId 列表（m_AlbumIdNum=ByteToInt(payload,0,4)，
+   *     albumId 列表紧随其后每个 4 字节）；取第 0 个 albumId 存实例字段。
+   *  ② Get_Object_Number(sid, albumId, {56,1}) 取该相册照片数 m_iNumOfPhotoId=ByteToInt(payload,3,4)。
+   *  count 返回照片数（保持鸿蒙原接口语义：PrintAlbumPage 用它作为拉取上限）。 */
   async getAlbumMeta(storageId: number): Promise<AlbumMeta> {
     const meta: AlbumMeta = { ok: false, storageId: storageId, count: 0, raw: [] };
-    const req = this.buildAlbumRequest(ALBUM_SUB_META, [0x01, 0x01, storageId & 0xFF, 0x02, 0x01, 0x01]);
-    const resp = await this.transact(req, 7, 2000);
+    if (this.albumSid.length !== 4) {
+      this.albumSid = this.intToBytes4(storageId);
+    }
+    const req = this.albumObjectHandleReq(this.albumSid, ALBUM_ALL_ID, ALBUM_OBJ_ALBUM);
+    const resp = await this.transact(req, 11, 3000);
     meta.raw = resp;
-    if (resp.length < 8 || !this.isSuccess(resp)) {
+    if (resp.length < 11 || !this.isSuccess(resp)) {
+      DebugLog.log(TAG, `GET_ALBUM_META handle fail len=${resp.length}`);
       return meta;
     }
+    const albumNum: number = this.byteToInt(resp, 7, 4); // m_AlbumIdNum
+    if (albumNum <= 0 || resp.length < 15) {
+      DebugLog.log(TAG, `GET_ALBUM_META albumNum=${albumNum} (no album)`);
+      return meta;
+    }
+    const firstAlbum: number = this.byteToInt(resp, 11, 4);
+    this.albumId = this.intToBytes4(firstAlbum);
+
+    // ② 照片数：Get_Object_Number(sid, albumId, {56,1}) → ByteToInt(payload,3,4)
+    const numResp = await this.transact(
+      this.albumObjectNumberReq(this.albumSid, this.albumId, ALBUM_OBJ_PHOTO), 12, 3000);
+    if (numResp.length < 12 || !this.isSuccess(numResp)) {
+      DebugLog.log(TAG, `GET_ALBUM_META number fail len=${numResp.length}`);
+      return meta;
+    }
+    const photoCount: number = this.byteToInt(numResp, 7 + 3, 4);
+    this.albumPhotoCount = photoCount > 0 ? photoCount : 0;
     meta.ok = true;
-    // 计数一般位于标签 02 之后的双字节大端值
-    for (let i = 6; i + 3 < resp.length; i++) {
-      if (resp[i] === 0x02 && resp[i + 1] === 0x02) {
-        meta.count = this.byteToInt(resp, i + 2, 2);
-        break;
-      }
-    }
-    if (meta.count === 0 && resp.length >= 12) {
-      meta.count = this.byteToInt(resp, 8, 2);
-    }
-    if (meta.count < 0 || meta.count > 99999) {
-      meta.count = 0;
-    }
-    DebugLog.log(TAG, `GET_ALBUM_META sid=${storageId} ok=${meta.ok} count=${meta.count}`);
+    meta.count = this.albumPhotoCount;
+    DebugLog.log(TAG, `GET_ALBUM_META sid=${storageId} albumNum=${albumNum} firstAlbum=${firstAlbum} photoCount=${photoCount}`);
     return meta;
   }
 
-  /** Get_AlbumData：按页读取照片条目（索引/名称/大小）。tags: 01 01 <sid> 02 01 <page> 03 01 <count> */
+  /** GetAlbumData（HitiPPR_GetAlbumData.java:220-296 + GetThumbMeta.java:112-178）：
+   *  源码用 Get_Object_Handle(sid, albumId, {56,1}) 取该相册下的 photoId 列表
+   *  （HitiPPR_GetThumbMeta:114，count=ByteToInt(payload,0,4)，其后每个 4 字节一个 photoId），
+   *  这是列表中每个 photoId 句柄的真实来源。GetAlbumData 的 Get_Object_Handle_Range 仅取单个
+   *  photoId 供缩略图展示，不用于整表；故此处采用前者一次取全部。
+   *  返回 AlbumImage[]，index 承载 photoId 句柄以便后续按句柄取图。 */
   async getAlbumData(storageId: number, page: number, count: number): Promise<AlbumImage[]> {
-    const req = this.buildAlbumRequest(ALBUM_SUB_DATA,
-      [0x01, 0x01, storageId & 0xFF, 0x02, 0x01, page & 0xFF, 0x03, 0x01, count & 0xFF]);
-    const resp = await this.transact(req, 7, 3000);
     const list: AlbumImage[] = [];
-    if (resp.length < 12 || !this.isSuccess(resp)) {
+    if (this.albumSid.length !== 4) {
+      this.albumSid = this.intToBytes4(storageId);
+    }
+    if (this.albumId.length !== 4) {
       return list;
     }
-    // TLV 顺序解析：tag 03 = 索引, tag 04 = 大小, tag 05 = 名称(ASCII)
-    let i: number = 6;
-    let index: number = -1;
-    let size: number = 0;
-    let name: string = '';
-    while (i + 1 < resp.length) {
-      const tag: number = resp[i];
-      const len: number = resp[i + 1];
-      if (len === 0 || i + 2 + len > resp.length) {
-        i++;
-        continue;
-      }
-      if (tag === 0x03 && len === 1) {
-        index = resp[i + 2];
-      } else if (tag === 0x04 && len <= 4) {
-        size = this.byteToInt(resp, i + 2, len);
-      } else if (tag === 0x05) {
-        let s: string = '';
-        for (let k = 0; k < len; k++) {
-          const b = resp[i + 2 + k];
-          if (b >= 0x20 && b <= 0x7E) {
-            s += String.fromCharCode(b);
-          }
-        }
-        name = s;
-      }
-      if (index >= 0 && (size > 0 || name.length > 0)) {
-        list.push({ index: index, name: name.length > 0 ? name : `IMG_${index}`, size: size });
-        index = -1;
-        size = 0;
-        name = '';
-      }
-      i += 2 + len;
+    // Get_Object_Handle(sid, albumId, {56,1}) → photoId 列表
+    const resp = await this.transact(
+      this.albumObjectHandleReq(this.albumSid, this.albumId, ALBUM_OBJ_PHOTO), 11, 4000);
+    if (resp.length < 11 || !this.isSuccess(resp)) {
+      DebugLog.log(TAG, `GET_ALBUM_DATA handle fail len=${resp.length}`);
+      return list;
     }
-    DebugLog.log(TAG, `GET_ALBUM_DATA sid=${storageId} page=${page} count=${count} parsed=${list.length}`);
+    const total: number = this.byteToInt(resp, 7, 4); // count=ByteToInt(payload,0,4)
+    if (total <= 0) {
+      DebugLog.log(TAG, `GET_ALBUM_DATA total=${total}`);
+      return list;
+    }
+    // photoId 列表紧随 count 之后，每个 4 字节（源码 m_PhotoIdList 解析）
+    const want: number = Math.min(Math.max(count, 0), total, 512);
+    const start: number = Math.max(page, 0);
+    for (let i = start; i < Math.min(want, total); i++) {
+      const off: number = 11 + i * 4;
+      if (off + 4 > resp.length) {
+        break;
+      }
+      const photoId: number = this.byteToInt(resp, off, 4);
+      list.push({ index: photoId, name: `IMG_${i}`, size: 0 });
+    }
+    DebugLog.log(TAG, `GET_ALBUM_DATA total=${total} got=${list.length}`);
     return list;
   }
 
-  /** Get_ThumbMeta：读取缩略图大小（字节） */
+  /** GetThumbMeta（HitiPPR_GetThumbData.java case4-6）：
+   *  Get_Object_Info(sid, photoId) → size = ByteConvertUtility.getSize(payload)=ByteToInt(payload,4,4)。
+   *  返回 0 表示未知大小，调用方用默认 size 兜底。 */
   async getThumbMeta(storageId: number, index: number): Promise<number> {
-    const req = this.buildAlbumRequest(ALBUM_SUB_META, [0x01, 0x01, storageId & 0xFF, 0x03, 0x01, index & 0xFF]);
-    const resp = await this.transact(req, 9, 2000);
-    if (resp.length < 10 || !this.isSuccess(resp)) {
+    if (this.albumSid.length !== 4) {
+      this.albumSid = this.intToBytes4(storageId);
+    }
+    const photoId: number[] = this.intToBytes4(index);
+    const resp = await this.transact(
+      this.albumObjectByIdReq(0x05, this.albumSid, photoId), 12, 3000);
+    if (resp.length < 12 || !this.isSuccess(resp)) {
+      DebugLog.log(TAG, `GET_THUMB_META fail len=${resp.length}`);
       return 0;
     }
-    let size: number = 0;
-    let found: boolean = false;
-    for (let i = 6; i + 4 < resp.length; i++) {
-      if (resp[i] === 0x04 && resp[i + 1] === 0x04) {
-        size = this.byteToInt(resp, i + 2, 4);
-        found = true;
-        break;
-      }
-    }
-    if (!found) {
-      size = this.byteToInt(resp, 8, 4);
-    }
-    DebugLog.log(TAG, `GET_THUMB_META sid=${storageId} index=${index} size=${size}`);
+    // getSize(bArr) = ByteToInt(copyOfRange(bArr,4,8),0,4) → payload[4..8] → resp[11..15]
+    const size: number = this.byteToInt(resp, 7 + 4, 4);
+    DebugLog.log(TAG, `GET_THUMB_META index=${index} size=${size}`);
     return size;
   }
 
-  /** Get_ThumbData：读取缩略图 JPEG 数据 */
+  /** GetThumbData（HitiPPR_GetThumbData.java:271+）：Get_Thumbnail_Request(sid, photoId) */
   async getThumbData(storageId: number, index: number, size: number): Promise<Uint8Array | undefined> {
-    const req = this.buildAlbumRequest(ALBUM_SUB_DATA,
-      [0x01, 0x01, storageId & 0xFF, 0x02, 0x01, 0x01, 0x03, 0x01, index & 0xFF,
-        0x04, 0x04, (size >>> 24) & 0xFF, (size >>> 16) & 0xFF, (size >>> 8) & 0xFF, size & 0xFF]);
-    const resp = await this.transact(req, Math.min(size + 16, 60000), 6000);
+    if (this.albumSid.length !== 4) {
+      this.albumSid = this.intToBytes4(storageId);
+    }
+    const photoId: number[] = this.intToBytes4(index);
+    const resp = await this.transact(
+      this.albumObjectByIdReq(0x07, this.albumSid, photoId), Math.min(size + 32, 60000), 8000);
     const jpeg = this.extractJpeg(resp);
-    DebugLog.log(TAG, `GET_THUMB_DATA sid=${storageId} index=${index} size=${size} got=${jpeg?.length ?? 0}`);
+    DebugLog.log(TAG, `GET_THUMB_DATA index=${index} size=${size} got=${jpeg?.length ?? 0}`);
     return jpeg;
   }
 
-  /** Get_ImageData：读取原图 JPEG 数据 */
+  /** GetImageData（HitiPPR_GetImageData.java:127-279）：
+   *  Get_Storage_Info(sid) 探活后 Get_Object(sid, photoId)，响应提取 JPEG（SOI…EOI）。 */
   async getImageData(storageId: number, index: number, size: number): Promise<Uint8Array | undefined> {
-    const req = this.buildAlbumRequest(ALBUM_SUB_DATA,
-      [0x01, 0x01, storageId & 0xFF, 0x02, 0x01, 0x02, 0x03, 0x01, index & 0xFF,
-        0x04, 0x04, (size >>> 24) & 0xFF, (size >>> 16) & 0xFF, (size >>> 8) & 0xFF, size & 0xFF]);
-    const resp = await this.transact(req, Math.min(size + 16, 800000), 20000);
+    if (this.albumSid.length !== 4) {
+      this.albumSid = this.intToBytes4(storageId);
+    }
+    // 源码 case4 先 Get_Storage_Info(sid) 确认存储可读
+    const infoResp = await this.transact(this.albumStorageInfoReq(this.albumSid), 7, 3000);
+    if (!this.isSuccess(infoResp)) {
+      DebugLog.log(TAG, `GET_IMAGE_DATA storage info fail len=${infoResp.length}`);
+      return undefined;
+    }
+    const photoId: number[] = this.intToBytes4(index);
+    const resp = await this.transact(
+      this.albumObjectByIdReq(0x06, this.albumSid, photoId), Math.min(size + 64, 800000), 25000);
     const jpeg = this.extractJpeg(resp);
-    DebugLog.log(TAG, `GET_IMAGE_DATA sid=${storageId} index=${index} size=${size} got=${jpeg?.length ?? 0}`);
+    DebugLog.log(TAG, `GET_IMAGE_DATA index=${index} size=${size} got=${jpeg?.length ?? 0}`);
     return jpeg;
   }
 

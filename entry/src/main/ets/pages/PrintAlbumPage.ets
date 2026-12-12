@@ -24,7 +24,8 @@ interface AlbumThumb {
  * 对应原 App 的 HitiPPR_GetStorageId / GetAlbumMeta / GetAlbumData /
  * GetThumbMeta / GetThumbData / GetImageData 六个请求。
  * 注：一代「小俏印」无屏幕、无内置存储，该功能主要面向带屏/带卡机型；
- * 协议字节按 PPR 规范补全，未真机校验，打印机不支持时会给出明确提示。
+ * 协议字节已严格对齐反编译源码（HitiPPR_PrinterCommandNew 组 0x08 + 6 个 GetXxx 状态机），
+ * 但一代真机无内置存储无法实测，打印机不支持时会给出明确提示。
  */
 @Component
 export struct PrintAlbumPage {
@@ -303,7 +304,7 @@ export struct PrintAlbumPage {
         .margin({ bottom: 8 })
 
         // 实验性提示
-        Text('该功能读取打印机内置存储（带屏/带卡机型），报文按 PPR 规范补全，未经真机校验；一代小俏印无内置存储，可能不可用。')
+        Text('该功能读取打印机内置存储（带屏/带卡机型），协议已对齐安卓源码，但一代小俏印无内置存储、无法实测，可能不可用。')
           .fontSize(10)
           .fontColor(ThemeHelper.warnText(this.dark))
           .backgroundColor(ThemeHelper.warnBg(this.dark))
