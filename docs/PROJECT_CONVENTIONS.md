@@ -1,0 +1,49 @@
+# 项目约定：问题排查与修复方法
+
+> 适用范围：本项目（富士打印鸿蒙版）后续所有 bug 排查、行为答疑、功能修复。
+> 这是团队/个人长期约定，优先级高于临时性判断。
+
+## 一、核心方法：先源码，后 SDK
+
+遇到问题（断线、超时、状态不同步、配网、协议交互等）时，**按以下顺序**处理，不得反过来凭空设计：
+
+1. **先查安卓参考源码**，弄清原版行为与意图：
+   - 源码位置：`reference/android/sources/com/asdc/fushi/`
+   - 协议/命令层：`print/hiti/PHPrinterManager.java`、`print/hiti/PrinterUtil.java`、`print/hannto/PSPrinterManager.java`
+   - Wi-Fi/配网：`print/PrintWifiManager.java`、`ui/setting/RouteSettingsActivity.java`
+   - 连接状态机与掉线：`ui/MainActivity.java`（`getPrinterStatus()` / `onDisconnect()` / `onEventMainThread()`）
+   - 协议还原报告：`REVERSE_ENGINEERING.md`
+   - 先回答三个问题：原版在什么条件下触发？用什么信号判定（广播/轮询/回调）？有没有时序细节（延迟、去抖、重试次数）？
+
+2. **再查鸿蒙 SDK 是否有更优解**，不要盲目照搬安卓：
+   - SDK 声明位置：`$DEVECO_SDK_HOME/.../ets/api/@ohos.*.d.ts`（本机 `/root/harmony-sdk/command-line-tools/sdk/default/openharmony/ets/api/`）
+   - 关注 `@ohos.wifiManager.d.ts`、`@ohos.net.socket.d.ts`、`@ohos.photoAccessHelper` 等
+   - 对照 `@permission` / `@since` / `@syscap` / `@throws`：安卓靠系统权限或广播能做到的事，鸿蒙三方应用**未必有权限**。照搬前先确认权限是否声明、是否普通应用可申请。
+   - 若鸿蒙有更贴合的 API（事件订阅、同步读取、系统能力），优先用鸿蒙原生能力；若没有，用等效机制实现并注明差异。
+
+3. **落地时把"源码依据 + SDK 依据 + 权限/版本约束"写进代码注释**，方便后来者追溯，避免重复踩坑。
+
+### 为什么要这样
+- 安卓源码是已量产验证的行为基准，很多"看似多余的等待/去抖/重试"其实对应真机时序坑，鸿蒙照搬或直接简化都会出问题。
+- 但鸿蒙不是安卓：权限模型、socket 行为、Wi-Fi 事件、后台定时器冻结机制都不同；SDK 常提供比"照搬轮询"更优的事件/同步 API。
+- 结论：**源码定语义，SDK 定实现方式**；两者冲突时以权限可申请、真机可验证的一方为准，并在注释里说明取舍。
+
+## 二、已确立的行为基准（源码 + SDK 对照结论）
+
+### 1. 断线判定（直连 / 路由模式统一，源码不分模式）
+- 源码：`PrintWifiManager.NetworkConnectChangedReceiver` 监听 `android.net.wifi.STATE_CHANGE`，`DISCONNECTED` → 2s `disconnectTimer` → `WIFI_DISCONNECT` 事件 → `MainActivity.onEventMainThread` → `onDisconnect()`。
+- 源码：`MainActivity$34.getPrinterStatus()` 3s 轮询，仅在返回 `"获取信息超时"` 时 `connectTimeOutNumber++`，`>=10` 两阶段（先 `discoverWlanDevice` 重建，再 `onDisconnect`+停定时器）。
+- 鸿蒙实现：`Index.ets` 用 `wifiConnectionChange`（对应 STATE_CHANGE）+ 1.5s 状态轮询；路由模式关机会话半开、无 WiFi 广播，靠 `noResponse`（RX len=0）连续 2 次快速判离线。
+
+### 2. 配网切路由后对旧网关的无效重连（2026-12-12 修复）
+- **源码做法**（`RouteSettingsActivity`）：点保存 → `openInfraMode()` 下发 Configure_Infra 命令 → 回调 `setWifiModeDone()` 里做三件事：① 起线程 `doDisconnWhenModifyMode()` → `PrintWifiManager.disconnectWifi()`（`removeNetwork` + `disconnect` 主动断开手机 WiFi）② `isConnecting = false` ③ `stopCommand()` + `finish()` 结束页面。即：**主动断网 + 停连接状态 + 停命令 + 关页面**，从源头杜绝守护层继续对旧网关发探测。
+- **鸿蒙 SDK 对照**：`wifiManager.disconnect()` 从 API 15 起可用（`@ohos.wifiManager.d.ts:493`），但需 `ohos.permission.SET_WIFI_INFO` + (`MANAGE_WIFI_CONNECTION` / `MANAGE_ENTERPRISE_WIFI_CONNECTION`)，这些是 system_basic 级权限，三方应用拿不到；当前清单只声明了 `GET_WIFI_INFO`。因此**不能照搬源码的主动断网**。
+- **鸿蒙等效实现**：切网命令（`Configure_Infra_NetWork_Setting_Request`, mode=1）成功后开启 12s "旧网关抑制窗口"（`PrinterDiscovery.suppressLegacyGateway()`），窗口内 `openSession()` 对 `192.168.5.1` 一律拒绝；`Index.checkConnection()` 在窗口内直接判离线；收到 `wifiConnectionChange connected=1`（手机连上新 WiFi）立即 `clearLegacyGatewaySuppression()`。窗口只作超时兜底。
+
+### 3. 断线显示慢（2026-12-12 修复）
+- 源码最快路径是 WiFi 广播（2s 去抖），不是轮询。鸿蒙需同时监听 `wifiConnectionChange`（连接态，0/1）而非只监听 `wifiStateChange`（WiFi 开关态）；路由模式关机无广播时用 `noResponse` 快速路径补齐。
+
+## 三、构建相关提醒
+- 本地 hvigor 版本与 `hvigor/hvigor-config.json5` 的 `hvigorVersion` schema 不兼容：构建前需临时移除该字段、构建后还原（不要提交还原前的中间态）。
+- 新增 `DebugLog.log(...)` **必须单行**：`tools/strip_debug.py` 只剥离单行日志调用，跨行调用会导致 release 构建失败（"跨行日志调用，无法安全剥离"）。
+- 每次构建产出 debug + release 两份，版本文件各自 +1；构建失败时 `strip_debug.py` 的临时裁剪可能未还原，提交前用 `git status` 确认工作树只含预期改动。

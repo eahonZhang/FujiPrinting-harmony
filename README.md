@@ -29,6 +29,7 @@ fuji-print-harmony/
 ├── build.sh                              # ★ 一键构建两份未签名 HAP（debug 调试包 + release 正式包，见 BUILD_VARIANT）
 ├── tools/                                # 构建工具：日志剥离脚本（strip_debug.py + DebugLog.release.ets）+ 双版本计数文件（version-debug.txt / version-release.txt）
 ├── REVERSE_ENGINEERING.md                # ★ APK 协议参考分析报告
+├── docs/PROJECT_CONVENTIONS.md           # ★ 项目约定：排查/修复先查安卓源码再查鸿蒙 SDK
 └── entry/src/main/
     ├── module.json5                      # 权限声明（网络/Wi-Fi/蓝牙/位置/相册）
     ├── resources/base/                   # 字符串、颜色、图标
