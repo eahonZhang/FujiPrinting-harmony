@@ -2,7 +2,7 @@
 
 一个用 **ArkTS / ArkUI** 编写的 HarmonyOS NEXT 应用工程，高保真复刻了「富士打印」安卓版的三个主要界面，并通过 **参考安卓版实现了 PPR 打印协议**，串通了「选照片 → JPEG 转码 → 发送打印任务」的完整链路。
 
-> **产物命名规则**：`fuji-print-v<版本号>-build<时间戳>-unsigned.hap`，每次构建自动带版本号（`AppScope/app.json5` 的 `versionName`）与秒级时间戳，不会重名；另有软链 `fuji-print-latest.hap` 始终指向最新产物。直接运行 `./build.sh` 即可一键构建，无需手动拼命令。
+> **产物命名规则**：`./build.sh` 每次默认构建**两份**未签名 HAP——调试包 `fuji-print-v<版本>-debug-build<时间戳>-unsigned.hap` 与正式包 `fuji-print-v<版本>-release-build<时间戳>-unsigned.hap`，版本号取自 `AppScope/app.json5` 的 `versionName`，加秒级时间戳不会重名。软链 `fuji-print-debug-latest.hap` / `fuji-print-release-latest.hap` 分别指向各自最新包，`fuji-print-latest.hap` 默认指向正式包。详见「二、双包构建」。
 >
 > 编译环境：HarmonyOS Command Line Tools（SDK API 26 + hvigor 6.26.4 + JDK 21），完整复现步骤见下方「二」。
 >
@@ -21,12 +21,13 @@
 ```
 fuji-print-harmony/
 ├── AppScope/
-│   ├── app.json5                         # 应用包名/版本（当前 0.0.35）
+│   ├── app.json5                         # 应用包名/版本（当前 0.0.46）
 │   └── resources/base/media/app_icon.png # 应用图标
 ├── build-profile.json5                   # 构建配置（SDK 26，无签名配置 → 未签名 HAP）
 ├── hvigor/hvigor-config.json5            # hvigor 6.26.4 + modelVersion 6.0.0
 ├── hvigorfile.ts / oh-package.json5      # 构建脚本与依赖
-├── build.sh                              # ★ 一键构建未签名 HAP（带版本号+时间戳，支持 BUILD_MODE=release）
+├── build.sh                              # ★ 一键构建两份未签名 HAP（debug 调试包 + release 正式包，见 BUILD_VARIANT）
+├── tools/                                # 正式包日志剥离脚本（strip_debug.py + DebugLog.release.ets）
 ├── REVERSE_ENGINEERING.md                # ★ APK 协议参考分析报告
 └── entry/src/main/
     ├── module.json5                      # 权限声明（网络/Wi-Fi/蓝牙/位置/相册）
@@ -87,8 +88,41 @@ fuji-print-harmony/
 - JDK：Temurin/OpenJDK 21（华为云镜像）
 - npm 源：`registry=npmmirror` + `@ohos:registry=repo.harmonyos.com`（pnpm 只在前者，@ohos 包只在后者）
 
-编译产物：`entry/build/default/outputs/default/entry-default-unsigned.hap`，由 `./build.sh` 自动复制为带版本号+时间戳的 `fuji-print-v<版本>-build<时间戳>-unsigned.hap` 到项目内 `dist/`（可用 `DIST_DIR` 环境变量覆盖输出目录），并在同目录维护一个指向最新产物的软链 `fuji-print-latest.hap`。release 模式（`BUILD_MODE=release bash build.sh`）产物名额外带 `-release` 标记，两者均为未签名 HAP。
-HAP 内含 `ets/modules.abc`（ArkTS 字节码 218KB）、`module.json`、`resources.index` 等标准结构，`unzip -t` 校验通过。
+编译产物：`entry/build/default/outputs/default/entry-default-unsigned.hap`，由 `./build.sh` 自动复制为带版本号+时间戳的 HAP 到项目内 `dist/`（可用 `DIST_DIR` 环境变量覆盖输出目录）。HAP 内含 `ets/modules.abc`（ArkTS 字节码）、`module.json`、`resources.index` 等标准结构，`unzip -t` 校验通过。
+
+### 双包构建（v0.0.46 起）
+
+`./build.sh` 每次默认构建**两份功能完全一致、仅调试能力不同**的未签名 HAP：
+
+| 变体 | 产物名 | 日志 | 默认日志开关 | `modules.abc` |
+| --- | --- | --- | --- | --- |
+| debug 调试包 | `fuji-print-v<版本>-debug-build<时间戳>-unsigned.hap` | 保留全部 `DebugLog` 调用 + 设置页调试开关/导出入口 | 开启（可在设置里关） | 约 1.5 MB |
+| release 正式包 | `fuji-print-v<版本>-release-build<时间戳>-unsigned.hap` | 构建期剥离全部日志调用与调试 UI，`DebugLog` 替换为空实现，零开销 | 无（日志代码不存在） | 约 0.8 MB |
+
+正式包的剥离由 `tools/strip_debug.py` 完成：构建时临时删除所有单行 `DebugLog.log/section` 调用、删除 `#debug-ui-begin … #debug-ui-end` 标记的调试 UI 块、用 `tools/DebugLog.release.ets` 空实现替换 `utils/DebugLog.ets`，构建后自动还原源码。`build.sh` 用 `trap` 保证还原，仓库源码始终保持"默认关闭日志"的干净态。
+
+**使用方式**：
+
+```bash
+# 一次打两份（默认）—— debug + release 各一，产物带版本号 + 时间戳
+./build.sh
+
+# 只打其中一种（BUILD_VARIANT: both | debug | release）
+BUILD_VARIANT=debug   ./build.sh   # 仅调试包
+BUILD_VARIANT=release ./build.sh   # 仅正式包
+
+# 覆盖输出目录（默认项目内 dist/）
+DIST_DIR=/path/to/out ./build.sh
+
+# 使用 DevEco/Hvigor 原生的 debug/release 构建模式（非双变体，仅单次）
+BUILD_MODE=release ./build.sh
+```
+
+产物软链：`fuji-print-debug-latest.hap` / `fuji-print-release-latest.hap` 分别指向各自最新包；`fuji-print-latest.hap` 默认指向正式包（若本次只打了 debug 则指向 debug）。
+
+> 注意：两份包 `bundleName` 相同、不能同时安装，换包需先卸载；调试包"默认开启"仅对全新安装生效（若已持久化过 `debugEnabled=false`，升级后仍按旧偏好走，需手动打开）。
+
+> 环境变量：`DEVECO_SDK_HOME`（命令行工具 sdk 路径）与 `JAVA_HOME`（JDK 21）需先配置，完整配置见下方「复现步骤」。
 
 ### 复现步骤（命令行，无 DevEco）
 
@@ -113,6 +147,11 @@ npm install -g pnpm
 # 4. 安装依赖 + 构建
 cd fuji-print-harmony
 ohpm install --all
+
+# 推荐：一键打双包（debug + release 两份，产物自动带版本号/时间戳到 dist/）
+./build.sh
+
+# 或：仅想验证单包编译，用原生 hvigorw
 hvigorw clean --no-daemon
 hvigorw assembleHap --mode module -p product=default -p module=entry@default -p buildMode=debug --no-daemon
 # 产物：entry/build/default/outputs/default/entry-default-unsigned.hap
