@@ -103,11 +103,10 @@ export struct ConnectPrinterPage {
     void this.discovery.getCurrentNetworkMode().then((res: CurrentNetworkMode) => {
       const onHotspot: boolean = this.discovery.isOnPrinterHotspot();
       const routeOn: boolean = res.mode >= 0 ? (res.mode === 1) : !onHotspot;
-      // 顺带把打印机当前连接的家用 WiFi SSID 读回，供路由器设置页回填（源码 mSSID 链路）。
-      // 仅在 Infra 模式下写：AP 模式下该 SSID 是打印机自身热点名，不能覆盖用户保存的家用 WiFi。
-      if (res.mode === 1 && res.ssid.length > 0) {
-        AppStorage.setOrCreate('routerSsid', res.ssid);
-      }
+      // 注意（严格对齐源码）：FF02 读回的 ssid 是打印机「当前连接的网络」，源码仅用于
+      // 开关/判断，从不回填输入框——路由器设置页输入框来自本地 route_info（用户自己填的），
+      // 打印机 WiFi 设置页输入框来自 mSSID（FF00 读回的打印机热点名）。
+      // 早期版本曾把这里的 ssid 写进 routerSsid，导致 ap 页串味显示家用 WiFi 名，已撤销。
       AppStorage.setOrCreate('routeEnabled', routeOn);
       DebugLog.log('ConnectPrinter', `afterConnected 回填 routeEnabled=${routeOn} mode=${res.mode} ssid="${res.ssid}" onHotspot=${onHotspot}`);
       // 对齐安卓 getSettingInfo：再从打印机读回其存储的网络凭据（FF 00 五步状态机）。

@@ -84,13 +84,23 @@ export struct WifiPage {
   }
 
   aboutToAppear(): void {
-    // 源码 RouteSettingsActivity.getHistoryRouterInfo() / WifiSettingsActivity ssidCache：
-    // 从本地回填上次填写的家里路由器 SSID/密码，不读取打印机模式来设置开关。
-    this.ssid = (AppStorage.get('routerSsid') as string) ?? '';
-    this.password = (AppStorage.get('routerPwd') as string) ?? '';
+    // 两个模式的 SSID 来源严格对齐源码、互不串味：
+    // - router 模式（RouteSettingsActivity.getHistoryRouterInfo:74-78）：从本地 route_info
+    //   回填用户上次填的家用路由器 SSID/密码。
+    // - ap 模式（WifiSettingsActivity.java:61/98）：ssidCache 来自 MainActivity.mSSID，
+    //   即 FF00 Get_NetWork_Info 读回的「打印机自身热点名」，密码不预填（源码密码框为空）。
+    //   绝不能读 routerSsid（那是家用 WiFi 历史），否则打印机 WiFi 设置页会错误显示家用 WiFi 名。
+    if (this.isRouter()) {
+      this.ssid = (AppStorage.get('routerSsid') as string) ?? '';
+      this.password = (AppStorage.get('routerPwd') as string) ?? '';
+    } else {
+      this.ssid = (AppStorage.get('printerStoredSsid') as string) ?? '';
+      this.password = '';
+    }
     this.statusText = '';
     DebugLog.log('WifiPage', `aboutToAppear mode=${this.mode} ssid="${this.ssid}" pwdLen=${this.password.length} routeEnabled=${this.routeEnabled}`);
-    // ap 模式预填 ssidCache；router 模式源码不发任何读取命令，绝不用于推断 routeEnabled。
+    // ap 模式：若连接时未读到热点名，兜底用 getNetworkInfo() 现读（readCurrent 内已有非空守卫）。
+    // router 模式源码不发读取命令，也绝不用于推断 routeEnabled。
     this.readCurrent();
   }
 
