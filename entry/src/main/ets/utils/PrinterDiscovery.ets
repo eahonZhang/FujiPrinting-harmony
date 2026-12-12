@@ -366,19 +366,50 @@ export class PrinterDiscovery {
   }
 
   /**
-   * v0.0.42：判断本机当前是否连在「打印机自身热点」（AP 直连模式）。
-   * 打印机热点网关固定 192.168.5.1（PRINGO_PRINTER_IP），手机连上后由热点 DHCP
-   * 分到 192.168.5.x，故本机 IPv4 前三段为 192.168.5 即是热点模式。
-   * 用途：热点模式下 mDNS 组播常被隔离（安卓端需 MulticastLock 才收得到），开头
-   * 应立即协议探测网关；家用 WiFi 则相反，开头探测只会徒劳报 Operation in progress。
+   * 判断本机当前是否连在「打印机自身热点」（AP 直连模式）。用于决定 mDNS 扫描时
+   * 是否在开头立即协议探测网关（热点下 mDNS 组播常被隔离，安卓需 MulticastLock）。
    *
-   * 【保守降级，两侧都不会错】
-   *  - 读不到/异常 → 返回 false，退回家用 WiFi 路径（6s 窗口末仍兜底探测，不漏设备）；
-   *  - 若家用路由器恰也用 192.168.5.x（误判为热点）→ 开头多一次协议级探测，但
-   *    probePrinterByProtocol 要求认证+状态双应答，非打印机通不过 → 不会误加幽灵设备。
-   * getIpInfo() 是 @throws 同步 API，必须 try/catch，否则 ArkTS 报 "may throw" 警告。
+   * 【严格对齐源码，SSID 优先 + IP 段降级 + 协议兜底】
+   *  - 安卓从不用手机 IP 段判热点，而是当前 WiFi SSID 与打印机热点名比较
+   *    （MainActivity.getWifiName / getConnectWifi().getSSID().equals(printssid)）。
+   *    这样即使家用路由器也用 192.168.5.x 网段，只要 SSID 不是打印机热点名就不会误判。
+   *  - 冷启动无 SSID 基准/读不到 SSID 时，降级到 IP 段（旧行为）；并始终保留
+   *    probePrinterByProtocol 认证+状态双应答兜底，非打印机通不过 → 不会误加幽灵设备。
+   * getIpInfo()/getLinkedInfoSync() 均为 @throws 同步 API，必须 try/catch。
    */
+  /** 读取当前连接的 WiFi SSID，严格对齐安卓 MainActivity.getWifiName()：
+   *   getConnectionInfo().getSSID().replaceAll("\"","")
+   * 鸿蒙用 wifiManager.getLinkedInfoSync().ssid（API 18+，本项目 SDK26）；
+   * SDK 更优：同步调用，权限仅需已声明的 GET_WIFI_INFO。读不到返回空串，由调用方降级。 */
+  private readCurrentSsid(): string {
+    try {
+      const info: wifiManager.WifiLinkedInfo = wifiManager.getLinkedInfoSync();
+      const raw: string = (info === undefined || info.ssid === undefined) ? '' : info.ssid;
+      return raw.split('"').join('').trim();
+    } catch (_e) {
+      return '';
+    }
+  }
+
+  /** 打印机自身热点 SSID 基准（对齐安卓 printssid/mSSID）。
+   *  仅在【直连网关 192.168.5.1 认证成功】时记录当时的当前 SSID —— 那一刻手机必然连着
+   *  打印机热点，基准最可靠。不可用 getStoredNetworkCredential 读回的 SSID 作基准：
+   *  路由模式下它可能是家用 WiFi 名，会污染判断。冷启动无基准时降级 IP 段，直连成功后自动补齐。 */
+  private printerHotspotSsid: string = '';
+
   isOnPrinterHotspot(): boolean {
+    // 源码对齐：安卓从不用手机 IP 判热点，而是 SSID 比较
+    // （MainActivity getConnectWifi().getSSID().equals("\"" + printssid + "\"")、
+    //  PrintWifiManager.connectPrinterWifi()）。SSID 权威：家用网关即便恰是 192.168.5.x，
+    //  当前 SSID 是家用 WiFi 名 ≠ 打印机热点名 → 不再误判。
+    const current: string = this.readCurrentSsid();
+    if (this.printerHotspotSsid.length > 0 && current.length > 0) {
+      const bySsid: boolean = (current === this.printerHotspotSsid);
+      DebugLog.log(TAG, `isOnPrinterHotspot by SSID current="${current}" base="${this.printerHotspotSsid}" -> ${bySsid}`);
+      return bySsid;
+    }
+    // 降级：基准未建立（冷启动/读不到 SSID）时用 IP 段旁证，
+    // 保留协议级认证兜底（probePrinterByProtocol 双应答，非打印机通不过）。
     try {
       const info: wifiManager.IpInfo = wifiManager.getIpInfo();
       // ipAddress 是 32 位有符号数：192.x 首字节>127，直接看会是负数，>>>0 转无符号再取字节
@@ -387,7 +418,7 @@ export class PrinterDiscovery {
       const b2: number = (ip >>> 16) & 0xFF;
       const b3: number = (ip >>> 8) & 0xFF;
       const hotspot: boolean = (b1 === 192 && b2 === 168 && b3 === 5);
-      DebugLog.log(TAG, `isOnPrinterHotspot ${b1}.${b2}.${b3}.${ip & 0xFF} -> ${hotspot}`);
+      DebugLog.log(TAG, `isOnPrinterHotspot by IP ${b1}.${b2}.${b3}.${ip & 0xFF} -> ${hotspot} (no SSID baseline)`);
       return hotspot;
     } catch (err) {
       DebugLog.log(TAG, `isOnPrinterHotspot getIpInfo FAIL ${JSON.stringify(err)} -> false(home path)`);
@@ -828,6 +859,16 @@ export class PrinterDiscovery {
         return false;
       }
       this.sessionKey = key;
+      // 直连网关认证成功 → 此刻手机必连打印机热点，记录其 SSID 作为后续 isOnPrinterHotspot 基准
+      // （对齐安卓 PRINTER_CONNECT 事件存 mSSID / 配网存 printssid）。路由模式地址不记录，
+      // 避免把家用 WiFi 名误当热点基准。
+      if (printer.address === PRINGO_PRINTER_IP) {
+        const ssid: string = this.readCurrentSsid();
+        if (ssid.length > 0) {
+          this.printerHotspotSsid = ssid;
+          DebugLog.log(TAG, `record printerHotspotSsid="${ssid}" (直连认证成功)`);
+        }
+      }
       DebugLog.log(TAG, `openSession OK ${key}`);
       return true;
     });

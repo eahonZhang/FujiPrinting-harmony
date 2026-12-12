@@ -43,6 +43,20 @@
 ### 3. 断线显示慢（2026-12-12 修复）
 - 源码最快路径是 WiFi 广播（2s 去抖），不是轮询。鸿蒙需同时监听 `wifiConnectionChange`（连接态，0/1）而非只监听 `wifiStateChange`（WiFi 开关态）；路由模式关机无广播时用 `noResponse` 快速路径补齐。
 
+### 4. 判断"手机是否连在打印机热点"——必须用 SSID，不能用手机 IP 段（2026-12-13 修复）
+- **源码**：从不用手机 IP 判热点，而是当前 WiFi SSID 与打印机热点名比较：
+  - `MainActivity.getWifiName()` = `getConnectionInfo().getSSID().replaceAll("\"","")`；
+  - `MainActivity` NFC/配网流程 `getConnectWifi().getSSID().equals("\"" + printssid + "\"")`；
+  - `PrintWifiManager.connectPrinterWifi()` = `isWifiConnected() && ssid.equals(当前SSID)`。
+  - `printssid`/`mSSID` 由配网/NFC/连接成功(`PRINTER_CONNECT`)/读回设置(`getSettingInfo`)时记录。
+- **为什么不能用 IP 段**：`192.168.5.x` 只是打印机热点 DHCP 的默认网段；家用路由器也可能用同网段，届时 IP 段判断会把家用 WiFi 误判成打印机热点。
+- **鸿蒙 SDK**（更优）：`wifiManager.getLinkedInfoSync().ssid`（API 18+，本项目 26）同步读取，权限仅需已声明的 `GET_WIFI_INFO`，对标源码 `getWifiName()`。
+- **落地**：`PrinterDiscovery.isOnPrinterHotspot()` 改为 **SSID 优先 + IP 段降级 + 协议兜底**：
+  - SSID 基准 `printerHotspotSsid` 仅在直连网关 `192.168.5.1` 认证成功时记录当时 SSID（那一刻必在热点；不可用 `getStoredNetworkCredential()` 读回值，路由模式下它可能是家用 WiFi 名，会污染基准）；
+  - 有基准且当前 SSID 可读 → 以 SSID 相等为准；冷启动无基准时降级 IP 段；
+  - 始终保留 `probePrinterByProtocol` 认证+状态双应答兜底，非打印机通不过握手，不会误加幽灵设备。
+  - 3 个调用点（openSession 守卫、扫描开头探测、6s 兜底探测）自动受益。
+
 ## 三、构建相关提醒
 - 本地 hvigor 版本与 `hvigor/hvigor-config.json5` 的 `hvigorVersion` schema 不兼容：构建前需临时移除该字段、构建后还原（不要提交还原前的中间态）。
 - 新增 `DebugLog.log(...)` **必须单行**：`tools/strip_debug.py` 只剥离单行日志调用，跨行调用会导致 release 构建失败（"跨行日志调用，无法安全剥离"）。
