@@ -375,17 +375,20 @@ export struct AlbumPickerPage {
     try {
       const helper = photoAccessHelper.getPhotoAccessHelper(this.context);
       const pred = new dataSharePredicates.DataSharePredicates();
-      // 只排除视频（media_type=IMAGE），不再限制扩展名。
+      // 取全部媒体后在代码层排除视频、放开全部静态图片格式。
       // 依据：ArkUI Image 组件原生支持 PNG/JPG/JPEG/BMP/SVG/WEBP/GIF/HEIF/TIFF
       // （SDK image.d.ts:371，HEIF 无版本门槛），ImageSource 另支持 heic 解码(12+)，
       // 本项目 compatibleSdkVersion=26.0.0 全覆盖。
       // 源码 LocalImageHelper 过滤 jpg/jpeg/png 是安卓 BitmapFactory/Glide 的历史边界，
       // 鸿蒙端无此限制；若照搬会把相机 HEIF 照片全部漏掉。真正解码失败的记录由
       // PhotoGridCell.onError 显示占位（对齐源码 error 图语义），不会黑块。
-      pred.equalTo('media_type', photoAccessHelper.PhotoType.IMAGE);
+      // predicates 只用 orderByDesc，与 0.0.60（真机确认能加载）完全一致，消除参数风险。
+      // 0.0.61 起额外加了 file_extension fetchColumn + media_type equalTo，
+      // 真机 getAssets 抛 13900020 Invalid argument → 整个相册读不到，报「获取相册信息失败」。
+      // 过滤改为代码层：循环内用合法列 media_type 排除视频；扩展名从 display_name 解析。
       pred.orderByDesc('date_added');
       const opts: photoAccessHelper.FetchOptions = {
-        fetchColumns: ['uri', 'date_added', 'display_name', 'relative_path', 'file_extension'],
+        fetchColumns: ['uri', 'date_added', 'display_name', 'relative_path', 'media_type'],
         predicates: pred
       };
       const result = await helper.getAssets(opts);
@@ -400,13 +403,27 @@ export struct AlbumPickerPage {
       const extStat: Map<string, number> = new Map<string, number>();
       for (let i = 0; i < assets.length; i++) {
         const asset = assets[i];
+        // 代码层排除视频（等价于源码只取图片）：media_type 是合法列，1=IMAGE 2=VIDEO。
+        try {
+          const mt = asset.get('media_type');
+          if (typeof mt === 'number' && mt !== photoAccessHelper.PhotoType.IMAGE) {
+            continue;
+          }
+        } catch (_e) {
+          // 取不到 media_type 时保留（默认视为图片）
+        }
         // 仅记录格式分布用于诊断（HEIF/HEIC 占比等），不再按扩展名剔除。
+        // 扩展名从合法列 display_name 解析（file_extension 非 PhotoKeys 列，会触发 13900020）。
         // HEIF 等格式 ArkUI Image 原生可解码；个别损坏/不支持项由 Image.onError 兜底。
         try {
-          const e = asset.get('file_extension');
-          if (typeof e === 'string') {
-            const ext: string = (e as string).toLowerCase();
-            extStat.set(ext, (extStat.get(ext) ?? 0) + 1);
+          const dn = asset.get('display_name');
+          if (typeof dn === 'string') {
+            const name: string = dn as string;
+            const dot: number = name.lastIndexOf('.');
+            if (dot >= 0 && dot < name.length - 1) {
+              const ext: string = name.substring(dot + 1).toLowerCase();
+              extStat.set(ext, (extStat.get(ext) ?? 0) + 1);
+            }
           }
         } catch (_e) {
           // 忽略取扩展名失败
