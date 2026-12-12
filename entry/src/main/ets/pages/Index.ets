@@ -92,6 +92,8 @@ struct Index {
   @StorageLink('pickerReturnPage') pickerReturnPage: string = 'print';
   @StorageLink('editReturnPage') editReturnPage: string = 'print';
   @StorageLink('previewBackPage') previewBack: string = 'print';
+  // 清洁模式返回来源：设置页/维护页均可进入，点返回回到进入处（不再写死维护页）
+  @StorageLink('cleanModeReturn') cleanModeReturn: string = 'settings';
   // 唯一深浅色驱动源，直接对齐 legado3-harmony：页面所有配色读 @StorageLink('appDarkMode')。
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
   // 主题切换强制重建开关（保留双保险：状态变量刷新 + 子树重建）
@@ -163,6 +165,7 @@ struct Index {
     AppStorage.setOrCreate('composeReturnPage', 'compose');
     AppStorage.setOrCreate('webReturn', 'home');
     AppStorage.setOrCreate('albumReturn', 'settings');
+    AppStorage.setOrCreate('cleanModeReturn', 'settings');
 
     AppStorage.setOrCreate('pickedUris', [] as string[]);
     AppStorage.setOrCreate('editedUri', '');
@@ -498,8 +501,9 @@ struct Index {
       // 源码各 Activity.mBackClick → finish()，返回侧栏设置页
       target = 'settings';
     } else if (from === 'cleanMode') {
-      // CleanModeActivity.mBackClick 完成后回主页；此处按来源维护页返回
-      target = 'maintenance';
+      // 清洁模式可从设置页或维护页进入，点返回回到进入处（记录来源，不再写死维护页）。
+      // 清洁完成后 next() 已自行置 home，这里只处理未完成引导时的顶部返回。
+      target = this.cleanModeReturn.length > 0 ? this.cleanModeReturn : 'settings';
     } else if (from === 'photoPreview') {
       // PhotoPreviewActivity.mBackClick → finish()，返回选图页
       target = 'album';

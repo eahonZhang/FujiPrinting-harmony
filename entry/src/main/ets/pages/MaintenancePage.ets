@@ -33,6 +33,13 @@ export struct MaintenancePage {
 
   private discovery: PrinterDiscovery = PrinterDiscovery.getInstance();
 
+  aboutToAppear(): void {
+    // 进入维护页主动读一次打印机状态：otherwise statusText 停在初始值「未连接打印机」，
+    // 即使打印机已连接也会显示假象（右侧「正在从打印机提取数据」实为刷新按钮，非状态提示）。
+    // 与 WifiPage/PrintPage 等页面一致，进页面即刷新，读回失败时保留本地值不阻塞。
+    void this.readStatus();
+  }
+
   private printer(): FoundPrinter {
     return {
       name: this.selectedModel,
@@ -247,7 +254,10 @@ export struct MaintenancePage {
       // 源码 MainActivity:1030 clean_mode_layout → CleanModeActivity（4 步引导后才下发清洁）。
       // 描述与动作文案全部取自 strings.xml，不再使用自造说明。
       this.actionRow(PrinterText.CLEAN_MODE, PrinterText.CLEAN_MODE_HINT, PrinterText.DETERMINE,
-        () => { this.currentPage = 'cleanMode'; })
+        () => {
+          AppStorage.setOrCreate('cleanModeReturn', 'maintenance');
+          this.currentPage = 'cleanMode';
+        })
       this.actionRow(PrinterText.PAPER_JAM_TITLE, PrinterText.PAPER_JAM_WAITING, PrinterText.DETERMINE,
         () => { this.fixPaperJam(); })
       this.actionRow(PrinterText.RESET, PrinterText.ERROR_PRINTER_CHECKED, PrinterText.DETERMINE,
