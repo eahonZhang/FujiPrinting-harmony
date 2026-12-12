@@ -2,7 +2,7 @@
 
 一个用 **ArkTS / ArkUI** 编写的 HarmonyOS NEXT 应用工程，高保真复刻了「富士打印」安卓版的三个主要界面，并通过 **参考安卓版实现了 PPR 打印协议**，串通了「选照片 → JPEG 转码 → 发送打印任务」的完整链路。
 
-> **产物命名规则**：`./build.sh` 每次默认构建**两份**未签名 HAP——调试包 `fuji-print-v<版本>-debug-build<时间戳>-unsigned.hap` 与正式包 `fuji-print-v<版本>-release-build<时间戳>-unsigned.hap`，版本号取自 `AppScope/app.json5` 的 `versionName`，加秒级时间戳不会重名。软链 `fuji-print-debug-latest.hap` / `fuji-print-release-latest.hap` 分别指向各自最新包，`fuji-print-latest.hap` 默认指向正式包。详见「二、双包构建」。
+> **产物命名规则**：`./build.sh` 每次默认构建**两份**未签名 HAP——调试包 `fuji-print-v<0.0.xx>-debug-build<时间戳>-unsigned.hap` 与正式包 `fuji-print-v<1.0.xx>-release-build<时间戳>-unsigned.hap`，版本号取各自版本文件（`tools/version-debug.txt` / `tools/version-release.txt`，构建后自动 +1），加秒级时间戳不会重名。软链 `fuji-print-debug-latest.hap` / `fuji-print-release-latest.hap` 分别指向各自最新包，`fuji-print-latest.hap` 默认指向正式包。详见「二、双包构建」。
 >
 > 编译环境：HarmonyOS Command Line Tools（SDK API 26 + hvigor 6.26.4 + JDK 21），完整复现步骤见下方「二」。
 >
@@ -27,7 +27,7 @@ fuji-print-harmony/
 ├── hvigor/hvigor-config.json5            # hvigor 6.26.4 + modelVersion 6.0.0
 ├── hvigorfile.ts / oh-package.json5      # 构建脚本与依赖
 ├── build.sh                              # ★ 一键构建两份未签名 HAP（debug 调试包 + release 正式包，见 BUILD_VARIANT）
-├── tools/                                # 正式包日志剥离脚本（strip_debug.py + DebugLog.release.ets）
+├── tools/                                # 构建工具：日志剥离脚本（strip_debug.py + DebugLog.release.ets）+ 双版本计数文件（version-debug.txt / version-release.txt）
 ├── REVERSE_ENGINEERING.md                # ★ APK 协议参考分析报告
 └── entry/src/main/
     ├── module.json5                      # 权限声明（网络/Wi-Fi/蓝牙/位置/相册）
@@ -91,6 +91,15 @@ fuji-print-harmony/
 编译产物：`entry/build/default/outputs/default/entry-default-unsigned.hap`，由 `./build.sh` 自动复制为带版本号+时间戳的 HAP 到项目内 `dist/`（可用 `DIST_DIR` 环境变量覆盖输出目录）。HAP 内含 `ets/modules.abc`（ArkTS 字节码）、`module.json`、`resources.index` 等标准结构，`unzip -t` 校验通过。
 
 ### 双包构建（v0.0.46 起）
+
+**双版本独立叠加**：两套版本各自计数、互不干扰，版本文件里存的是"本次要构建的版本"，构建成功后自动 `patch + 1` 写回，作为下次版本。
+
+| 变体 | 版本文件 | 版本规则 | versionCode 编码 | 示例 |
+| --- | --- | --- | --- | --- |
+| debug 调试包 | `tools/version-debug.txt` | `0.0.xx`（当前从 0.0.47 起） | `10000000 + patch` | `0.0.47` → `10000047` |
+| release 正式包 | `tools/version-release.txt` | `1.0.xx`（首个正式版 1.0.0） | `20000000 + patch` | `1.0.0` → `20000000` |
+
+> 例：打一次双包后，debug 版本文件从 `0.0.47` 变 `0.0.48`，release 从 `1.0.0` 变 `1.0.1`。构建时临时把版本注入 `AppScope/app.json5`，构建后还原；`versionCode` 两套数量级不同（1 千万 / 2 千万），正式版始终高于调试版，覆盖安装无 versionCode 回退问题。`app.json5` 里保留的 `0.0.46` 只是源码基准值，实际版本以两个版本文件为准。
 
 `./build.sh` 每次默认构建**两份功能完全一致、仅调试能力不同**的未签名 HAP：
 
