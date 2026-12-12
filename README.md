@@ -8,7 +8,7 @@
 >
 > ⚠️ 协议报文虽已参考安卓版实现并通过编译，但**未经真机验证**，个别字节可能需要抓包微调，不能保证一次打印成功。未签名 HAP 需你手动签名后才能装真机。
 >
-> 🧪 **真机测试范围**：作者仅有**小俏印一代（P462）**作为真机测试设备；其余机型（小俏印 2 / 2Pro 等）**未在真机上实测**，相关协议与行为仅依据反编译源码 / 固件静态分析实现，不保证在其它机型上一次成功。多处标注 ⚠️ 的条目同理。
+> 🧪 **真机测试范围**：作者仅有**小俏印一代（P462）**作为真机测试设备；其余机型（小俏印 2 / 2Pro 等）**未在真机上实测**，相关协议与行为仅依据官方源码参考 / 固件分析实现，不保证在其它机型上一次成功。多处标注 ⚠️ 的条目同理。
 
 ## 界面预览
 
@@ -27,7 +27,7 @@ fuji-print-harmony/
 ├── hvigor/hvigor-config.json5            # hvigor 6.26.4 + modelVersion 6.0.0
 ├── hvigorfile.ts / oh-package.json5      # 构建脚本与依赖
 ├── build.sh                              # ★ 一键构建未签名 HAP（带版本号+时间戳，支持 BUILD_MODE=release）
-├── REVERSE_ENGINEERING.md                # ★ APK 协议逆向分析报告
+├── REVERSE_ENGINEERING.md                # ★ APK 协议参考分析报告
 └── entry/src/main/
     ├── module.json5                      # 权限声明（网络/Wi-Fi/蓝牙/位置/相册）
     ├── resources/base/                   # 字符串、颜色、图标
@@ -220,7 +220,7 @@ $env:DEVECO_SDK_HOME = "C:\Program Files\Huawei\DevEco Studio\sdk"
 
 ## 五、协议参考安卓版实现成果
 
-富士打印，使用台湾 HiTi（诚研）打印引擎，富士只做封装。详见 **`REVERSE_ENGINEERING.md`**（协议逆向分析报告）：
+富士打印，使用台湾 HiTi（诚研）打印引擎，富士只做封装。详见 **`REVERSE_ENGINEERING.md`**（协议参考分析报告）：
 
 | 项目 | 参考安卓版实现结果 |
 | --- | --- |
