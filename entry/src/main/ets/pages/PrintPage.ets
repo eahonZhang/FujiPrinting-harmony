@@ -9,7 +9,7 @@ import { NavBar } from '../components/NavBar';
 import { LiveViewHelper } from '../utils/LiveViewHelper';
 import { NotificationHelper } from '../utils/NotificationHelper';
 import { DebugLog } from '../utils/DebugLog';
-import { PrinterText } from '../utils/PrinterErrors';
+import { PrinterText, isPaperJamError } from '../utils/PrinterErrors';
 import { I2Switch } from '../utils/I2Switch';
 import { AmbientLight } from '../components/AmbientLight';
 import { ImmersiveHelper } from '../utils/ImmersiveHelper';
@@ -348,6 +348,46 @@ export struct PrintPage {
   }
 
   /**
+   * 卡纸处理弹窗：严格对齐安卓 PrintActivity.jamPaperProcess(:988-1013)。
+   * 打印出错且 IsPaperJamErrorType(message) 为真时弹出，正文 PAPER_JAM_MESSAGE，
+   * 唯一按钮「自动排出」→ phPrinterManager.jamPaperPrecess()（= Paper_Jam_Run，鸿蒙 recoverPaperJam）。
+   * 排纸完成回调 PaperJamDone(:818-824) 显示 jamPaper_done 后再 recovery()（= errorRecovery）。
+   */
+  private async handlePaperJam(): Promise<void> {
+    try {
+      const res: promptAction.ShowDialogSuccessResponse = await promptAction.showDialog({
+        title: PrinterText.PAPER_JAM_TITLE,
+        message: PrinterText.PAPER_JAM_MESSAGE,
+        buttons: [{ text: PrinterText.JAM_PAPER_AUTO, color: '#E60012' }]
+      });
+      if (res.index !== 0) {
+        return;
+      }
+    } catch (_e) {
+      return;
+    }
+    // 对齐 :1003-1007：startAnimation + printState=jamPaper_doing + 禁用打印 + jamPaperPrecess
+    this.statusText = PrinterText.JAMPAPER_DOING;
+    this.printState = PrinterText.JAMPAPER_DOING;
+    try {
+      if (!(await this.discovery.openSession(this.currentPrinter()))) {
+        this.statusText = PrinterText.CONNECT;
+        return;
+      }
+      const ok: boolean = await this.discovery.recoverPaperJam();
+      if (ok) {
+        // PaperJamDone(:818-824) → jamPaper_done + recovery()
+        this.statusText = PrinterText.JAMPAPER_DONE;
+        await this.discovery.errorRecovery();
+      } else {
+        this.statusText = PrinterText.CONNECT;
+      }
+    } catch (_e) {
+      this.statusText = PrinterText.CONNECT;
+    }
+  }
+
+  /**
    * 打印前等待打印机空闲（对齐安卓 MobileUtility.When_Printer_Is_Busy:542-568 与
    * HitiPPR_GetPSC:247-265：printerStatus!=1 或 busy 标志置位即视为忙，
    * 忙时延后重查 RE_CHECK_IF_BUSY，不直接下发）。
@@ -481,9 +521,17 @@ export struct PrintPage {
     } else {
       this.phase = 'error';
       // 错误文案直接取自源码错误码映射（PrinterErrors.ets / strings.xml），不臆造、不重复拼接
-      this.statusText = result.error.length > 0 ? result.error : this.discovery.lastPrintError;
+      const errText: string = result.error.length > 0 ? result.error : this.discovery.lastPrintError;
+      this.statusText = errText;
       // 源码 :756/:766/:786/:936/:951/:967 把 message（错误码描述串）直接写入 printState
-      this.printState = this.statusText;
+      this.printState = errText;
+      // 对齐 PrintActivity.ErrorOccur/ErrorOccurDuetoPrinter(:762-799)：无论何种错误都先静默
+      // recovery()（= errorRecovery / Error_Recovery_Request），再做类型判断。
+      void this.discovery.errorRecovery();
+      // :770/:788 IsPaperJamErrorType(message) 为真 → jamPaperProcess() 弹「卡纸→自动排出」对话框。
+      if (isPaperJamError(errText)) {
+        void this.handlePaperJam();
+      }
     }
     // 实况窗：打印结束（完成/中断）
     LiveViewHelper.finish(result.done, result.printed, result.total);

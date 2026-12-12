@@ -361,6 +361,10 @@ export class PrinterText {
   static readonly JAMPAPER_DONE: string = '排纸完成';
   /** jamPaper_doing —— :1004 */
   static readonly JAMPAPER_DOING: string = '正在排纸';
+  /** jamPaper_auto —— PrintActivity.jamPaperProcess 卡纸弹窗唯一按钮，strings.xml:276 */
+  static readonly JAM_PAPER_AUTO: string = '自动排出';
+  /** PAPER_JAM_MESSAGE —— PrintActivity.jamPaperProcess 卡纸弹窗正文，strings.xml:109 */
+  static readonly PAPER_JAM_MESSAGE: string = '卡纸！请按如下步骤操作：\n1.打开打印机顶盖.\n2.取出色带.\n3.关闭打印机顶盖.\n4.点击"自动排纸"按钮.\n排纸完成后请将色带装回.\n如问题未解决，请联系经销商';
   /** shear —— 四套编辑布局的剪切 tab */
   static readonly SHEAR: string = '剪切';
   /** printer_template —— local_album_edit_layout / activity_id_photo_edit_layout 的「拼图」 */
@@ -502,6 +506,15 @@ export function getErrorMSG(desc: string): string {
 /** 判断错误描述串是否是"请取走照片"(0001)，对齐安卓 contains(ERROR_CODE_PRINTER_0001) */
 export function isRemovePhotoError(desc: string): boolean {
   return desc.includes('0001');
+}
+
+/** 判断是否卡纸类错误，严格对齐 HitiPPR_PaperJamRun.IsPaperJamErrorType(:291-296)：
+ *  文案含 050 / 051 / 0301 / 0600 即视为卡纸。用于打印出错时是否弹「卡纸→自动排出」对话框。 */
+export function isPaperJamError(desc: string): boolean {
+  if (desc.length === 0) {
+    return false;
+  }
+  return desc.includes('050') || desc.includes('051') || desc.includes('0301') || desc.includes('0600');
 }
 
 /** 供测试断言：错误码表条目数 */
