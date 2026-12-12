@@ -95,6 +95,18 @@ export struct ConnectPrinterPage {
         AppStorage.setOrCreate('autoOffSec', sec);
       }
     });
+    // 连接成功后按「手机当前网段」回填路由器模式开关，回显打印机真实工作模式。
+    // 真机日志实证的判断依据：
+    //   - 直连/AP 模式：手机连打印机热点 192.168.5.x → isOnPrinterHotspot=true → 开关关
+    //   - 路由/Infra 模式：手机连家用 WiFi（如 192.168.21.x）、经 mDNS 同网段发现打印机
+    //     → isOnPrinterHotspot=false → 开关开
+    // 源码 RouteSettingsActivity 的开关本是本地偏好、不从打印机读；这里补足运行时回显，
+    // 避免「打印机已是路由模式但开关显示关、点配网误下发 Configure_AP(0) 切回直连」。
+    // 只用网段旁证、不发新协议命令，失败/异常最坏退化为开关关（与改动前一致），不影响配网主链路。
+    // 注：家用路由器恰用 192.168.5.x 时会漏判为关，概率低；不因此误开、不破坏直连流程。
+    const onHotspot: boolean = this.discovery.isOnPrinterHotspot();
+    AppStorage.setOrCreate('routeEnabled', !onHotspot);
+    DebugLog.log('ConnectPrinter', `afterConnected 回填 routeEnabled=${!onHotspot} onHotspot=${onHotspot}`);
   }
 
   onPermResult(): void {
