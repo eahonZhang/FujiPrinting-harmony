@@ -135,6 +135,7 @@ export struct ComposePage {
     if (this.composeMode === 'template') {
       AppStorage.setOrCreate('pickerMax', 9);
       AppStorage.setOrCreate('pickerReturnPage', 'templatePreview');
+      AppStorage.setOrCreate('pickerBackPage', 'compose');   // 从合成页进选图，返回合成页
       AppStorage.setOrCreate('pickerTitle', PrinterText.SELECT_PHOTOS);
       this.currentPage = 'album';
       return;
@@ -216,6 +217,7 @@ export struct ComposePage {
   private openPicker(need: number): void {
     AppStorage.setOrCreate('pickerMax', need);
     AppStorage.setOrCreate('pickerReturnPage', 'compose');
+    AppStorage.setOrCreate('pickerBackPage', 'compose');   // 从合成页进选图，返回合成页
     AppStorage.setOrCreate('pickerTitle', `${need}${PrinterText.PHOTOS_UNIT}`);
     this.currentPage = 'album';
   }

@@ -30,8 +30,6 @@ export struct CleanModePage {
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void { this.themeTick += 1; }
   @StorageLink('currentPage') currentPage: string = 'cleanMode';
-  // 进入来源（设置页/维护页），点返回时回到进入处，不再写死维护页
-  @StorageLink('cleanModeReturn') cleanModeReturn: string = 'settings';
   @State step: number = 1;                 // 源码 step（1..5）
   @State statusText: string = '';
   @State finished: boolean = false;        // isCleanFinished
@@ -97,8 +95,9 @@ export struct CleanModePage {
         dark: this.dark,
         fontSize: 18,
         onBack: () => {
-          // 回到进入清洁模式的来源页（设置页或维护页），与系统返回键 handleBack 一致
-          this.currentPage = this.cleanModeReturn.length > 0 ? this.cleanModeReturn : 'settings';
+          // 源码 CleanModeActivity.mBackClick（:152-159）→ startActivity(MainActivity) 回主页；
+          // 与系统返回键 handleBack 的 cleanMode 分支一致。
+          this.currentPage = 'home';
         }
       })
 

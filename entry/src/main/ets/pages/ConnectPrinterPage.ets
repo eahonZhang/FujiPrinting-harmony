@@ -62,6 +62,7 @@ export struct ConnectPrinterPage {
       // 与 Index.gotoMode 一致：源码 general_printing → LocalAlbumActivity → PhotoPreviewActivity
       AppStorage.setOrCreate('pickerMax', 9);
       AppStorage.setOrCreate('pickerReturnPage', 'photoPreview');
+      AppStorage.setOrCreate('pickerBackPage', 'home');   // 一般打印从主页进，选图页返回主页
       AppStorage.setOrCreate('pickerTitle', PrinterText.SELECT_PHOTOS);
       this.currentPage = 'album';
     } else if (mode === '拼图打印') {
@@ -77,6 +78,7 @@ export struct ConnectPrinterPage {
       this.composeMode = 'template';
       AppStorage.setOrCreate('pickerMax', 9);
       AppStorage.setOrCreate('pickerReturnPage', 'templatePreview');
+      AppStorage.setOrCreate('pickerBackPage', 'home');   // 模板打印从主页进，选图页返回主页
       AppStorage.setOrCreate('pickerTitle', PrinterText.SELECT_PHOTOS);
       this.currentPage = 'album';
     } else {

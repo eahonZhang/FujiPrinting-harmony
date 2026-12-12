@@ -134,6 +134,7 @@ export struct PuzzleSelectPage {
     AppStorage.setOrCreate('puzzleTemplateName', item.name);
     AppStorage.setOrCreate('pickerMax', item.num);
     AppStorage.setOrCreate('pickerReturnPage', 'puzzleEdit');
+    AppStorage.setOrCreate('pickerBackPage', 'puzzleSelect');   // 从拼图模板页进选图，返回拼图模板页
     AppStorage.setOrCreate('pickerTitle', `${item.num}${PrinterText.PHOTOS_UNIT}`);
     this.currentPage = 'album';
   }

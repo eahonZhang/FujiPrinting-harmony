@@ -102,6 +102,38 @@ export struct SettingsPage {
     return true;
   }
 
+  /** 卡纸恢复：源码 CleanModeActivity 的 recovery() 链；维护页功能上移到设置页 */
+  private async fixPaperJam(): Promise<void> {
+    if (!this.requireConnected()) { return; }
+    ImmersiveHelper.showToast(PrinterText.JAMPAPER_DOING);
+    try {
+      if (!(await this.discovery.openSession(this.pickerPrinter()))) {
+        ImmersiveHelper.showToast(PrinterText.CONNECT);
+        return;
+      }
+      const ok = await this.discovery.recoverPaperJam();
+      ImmersiveHelper.showToast(ok ? PrinterText.JAMPAPER_DONE : PrinterText.CONNECT);
+    } catch (_e) {
+      ImmersiveHelper.showToast(PrinterText.CONNECT);
+    }
+  }
+
+  /** 错误重置：源码 CleanModeActivity/PintActivity 的 errorRecovery() 链 */
+  private async recoverError(): Promise<void> {
+    if (!this.requireConnected()) { return; }
+    ImmersiveHelper.showToast(PrinterText.PLEASE_WAIT);
+    try {
+      if (!(await this.discovery.openSession(this.pickerPrinter()))) {
+        ImmersiveHelper.showToast(PrinterText.CONNECT);
+        return;
+      }
+      const ok = await this.discovery.errorRecovery();
+      ImmersiveHelper.showToast(ok ? PrinterText.ERROR_PRINTER_CHECKED : PrinterText.CONNECT);
+    } catch (_e) {
+      ImmersiveHelper.showToast(PrinterText.CONNECT);
+    }
+  }
+
   /** 源码 router_setting_layout:1151-1163 仅一代机(printerType==1)要求 isConnecting，2Pro 走 BLE 配网不拦。 */
   private isGen1(): boolean {
     return this.selectedModel.includes('一代');
@@ -316,17 +348,18 @@ export struct SettingsPage {
             }
             .width('100%')
             .onClick(() => { this.currentPage = 'addDate'; })
-            // 鸿蒙补充「打印机维护」聚合入口（源码无独立维护页，鸿蒙将 CleanMode/卡纸/错误恢复
-            // 聚合为 MaintenancePage）。此前维护页仅靠「清洁模式返回」才可达，改「从哪进回哪」后
-            // 需独立入口，否则卡纸恢复/错误重置无处可进。
+            // 卡纸恢复 / 错误重置：源码属 CleanMode 与打印错误流程，无独立维护页入口。
+            // 按源码精神把这两项直接做成设置页动作项（不再经不可达的 MaintenancePage）。
             Row() {
-              this.RowItem('打印机维护', '', true)
+              this.RowItem(PrinterText.PAPER_JAM_TITLE, '', true)
             }
             .width('100%')
-            .onClick(() => {
-              if (!this.requireConnected()) { return; }
-              this.currentPage = 'maintenance';
-            })
+            .onClick(() => { void this.fixPaperJam(); })
+            Row() {
+              this.RowItem(PrinterText.RESET, '', true)
+            }
+            .width('100%')
+            .onClick(() => { void this.recoverError(); })
             // 隐藏「剩余色带提醒设置」：activity_printer_settings.xml:37 ribbon_reminding_layout
             // android:visibility="gone"，且 MainActivity 全文无 setVisibility(0) → 源码恒隐藏。
             // ColorBandRemindActivity 作为不可达但完整实现的本地页保留，不再提供菜单入口。
@@ -337,7 +370,6 @@ export struct SettingsPage {
             .width('100%')
             .onClick(() => {
               if (!this.requireConnected()) { return; }
-              AppStorage.setOrCreate('cleanModeReturn', 'settings');
               this.currentPage = 'cleanMode';
             })
             // 隐藏「打印机固件降级」：update_layout_roll 源码 visibility="gone"（:46），

@@ -216,6 +216,7 @@ export struct PrintPage {
     }
     AppStorage.setOrCreate('pickerMax', remain);
     AppStorage.setOrCreate('pickerReturnPage', 'print');
+    AppStorage.setOrCreate('pickerBackPage', 'print');   // 从打印设置页进选图，返回打印页
     AppStorage.setOrCreate('pickerTitle', PrinterText.SELECT_PHOTO);
     this.currentPage = 'album';
   }

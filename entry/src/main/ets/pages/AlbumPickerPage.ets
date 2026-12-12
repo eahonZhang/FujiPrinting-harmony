@@ -41,6 +41,7 @@ export struct AlbumPickerPage {
   @StorageLink('currentPage') currentPage: string = 'print';
   @StorageLink('pickerMax') pickerMax: number = 9;
   @StorageLink('pickerReturnPage') pickerReturnPage: string = 'print';
+  @StorageLink('pickerBackPage') pickerBackPage: string = 'home';
   @StorageLink('pickerTitle') pickerTitle: string = PrinterText.SELECT_PHOTOS;
   @StorageLink('selectedModel') selectedModel: string = '小俏印 2Pro';
   @StorageLink('isConnected') isConnected: boolean = false;
@@ -312,7 +313,7 @@ export struct AlbumPickerPage {
         fontSize: 17,
         rightText: `${PrinterText.COMPLETE}(${this.selected.length}/${this.pickerMax})`,
         rightHighlight: this.selected.length > 0,
-        onBack: () => { this.currentPage = this.pickerReturnPage; },
+        onBack: () => { this.currentPage = this.pickerBackPage; },
         onRight: () => { this.done(); }
       })
       .width('100%')

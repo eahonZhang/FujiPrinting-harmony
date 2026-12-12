@@ -96,7 +96,8 @@ export struct TemplatePreviewPage {
         dark: this.dark,
         fontSize: 18,
         rightText: PrinterText.NEXT_STEP,
-        onBack: () => { this.currentPage = 'home'; },
+        // 源码 PhotoPreviewActivity.mBackClick=finish() → 回选图页（album）；与系统返回键一致
+        onBack: () => { this.currentPage = 'album'; },
         onRight: () => { void this.next(); }
       })
 

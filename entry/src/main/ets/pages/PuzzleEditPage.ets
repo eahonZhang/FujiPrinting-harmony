@@ -171,6 +171,7 @@ export struct PuzzleEditPage {
     AppStorage.setOrCreate('puzzleReplaceMode', true);
     AppStorage.setOrCreate('pickerMax', 1);
     AppStorage.setOrCreate('pickerReturnPage', 'puzzleEdit');
+    AppStorage.setOrCreate('pickerBackPage', 'puzzleEdit');   // 从拼图编辑页进选图，返回拼图编辑页
     AppStorage.setOrCreate('pickerTitle', PrinterText.TOAST_SELECT_PHOTO);
     this.currentPage = 'album';
   }

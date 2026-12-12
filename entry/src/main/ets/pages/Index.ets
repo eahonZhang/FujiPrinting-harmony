@@ -90,10 +90,12 @@ struct Index {
   @StorageLink('webReturn') webReturn: string = 'home';
   @StorageLink('albumReturn') albumReturn: string = 'settings';
   @StorageLink('pickerReturnPage') pickerReturnPage: string = 'print';
+  // 选图页「返回」目标，与 pickerReturnPage「选完图前进」目标分离：
+  // 源码 LocalAlbumActivity.mBackClick=finish() 回来源（主页链即 home）；
+  // 打印页/合成页/拼图页换图时由各入口改写为来源页，避免两语义共用造成 album↔照片预览循环。
+  @StorageLink('pickerBackPage') pickerBackPage: string = 'home';
   @StorageLink('editReturnPage') editReturnPage: string = 'print';
   @StorageLink('previewBackPage') previewBack: string = 'print';
-  // 清洁模式返回来源：设置页/维护页均可进入，点返回回到进入处（不再写死维护页）
-  @StorageLink('cleanModeReturn') cleanModeReturn: string = 'settings';
   // 唯一深浅色驱动源，直接对齐 legado3-harmony：页面所有配色读 @StorageLink('appDarkMode')。
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
   // 主题切换强制重建开关（保留双保险：状态变量刷新 + 子树重建）
@@ -165,7 +167,7 @@ struct Index {
     AppStorage.setOrCreate('composeReturnPage', 'compose');
     AppStorage.setOrCreate('webReturn', 'home');
     AppStorage.setOrCreate('albumReturn', 'settings');
-    AppStorage.setOrCreate('cleanModeReturn', 'settings');
+    AppStorage.setOrCreate('pickerBackPage', 'home');
 
     AppStorage.setOrCreate('pickedUris', [] as string[]);
     AppStorage.setOrCreate('editedUri', '');
@@ -463,7 +465,9 @@ struct Index {
     } else if (from === 'web') {
       target = this.webReturn.length > 0 ? this.webReturn : 'home';
     } else if (from === 'album') {
-      target = this.pickerReturnPage.length > 0 ? this.pickerReturnPage : 'print';
+      // 源码 LocalAlbumActivity.mBackClick=finish() → 回进入选图页的来源页（主页链为 home）。
+      // 必须与「选完图前进目标」pickerReturnPage 分开，否则一般打印会 album↔照片预览循环。
+      target = this.pickerBackPage.length > 0 ? this.pickerBackPage : 'home';
     } else if (from === 'edit') {
       target = this.editReturnPage.length > 0 ? this.editReturnPage : 'print';
     } else if (from === 'connect') {
@@ -501,9 +505,9 @@ struct Index {
       // 源码各 Activity.mBackClick → finish()，返回侧栏设置页
       target = 'settings';
     } else if (from === 'cleanMode') {
-      // 清洁模式可从设置页或维护页进入，点返回回到进入处（记录来源，不再写死维护页）。
-      // 清洁完成后 next() 已自行置 home，这里只处理未完成引导时的顶部返回。
-      target = this.cleanModeReturn.length > 0 ? this.cleanModeReturn : 'settings';
+      // 源码 CleanModeActivity.mBackClick（:152-159）：仅 isCleanFinished 时 startActivity(MainActivity)
+      // → 回主页；未完成无响应。鸿蒙统一为返回主页，与完成后的 next() 行为一致。
+      target = 'home';
     } else if (from === 'photoPreview') {
       // PhotoPreviewActivity.mBackClick → finish()，返回选图页
       target = 'album';
@@ -529,6 +533,7 @@ struct Index {
       // → PhotoPreviewActivity → PrintPreViewActivity → PrintActivity
       AppStorage.setOrCreate('pickerMax', 9);
       AppStorage.setOrCreate('pickerReturnPage', 'photoPreview');
+      AppStorage.setOrCreate('pickerBackPage', 'home');   // 一般打印从主页进，选图页返回主页
       AppStorage.setOrCreate('pickerTitle', PrinterText.SELECT_PHOTOS);
       this.currentPage = 'album';
     } else if (mode === '拼图打印') {
@@ -544,6 +549,7 @@ struct Index {
       this.composeMode = 'template';
       AppStorage.setOrCreate('pickerMax', 9);           // FunctionConstant.PhotoAllowSelectNumber = 9
       AppStorage.setOrCreate('pickerReturnPage', 'templatePreview');
+      AppStorage.setOrCreate('pickerBackPage', 'home');   // 模板打印从主页进，选图页返回主页
       AppStorage.setOrCreate('pickerTitle', PrinterText.SELECT_PHOTOS);
       this.currentPage = 'album';
     }

@@ -254,10 +254,7 @@ export struct MaintenancePage {
       // 源码 MainActivity:1030 clean_mode_layout → CleanModeActivity（4 步引导后才下发清洁）。
       // 描述与动作文案全部取自 strings.xml，不再使用自造说明。
       this.actionRow(PrinterText.CLEAN_MODE, PrinterText.CLEAN_MODE_HINT, PrinterText.DETERMINE,
-        () => {
-          AppStorage.setOrCreate('cleanModeReturn', 'maintenance');
-          this.currentPage = 'cleanMode';
-        })
+        () => { this.currentPage = 'cleanMode'; })
       this.actionRow(PrinterText.PAPER_JAM_TITLE, PrinterText.PAPER_JAM_WAITING, PrinterText.DETERMINE,
         () => { this.fixPaperJam(); })
       this.actionRow(PrinterText.RESET, PrinterText.ERROR_PRINTER_CHECKED, PrinterText.DETERMINE,
