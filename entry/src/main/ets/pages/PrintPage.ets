@@ -349,13 +349,18 @@ export struct PrintPage {
   /**
    * 打印前等待打印机空闲（对齐安卓 MobileUtility.When_Printer_Is_Busy:542-568 与
    * HitiPPR_GetPSC:247-265：printerStatus!=1 或 busy 标志置位即视为忙，
-   * 忙时延后 2s 重查 RE_CHECK_IF_BUSY，不直接下发）。
-   * 这里做有上限的等待，避免打印机长期不空闲时永久卡住：最多 10 次 × 2s = 20s。
+   * 忙时延后重查 RE_CHECK_IF_BUSY，不直接下发）。
+   *
+   * v0.0.43 抖动退避：固件证实存在作业队列与 busy（JOB_STILL_ON_QUEUE / ABD_BUSY），
+   * 若两台手机同时读到空闲后提交，固定 2s 重查会让它们步调一致地再次撞 busy。
+   * 改用指数退避 + 随机抖动打散重试时刻：2s → 3s → 4.5s → 6.75s → 封顶 8s，
+   * 每次再叠加 0~500ms 抖动。最多 10 次，超时即放弃并提示，不会永久卡住。
    * 返回 true=可继续打印；false=超时仍忙，已给出 PrinterText.BUSY 提示。
    */
   private async waitWhileBusy(): Promise<boolean> {
     const MAX_RECHECK: number = 10;
-    const INTERVAL_MS: number = 2000;
+    const BASE_INTERVAL_MS: number = 2000;
+    const MAX_INTERVAL_MS: number = 8000;
     for (let i = 0; i < MAX_RECHECK; i++) {
       const st: PrinterStatus = await this.discovery.getPrinterStatus();
       // 对齐安卓 GetPSC:249-265：status=1(待机)且 busy 位未置才是空闲。
@@ -365,10 +370,14 @@ export struct PrintPage {
         DebugLog.log(TAG, `BUSY wait cleared at recheck=${i} code=${st.statusCode} busy=${st.busy}`);
         return true;
       }
-      DebugLog.log(TAG, `BUSY wait ${i + 1}/${MAX_RECHECK} code=${st.statusCode} busy=${st.busy}`);
+      // 指数退避封顶 8s + 0~500ms 抖动，避免多客户端同步重试再次撞车
+      const backoff: number = Math.min(BASE_INTERVAL_MS * Math.pow(1.5, i), MAX_INTERVAL_MS);
+      const jitter: number = Math.floor(Math.random() * 501);
+      const delay: number = Math.round(backoff) + jitter;
+      DebugLog.log(TAG, `BUSY wait ${i + 1}/${MAX_RECHECK} code=${st.statusCode} busy=${st.busy} delay=${delay}ms`);
       this.statusText = PrinterText.PRINT_BUSY;
       await new Promise<void>((resolve: () => void): void => {
-        setTimeout(resolve, INTERVAL_MS);
+        setTimeout(resolve, delay);
       });
     }
     this.statusText = PrinterText.BUSY;
