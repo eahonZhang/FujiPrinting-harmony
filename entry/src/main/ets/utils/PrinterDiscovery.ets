@@ -268,6 +268,14 @@ export class PrinterDiscovery {
    *  仅当 switchNetPending=true 时写入，避免污染普通事务。 */
   private switchNetPending: boolean = false;
   private switchNetResponse: number[] = [];
+  /** 切网抑制窗口截止时间戳（Date.now()+ms）。
+   *  真机日志：Configure_Infra 成功返回后，打印机主动 close socket，但手机 IP 仍短暂停在
+   *  192.168.5.x（热点 DHCP 尚未释放、家里 WiFi 尚未连上），此时 openSession 的
+   *  isOnPrinterHotspot() 守卫失效，守护层会对旧网关 192.168.5.1 反复重连：
+   *  AUTH 无应答→6.5s connect 硬超时残留，期间还误判过一次 isConnected=false。
+   *  切网成功后置此窗口，窗口内一律拒绝旧网关建连；由守护层在 wifiConnectionChange
+   *  连上新 WiFi 后清除（clearLegacyGatewaySuppression），并保留超时兜底。 */
+  private suppressLegacyGatewayUntil: number = 0;
   /** 作业号：对齐安卓 JobInfo.<init> 里 shJobId=0（SendPhoto 初始化阶段也置 0）。
    *  旧值 1 无源码依据；各打印事务均用此值，保持一致。 */
   private jobId: number = 0;
@@ -385,6 +393,26 @@ export class PrinterDiscovery {
       DebugLog.log(TAG, `isOnPrinterHotspot getIpInfo FAIL ${JSON.stringify(err)} -> false(home path)`);
       return false;
     }
+  }
+
+  /** 切网成功后开启旧网关抑制窗口：窗口内 openSession 拒绝连 192.168.5.1。
+   *  时长取 12s，覆盖真机日志观察到的 ~3.5s 切网空档并留足余量；WiFi 切换完成后
+   *  由守护层 early-clear，不会实际等满。 */
+  suppressLegacyGateway(ms: number = 12000): void {
+    this.suppressLegacyGatewayUntil = Date.now() + ms;
+    DebugLog.log(TAG, `suppressLegacyGateway ON until +${ms}ms`);
+  }
+
+  /** 手机已连上新 WiFi：立即解除旧网关抑制，恢复正常建连判定。 */
+  clearLegacyGatewaySuppression(): void {
+    if (this.suppressLegacyGatewayUntil !== 0) {
+      this.suppressLegacyGatewayUntil = 0;
+      DebugLog.log(TAG, 'suppressLegacyGateway CLEARED (wifi connected)');
+    }
+  }
+
+  isLegacyGatewaySuppressed(): boolean {
+    return Date.now() < this.suppressLegacyGatewayUntil;
   }
 
   /** 直连热点模式：网关固定 192.168.5.1:54321。
@@ -766,8 +794,11 @@ export class PrinterDiscovery {
     // 此时手机已不在打印机热点，去连该网关必然失败且系统 socket 会挂死
     // （真机日志：Operation in progress + connect 无结束日志 → connectLock 永久锁死）。
     // 直接拒绝这种无效建连，等守护 markOffline 后由用户重新搜索新地址。
-    if (printer.address === PRINGO_PRINTER_IP && !this.isOnPrinterHotspot()) {
-      DebugLog.log(TAG, `openSession SKIP stale hotspot address ${key} (not on printer hotspot)`);
+    // 切网窗口内手机 IP 可能尚未从 192.168.5.x 切走，isOnPrinterHotspot() 仍为 true，
+    // 单靠它守卫会漏判；叠加抑制窗口，切网成功后一律暂拒旧网关建连。
+    if (printer.address === PRINGO_PRINTER_IP &&
+        (!this.isOnPrinterHotspot() || this.isLegacyGatewaySuppressed())) {
+      DebugLog.log(TAG, `openSession SKIP stale hotspot address ${key} (onHotspot=${this.isOnPrinterHotspot()}, suppressed=${this.isLegacyGatewaySuppressed()})`);
       return false;
     }
     return await this.withConnectLock(async (): Promise<boolean> => {
@@ -1590,6 +1621,12 @@ export class PrinterDiscovery {
     const resp = await this.transact(req, 7, 10000, false, true);
     const ok = this.isSuccess(resp);
     DebugLog.log(TAG, `NETWORK_SETTING mode=${mode} ssid="${ssid}" pwdLen=${password.length} result ok=${ok}`);
+    // 切到 Infra（mode=1）成功后，打印机将离开自身热点，手机 IP 需十几秒才切到家里 WiFi。
+    // 这段空档内守护层若对旧网关 192.168.5.1 重连会 AUTH 失败 + 6.5s 硬超时残留，
+    // 甚至误判掉线。开启抑制窗口，等 Index 收到 wifiConnectionChange 连上新网后清除。
+    if (ok && mode === 1) {
+      this.suppressLegacyGateway();
+    }
     return ok;
   }
 

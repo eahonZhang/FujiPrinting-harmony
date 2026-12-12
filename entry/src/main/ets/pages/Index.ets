@@ -207,12 +207,10 @@ struct Index {
     try {
       wifiManager.on('wifiConnectionChange', this.onWifiConnectionChange);
     } catch (err) {
-      DebugLog.log('Index', `wifiConnectionChange register fail ${JSON.stringify(err)}`);
     }
     try {
       wifiManager.on('wifiStateChange', this.onWifiStateChange);
     } catch (err) {
-      DebugLog.log('Index', `wifiStateChange register fail ${JSON.stringify(err)}`);
     }
     // 方案2：注册 socket 被动断链回调。对端关闭/收发异常时立即复查，
     // 不必死等 3 秒轮询（对齐安卓 onDisconnect 即时刷新）。
@@ -249,7 +247,6 @@ struct Index {
       const raw: string = (info === undefined || info.ssid === undefined) ? '' : info.ssid;
       return raw.split('"').join('').trim();
     } catch (e) {
-      DebugLog.log('Index', `readCurrentSsid error ${JSON.stringify(e)}`);
       return '';
     }
   }
@@ -276,9 +273,7 @@ struct Index {
     const ssid: string = this.readCurrentSsid();
     if (ssid.length > 0) {
       this.printerSsid = ssid;
-      DebugLog.log('Index', `record printerSsid="${ssid}"`);
     } else {
-      DebugLog.log('Index', 'record printerSsid SKIP (empty), fallback to isConnected');
     }
     if (this.connTimer < 0) {
       this.connFailCount = 0;
@@ -286,7 +281,6 @@ struct Index {
       this.connTimer = setInterval(() => {
         this.checkConnection();
       }, Index.CONN_POLL_MS);
-      DebugLog.log('Index', `connGuard restarted on reconnect ${this.printerAddress}:${this.printerPort}`);
     }
   }
 
@@ -294,7 +288,11 @@ struct Index {
    *  wifiConnectionChange: 0=断开 1=连接。断开打印机热点时立即触发，
    *  经 2 秒去抖（对齐源码 TIMER_DISCONNECT_DELAY=2000）后复查 SSID 判掉线。 */
   private onWifiConnectionChange = (connected: number): void => {
-    DebugLog.log('Index', `wifiConnectionChange connected=${connected} isConnected=${this.isConnected}`);
+    // 手机已连上新 WiFi（直连热点 → 家里路由器）→ 切网空档结束，立即解除旧网关抑制，
+    // 让用户重新 mDNS 搜索到的新地址能正常建连，不必等抑制窗口自然超时。
+    if (connected === 1) {
+      this.connGuard.clearLegacyGatewaySuppression();
+    }
     if (this.netRestoreTimer >= 0) {
       clearTimeout(this.netRestoreTimer);
     }
@@ -307,7 +305,6 @@ struct Index {
   /** WiFi 开关状态变化回调（0=未激活 1=已激活 2=激活中 3=激活关闭中）。
    *  仅作为补充：开关 WiFi 时也会触发连接变化，这里同样复查，去重由 netRestoreTimer 完成。 */
   private onWifiStateChange = (state: number): void => {
-    DebugLog.log('Index', `wifiStateChange state=${state} isConnected=${this.isConnected}`);
     if (this.netRestoreTimer >= 0) {
       clearTimeout(this.netRestoreTimer);
     }
@@ -326,7 +323,6 @@ struct Index {
     }
     // 对齐安卓：判"是否还连着打印机热点SSID"，而非"连着任意WiFi"。
     const onPrinterWifi: boolean = this.isOnPrinterWifi();
-    DebugLog.log('Index', `netChanged recheck onPrinterWifi=${onPrinterWifi} currentSsid="${this.readCurrentSsid()}" base="${this.printerSsid}"`);
     if (!onPrinterWifi) {
       this.markOffline('left printer WiFi (SSID changed)');
     } else {
@@ -362,6 +358,12 @@ struct Index {
       this.connReconnecting = false;
       return;
     }
+    // 切网窗口内仍指向旧网关（直连热点）：打印机已切到路由模式，旧地址不会再有设备，
+    // 直接判离线让用户重新 mDNS 搜索新地址，避免对 192.168.5.1 反复重连 + 6.5s 硬超时残留。
+    if (this.printerAddress === '192.168.5.1' && this.connGuard.isLegacyGatewaySuppressed()) {
+      this.markOffline('router switch: legacy gateway suppressed');
+      return;
+    }
     // 正在打印/转换时跳过：打印期间协议会话忙，守护查询会与打印事务争用同一打印机
     const page: string = AppStorage.get<string>('currentPage') ?? '';
     if (page === 'print' || page === 'compose' || page === 'printerAlbum') {
@@ -376,14 +378,12 @@ struct Index {
     const query: GuardQueryResult = await this.connGuard.queryStatusOnceDetailed(this.printerAddress, this.printerPort);
     if (query.ok) {
       if (this.connFailCount > 0 || this.connReconnecting) {
-        DebugLog.log('Index', `connGuard recovered after ${this.connFailCount} fails`);
       }
       this.connFailCount = 0;
       this.connReconnecting = false;
       return;
     }
     this.connFailCount++;
-    DebugLog.log('Index', `connGuard fail ${this.connFailCount}/${Index.CONN_FAIL_LIMIT} reconnecting=${this.connReconnecting} noResponse=${query.noResponse}`);
     // 快速掉线路径：两次 1.5s 完全无应答 = 打印机断电/离线（路由模式手机 WiFi 不变时唯一可靠信号）。
     // 不再走两阶段 openSession —— 日志显示它要 6.5s 硬超时，反而比 3s 轮询兜底更慢。
     if (query.noResponse && this.connFailCount >= Index.CONN_FAIL_LIMIT) {
@@ -401,7 +401,6 @@ struct Index {
       this.connReconnecting = true;
       this.connGuard.close();
       const reconnected: boolean = await this.connGuard.openSession(this.currentPrinter());
-      DebugLog.log('Index', `connGuard -> reconnect attempt (openSession=${reconnected})`);
     } else {
       // 第二阶段：重连后仍失败 → 判定真正掉线，刷新 UI 并停止轮询（安卓 onDisconnect + stopTimer）
       this.markOffline('printer offline after reconnect');
@@ -416,7 +415,6 @@ struct Index {
    *  - 尝试用 openSession 重建共享会话；成功→连接仍在，恢复计数；失败→计一次失败，
    *    连续失败交由 checkConnection 的两阶段逻辑最终判定掉线。 */
   private onPassiveLinkLost = (): void => {
-    DebugLog.log('Index', `passiveLinkLost isConnected=${this.isConnected}`);
     if (!this.isConnected) {
       return;
     }
@@ -438,10 +436,8 @@ struct Index {
         if (ok) {
           this.connFailCount = 0;
           this.connReconnecting = false;
-          DebugLog.log('Index', 'passiveLinkLost -> reconnected OK');
         } else {
           this.connFailCount++;
-          DebugLog.log('Index', `passiveLinkLost -> recheck fail ${this.connFailCount}/${Index.CONN_FAIL_LIMIT}`);
           if (this.connFailCount >= Index.CONN_FAIL_LIMIT) {
             this.markOffline('reconnect failed after passive link lost');
           }
@@ -460,7 +456,6 @@ struct Index {
       clearInterval(this.connTimer);
       this.connTimer = -1;
     }
-    DebugLog.log('Index', `connGuard -> isConnected=false (${reason}, poll stopped)`);
   }
 
   /** 返回 tab 根页面时同步高亮对应 Tab */
