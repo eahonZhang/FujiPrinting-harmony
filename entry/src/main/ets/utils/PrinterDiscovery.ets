@@ -163,6 +163,15 @@ export interface PrinterStatus {
   errorDesc: string;
 }
 
+/** 连接守护状态查询结果：区分「完全无应答」与「有应答但非成功」。
+ *  - noResponse=true：共享会话在 1.5s 内 RX len=0（打印机断电/路由模式离线），
+ *    可据此快速判掉线，无需再等两阶段 openSession（其 6.5s 硬超时反而更慢）。
+ *  - 无共享会话（切网/重连中）时 noResponse=false，仍交给两阶段逻辑处理，避免自伤误判。 */
+export interface GuardQueryResult {
+  ok: boolean;
+  noResponse: boolean;
+}
+
 /** 打印机信息（来自 Get_Printer_Info 响应） */
 export interface PrinterInfo {
   ok: boolean;
@@ -502,14 +511,23 @@ export class PrinterDiscovery {
    *  又彻底消除"每 3 秒建连+认证+断开"的抖动与抢连接。若会话尚未建立或已指向别的地址，
    *  返回 false 计入一次失败，由守护层的两阶段重连负责恢复。 */
   async queryStatusOnce(host: string, port: number): Promise<boolean> {
+    const result: GuardQueryResult = await this.queryStatusOnceDetailed(host, port);
+    return result.ok;
+  }
+
+  /** 同 queryStatusOnce，但额外区分「完全无应答」（RX len=0）与「有应答但非成功」。
+   *  路由模式打印机关机时手机 WiFi 不变、socket 半开无 error，只有 STATUS 1.5s 无应答
+   *  能证明设备离线；此时可跳过两阶段重连直接判掉线，避免再等 6.5s 硬超时。 */
+  async queryStatusOnceDetailed(host: string, port: number): Promise<GuardQueryResult> {
     const key: string = `${host}:${port}`;
     if (this.tcpClient === undefined || this.sessionKey !== key) {
       DebugLog.log(TAG, `guard queryStatus no shared session for ${key} (session=${this.sessionKey})`);
-      return false;
+      return { ok: false, noResponse: false };
     }
     const st: PrinterStatus = await this.getPrinterStatus();
-    DebugLog.log(TAG, `guard queryStatus ok=${st.ok} code=${st.statusCode} text=${st.errorText} (shared)`);
-    return st.ok;
+    const noResponse: boolean = !st.ok && st.rawHex.length === 0;
+    DebugLog.log(TAG, `guard queryStatus ok=${st.ok} noResponse=${noResponse} code=${st.statusCode} text=${st.errorText} (shared)`);
+    return { ok: st.ok, noResponse: noResponse };
   }
 
   /** 方案2：注册 socket 被动断链回调（close/error）。守护据此立即复查，而非只靠 3 秒轮询。 */

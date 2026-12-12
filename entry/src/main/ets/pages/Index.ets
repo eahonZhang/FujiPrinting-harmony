@@ -34,7 +34,7 @@ import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
 import { common } from '@kit.AbilityKit';
 import { ImmersiveHelper } from '../utils/ImmersiveHelper';
-import { FoundPrinter, PrinterDiscovery } from '../utils/PrinterDiscovery';
+import { FoundPrinter, GuardQueryResult, PrinterDiscovery } from '../utils/PrinterDiscovery';
 import { DebugLog } from '../utils/DebugLog';
 import { SettingsStore } from '../utils/SettingsStore';
 import { wifiManager } from '@kit.ConnectivityKit';
@@ -130,13 +130,17 @@ struct Index {
   private connFailCount: number = 0;
   private connReconnecting: boolean = false;
   private netRestoreTimer: number = -1;
-  /** 状态查询周期：对齐安卓 3000ms */
-  private static readonly CONN_POLL_MS: number = 3000;
-  /** 失败次数阈值（v0.0.44）：原对齐安卓 connectTimeOutNumber>=10，但本机是
-   *  【两阶段】——先 10 次触发重建会话、再 10 次才 markOffline，实际约 60 秒。
-   *  真机日志证实：打印机关机后长时间显示"已连接"，且两阶段被后台冻结的 93s/7.5min
-   *  空档反复打断重置。v0.0.41 降为 3（约 10 秒）；v0.0.44 依真机反馈再降为 2，
-   *  掉线判定缩至约 5-6 秒，仍保留"重建一次再确认"语义（不是单次抖动就离线）。 */
+  /** 防止 1.5s 轮询与 STATUS 1.5s 读超时重叠，导致同一共享会话上并发 transact 串字节。 */
+  private connChecking: boolean = false;
+  /** 状态查询周期：原对齐安卓 3000ms，但路由模式打印机关机时手机 WiFi 不变、
+   *  socket 半开无 error，只能靠 STATUS 无应答发现；3s 周期 + 两阶段共需约 12s 才判掉线。
+   *  v0.0.65 缩短为 1500ms：正常待机响应仅 ~210ms，7 字节请求负载可忽略；
+   *  配合「连续 2 次 RX len=0 直接判离线」把真机感知压到 5~6 秒。 */
+  private static readonly CONN_POLL_MS: number = 1500;
+  /** 失败次数阈值：保留两次确认，避免单次网络抖动误判。
+   *  v0.0.65 起区分两类失败：连续 2 次「完全无应答（RX len=0）」直接判离线
+   *  （路由模式关机场景，跳过两阶段 openSession 的 6.5s 硬超时）；
+   *  「有应答但非成功」仍走原两阶段（先重建会话一次再确认），语义与安卓一致。 */
   private static readonly CONN_FAIL_LIMIT: number = 2;
   /** 网络变化后的复查延迟：对齐安卓 WiFi 广播后的 2000ms 定时器 */
   private static readonly NET_RECHECK_DELAY_MS: number = 2000;
@@ -339,12 +343,20 @@ struct Index {
     };
   }
 
-  /** 状态轮询：每 3 秒在【共享会话】上查询一次打印机状态，逻辑对齐安卓 MainActivity$34.onResponse：
+  /** 状态轮询：每 1.5 秒在【共享会话】上查询一次打印机状态，逻辑对齐安卓 MainActivity$34.onResponse：
    *  - 查询成功 → 失败计数归零（安卓 connectTimeOutNumber=0）
-   *  - 查询失败 → 计数+1；达阈值(10)且未在重连中 → 主动重建会话一次（安卓 discoverWlanDevice）
-   *  - 重连后仍持续失败再次达阈值 → 判定真正掉线：isConnected=false（安卓 onDisconnect）+ 停止轮询
-   *  方案1：queryStatusOnce 只复用现有会话、不再建连；因此重连阶段改为显式 openSession。 */
+   *  - 完全无应答（RX len=0）连续 2 次 → 立即判掉线。路由模式关机时手机 WiFi 不变、
+   *    isOnPrinterWifi() 仍为 true、socket 半开无 error 回调，这是唯一可靠信号；跳过两阶段
+   *    可省掉其 6.5s 硬超时和两条「no shared session」自伤式失败。
+   *  - 有应答但失败 → 计数+1；达阈值且未在重连中 → 重建会话一次（安卓 discoverWlanDevice）
+   *  - 重连后仍持续失败再次达阈值 → 判定真正掉线（安卓 onDisconnect）+ 停止轮询
+   *  方案1：queryStatusOnceDetailed 只复用现有会话、不再建连；重连阶段改为显式 openSession。 */
   private async checkConnection(): Promise<void> {
+    if (this.connChecking) {
+      return;
+    }
+    this.connChecking = true;
+    try {
     if (!this.isConnected) {
       this.connFailCount = 0;
       this.connReconnecting = false;
@@ -361,8 +373,8 @@ struct Index {
       this.markOffline('left printer WiFi on status poll');
       return;
     }
-    const ok: boolean = await this.connGuard.queryStatusOnce(this.printerAddress, this.printerPort);
-    if (ok) {
+    const query: GuardQueryResult = await this.connGuard.queryStatusOnceDetailed(this.printerAddress, this.printerPort);
+    if (query.ok) {
       if (this.connFailCount > 0 || this.connReconnecting) {
         DebugLog.log('Index', `connGuard recovered after ${this.connFailCount} fails`);
       }
@@ -371,7 +383,13 @@ struct Index {
       return;
     }
     this.connFailCount++;
-    DebugLog.log('Index', `connGuard fail ${this.connFailCount}/${Index.CONN_FAIL_LIMIT} reconnecting=${this.connReconnecting}`);
+    DebugLog.log('Index', `connGuard fail ${this.connFailCount}/${Index.CONN_FAIL_LIMIT} reconnecting=${this.connReconnecting} noResponse=${query.noResponse}`);
+    // 快速掉线路径：两次 1.5s 完全无应答 = 打印机断电/离线（路由模式手机 WiFi 不变时唯一可靠信号）。
+    // 不再走两阶段 openSession —— 日志显示它要 6.5s 硬超时，反而比 3s 轮询兜底更慢。
+    if (query.noResponse && this.connFailCount >= Index.CONN_FAIL_LIMIT) {
+      this.markOffline('printer no response 2x (powered off / unreachable)');
+      return;
+    }
     if (this.connFailCount < Index.CONN_FAIL_LIMIT) {
       return;
     }
@@ -387,6 +405,9 @@ struct Index {
     } else {
       // 第二阶段：重连后仍失败 → 判定真正掉线，刷新 UI 并停止轮询（安卓 onDisconnect + stopTimer）
       this.markOffline('printer offline after reconnect');
+    }
+    } finally {
+      this.connChecking = false;
     }
   }
 
