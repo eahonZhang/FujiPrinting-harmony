@@ -375,18 +375,14 @@ export struct AlbumPickerPage {
     try {
       const helper = photoAccessHelper.getPhotoAccessHelper(this.context);
       const pred = new dataSharePredicates.DataSharePredicates();
-      // 对齐源码 LocalImageHelper.contentResolverQuery：
-      // mime_type IN (image/jpg,image/jpeg,image/png) —— 鸿蒙媒体库无 mime_type 列，
-      // 等价用 media_type=IMAGE 且扩展名 in (jpg/jpeg/png)，滤掉 HEIC/GIF/视频等
-      // ArkUI Image 解码不了、会显示成黑块的记录。
+      // 只排除视频（media_type=IMAGE），不再限制扩展名。
+      // 依据：ArkUI Image 组件原生支持 PNG/JPG/JPEG/BMP/SVG/WEBP/GIF/HEIF/TIFF
+      // （SDK image.d.ts:371，HEIF 无版本门槛），ImageSource 另支持 heic 解码(12+)，
+      // 本项目 compatibleSdkVersion=26.0.0 全覆盖。
+      // 源码 LocalImageHelper 过滤 jpg/jpeg/png 是安卓 BitmapFactory/Glide 的历史边界，
+      // 鸿蒙端无此限制；若照搬会把相机 HEIF 照片全部漏掉。真正解码失败的记录由
+      // PhotoGridCell.onError 显示占位（对齐源码 error 图语义），不会黑块。
       pred.equalTo('media_type', photoAccessHelper.PhotoType.IMAGE);
-      pred.beginWrap();
-      pred.equalTo('file_extension', 'jpg');
-      pred.or();
-      pred.equalTo('file_extension', 'jpeg');
-      pred.or();
-      pred.equalTo('file_extension', 'png');
-      pred.endWrap();
       pred.orderByDesc('date_added');
       const opts: photoAccessHelper.FetchOptions = {
         fetchColumns: ['uri', 'date_added', 'display_name', 'relative_path', 'file_extension'],
@@ -396,26 +392,24 @@ export struct AlbumPickerPage {
       const count: number = result.getCount();
       const assets = await result.getAllObjects();
       result.close();
-      DebugLog.log(TAG, `load assets count=${count} fetched=${assets.length} (jpg/jpeg/png only)`);
+      DebugLog.log(TAG, `load assets count=${count} fetched=${assets.length} (all static images incl. HEIF)`);
 
       // 只组装元数据（uri/时间/目录），不解码任何图片 —— 对齐源码 contentResolverQuery 只查元数据。
       // 4000+ 张也仅是轻量对象；真正的解码交给可见区内 Image(uri) 按需进行。
       const cells: PhotoCell[] = [];
-      let skipped: number = 0;
+      const extStat: Map<string, number> = new Map<string, number>();
       for (let i = 0; i < assets.length; i++) {
         const asset = assets[i];
-        // 二次校验扩展名：即便 predicates 的 or 组合在个别机型不生效，也不把
-        // HEIC/GIF/视频等交进网格（对齐源码 mime 过滤 + file.exists 校验）。
-        let ext: string = '';
+        // 仅记录格式分布用于诊断（HEIF/HEIC 占比等），不再按扩展名剔除。
+        // HEIF 等格式 ArkUI Image 原生可解码；个别损坏/不支持项由 Image.onError 兜底。
         try {
           const e = asset.get('file_extension');
-          if (typeof e === 'string') ext = (e as string).toLowerCase();
+          if (typeof e === 'string') {
+            const ext: string = (e as string).toLowerCase();
+            extStat.set(ext, (extStat.get(ext) ?? 0) + 1);
+          }
         } catch (_e) {
-          ext = '';
-        }
-        if (ext !== 'jpg' && ext !== 'jpeg' && ext !== 'png') {
-          skipped++;
-          continue;
+          // 忽略取扩展名失败
         }
         const raw = asset.get('date_added');
         let ts: number = 0;
@@ -439,7 +433,9 @@ export struct AlbumPickerPage {
       this.cells = cells;
       this.buildGridItems();
       this.hint = `${count}${PrinterText.PHOTOS_UNIT}`;
-      DebugLog.log(TAG, `load done cells=${cells.length} skipped(non-jpg/png)=${skipped} 图片按可见区解码`);
+      let extSummary: string = '';
+      extStat.forEach((v: number, k: string): void => { extSummary += `${k}:${v} `; });
+      DebugLog.log(TAG, `load done cells=${cells.length} formats[${extSummary}] 图片按可见区解码(含HEIF)`);
     } catch (err) {
       const e = err as BusinessError;
       hilog.error(DOMAIN, TAG, `load failed: ${JSON.stringify(e)}`);
