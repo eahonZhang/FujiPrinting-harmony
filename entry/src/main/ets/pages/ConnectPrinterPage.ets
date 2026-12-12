@@ -86,6 +86,15 @@ export struct ConnectPrinterPage {
     // 这里等价地缓存到 AppStorage（printerSerial / firmwareVersion），供设置页与打印页直接显示，
     // 各页面不再各自重复发 Get_Printer_Info_Request。
     void this.discovery.getPrinterInfo();
+    // 对齐安卓连接后 getPrinterSetting()→getSettingInfo() 的「读回打印机设置」链路：
+    // 从打印机读取当前自动关机秒数，写回 autoOffSec（Index 的 @Watch 会自动持久化）。
+    // 这样新设备首次连接后，设置页显示的是打印机真实设置，而非本地默认值。
+    // 读取失败（-1）时保留本地值，不影响主链路；不阻塞页面跳转。
+    void this.discovery.getAutoPowerOffSeconds().then((sec: number) => {
+      if (sec >= 0) {
+        AppStorage.setOrCreate('autoOffSec', sec);
+      }
+    });
   }
 
   onPermResult(): void {

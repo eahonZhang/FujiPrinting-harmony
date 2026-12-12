@@ -1275,6 +1275,36 @@ export class PrinterDiscovery {
     return ok;
   }
 
+  /**
+   * 读取打印机当前自动关机秒数（对应安卓 GetAllSetting case16/18 的
+   * Get_Printer_Capabilities_Request → m_AttrAutoPowerOffSeconds）。
+   *
+   * 源码 HitiPPR_GetAllSetting.java:396-407：
+   *   bArr2 = {0,0,0,0}; bArr2[2]=payload[3]; bArr2[3]=payload[4];
+   *   value = ByteToInt(bArr2,0,4)；仅接受 0/30/60/120/180/1200/3600，否则记 0。
+   * ByteToInt 为大端（ByteConvertUtility.java:17-23），故 value = payload[3]<<8 | payload[4]。
+   *
+   * 偏移换算：安卓 m_lpReadData 是「能力集 6 字节分片」的起点，鸿蒙 transact 返回
+   * 「7 字节头 + payload」整帧，需 +7 → payload[3]=整帧[10], payload[4]=整帧[11]。
+   * 该 +7 与 getPrinterStatus 已验证的偏移先例一致，但本命令未经真机抓包校验：
+   * ⚠️ 待真机验证——若设置页显示与打印机实际不符，优先调整此处偏移。
+   *
+   * @returns 合法秒数（含 0）；无应答 / 否定帧 / 非法值返回 -1，调用方应保留本地值。
+   */
+  async getAutoPowerOffSeconds(): Promise<number> {
+    const resp = await this.transact(REQ_CAPABILITIES, 7, 2000);
+    if (!this.isSuccess(resp) || resp.length < 12) {
+      DebugLog.log(TAG, `AUTO_POWER_OFF_READ fail ok=${this.isSuccess(resp)} len=${resp.length}`);
+      return -1;
+    }
+    // 大端：整帧[10]=高字节, 整帧[11]=低字节
+    const seconds: number = ((resp[10] & 0xFF) << 8) | (resp[11] & 0xFF);
+    const allowed: number[] = [0, 30, 60, 120, 180, 1200, 3600];
+    const value: number = allowed.indexOf(seconds) >= 0 ? seconds : -1;
+    DebugLog.log(TAG, `AUTO_POWER_OFF_READ raw=${this.toHex(resp)} hi=${resp[10]} lo=${resp[11]} seconds=${seconds} accepted=${value}`);
+    return value;
+  }
+
   /** 进入固件升级模式（仅切换状态，实际传输需固件包） */
   async enterFirmwareMode(): Promise<boolean> {
     const resp = await this.transact(REQ_FIRMWARE_MODE, 7, 3000);
