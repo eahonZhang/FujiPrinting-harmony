@@ -2,7 +2,7 @@ import { ThemeHelper } from '../utils/ThemeHelper';
 import { common, Permissions } from '@kit.AbilityKit';
 import { FujiLogo } from '../components/BrandLogo';
 import { NearbyPermissionDialog } from '../dialogs/NearbyPermissionDialog';
-import { CurrentNetworkMode, FoundPrinter, PrinterDiscovery } from '../utils/PrinterDiscovery';
+import { CurrentNetworkMode, FoundPrinter, PrinterDiscovery, StoredNetworkCredential } from '../utils/PrinterDiscovery';
 import { PermissionHelper } from '../utils/PermissionHelper';
 import { DebugLog } from '../utils/DebugLog';
 import { PrinterText } from '../utils/PrinterErrors';
@@ -110,6 +110,19 @@ export struct ConnectPrinterPage {
       }
       AppStorage.setOrCreate('routeEnabled', routeOn);
       DebugLog.log('ConnectPrinter', `afterConnected 回填 routeEnabled=${routeOn} mode=${res.mode} ssid="${res.ssid}" onHotspot=${onHotspot}`);
+      // 对齐安卓 getSettingInfo：再从打印机读回其存储的网络凭据（FF 00 五步状态机）。
+      // 事务锁保证与上面的 FF 02 串行、不与状态轮询/打印交错。
+      // 源码中该凭据(mSSID/mPWD)用于「关闭路由写回打印机」与首次配网；家用 WiFi 输入框
+      // 本就从本地 route_info 读，故这里**不覆盖** routerSsid/routerPwd，仅写入独立内存键
+      // 供诊断/新设备参考。密码不明文落盘（不加入 SettingsStore 持久化偏好）。
+      // ⚠️ 五步状态机偏移首次真机验证：日志 STORED_CRED raw=... 供核对。
+      void this.discovery.getStoredNetworkCredential().then((cred: StoredNetworkCredential) => {
+        if (cred.ok) {
+          AppStorage.setOrCreate('printerStoredSsid', cred.ssid);
+          AppStorage.setOrCreate('printerStoredPwd', cred.password);
+          DebugLog.log('ConnectPrinter', `读回打印机存储凭据 ssid="${cred.ssid}" pwdLen=${cred.password.length} alg=${cred.securityAlgorithm} routeOn=${routeOn}`);
+        }
+      });
     });
   }
 

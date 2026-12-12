@@ -154,6 +154,19 @@ export interface CurrentNetworkMode {
   ssid: string;
 }
 
+/** 打印机存储的网络凭据（来自 Get_NetWork_Info / FF 00 五步状态机）
+ *  对齐 HitiPPR_GetWifiSetting / GetAllSetting case4-6 解析出的
+ *  m_AttrSSID / m_AttrSecurityAlgorithm / m_AttrSecurityKey。
+ *  源码用途：MainActivity.getSettingInfo(ssid,pwd,...) 存 mSSID/mPWD，
+ *  供关闭路由模式时写回打印机（closeInfraMode）与首次配网。
+ *  ok=false 表示应答无效或解析失败，调用方应保留本地值。 */
+export interface StoredNetworkCredential {
+  ok: boolean;
+  ssid: string;
+  securityAlgorithm: number;  // -1 未解析
+  password: string;
+}
+
 /** 打印进度 */
 export interface PrintProgress {
   printed: number;
@@ -1344,6 +1357,79 @@ export class PrinterDiscovery {
     const ssid = strings.length > 0 ? strings[0] : '';
     DebugLog.log(TAG, `NETWORK_INFO ssid="${ssid}"`);
     return ssid;
+  }
+
+  /**
+   * 读回打印机「存储的网络凭据」（SSID + 密码），对齐安卓 GetAllSetting / GetWifiSetting
+   * 的 FF 00 五步状态机（HitiPPR_GetWifiSetting.java:86-120、GetAllSetting.java:123-156）。
+   * 源码用途：MainActivity.getSettingInfo(ssid,pwd,...) 存 mSSID/mPWD，供关闭路由模式
+   * 时写回打印机（closeInfraMode）与首次配网——即「新设备连接读回打印机设置」的权威来源。
+   *
+   * 源码是分片读：每步 PrepareReadBuff(n,0) 后 ReadResponse 读 n 字节到 m_lpReadData[0..n-1]，
+   * 各片在 TCP 字节流里连续拼接；鸿蒙 transact 收整帧，故按下列布局解析（+7 头偏移与
+   * getPrinterStatus/getAutoPowerOffSeconds 已验证的先例一致）：
+   *   [0..6]                    7 字节应答头（[2]=0x40,[3]=0x00）
+   *   [7..9]                    片1(3B)：ssidLen = [9]
+   *   [10 .. 10+ssidLen-1]      片2：SSID；[10+ssidLen]==0xFF 表示无密码
+   *   有密码时：
+   *     片3(4B) 起点 11+ssidLen：securityAlgorithm = [14+ssidLen]（片内[3]）
+   *     片4(4B) 起点 15+ssidLen：keyLen = [18+ssidLen]（片内[3]）
+   *     片5 起点 19+ssidLen：password = [19+ssidLen .. +keyLen)
+   *
+   * ⚠️ 各片前几字节的 TLV 布局静态源码无法 100% 锁定，需真机 raw 核对：日志 STORED_CRED
+   *    打印整帧 + 各字段，若 ssid/密码不符，按 raw 调整下方偏移常量即可。
+   */
+  async getStoredNetworkCredential(): Promise<StoredNetworkCredential> {
+    const fail: StoredNetworkCredential = { ok: false, ssid: '', securityAlgorithm: -1, password: '' };
+    const resp = await this.transact(REQ_NETWORK_INFO, 10, 2500);
+    if (!this.isSuccess(resp) || resp.length < 10) {
+      DebugLog.log(TAG, `STORED_CRED fail ok=${this.isSuccess(resp)} len=${resp.length} raw=${this.toHex(resp)}`);
+      return fail;
+    }
+    const ssidLen: number = resp[9] & 0xFF;
+    if (ssidLen < 1 || ssidLen > 32 || resp.length < 11 + ssidLen) {
+      DebugLog.log(TAG, `STORED_CRED bad ssidLen=${ssidLen} len=${resp.length} raw=${this.toHex(resp)}`);
+      return fail;
+    }
+    // 片2：SSID（遇 0xFF/0x00 提前结束）
+    let ssid: string = '';
+    for (let i = 0; i < ssidLen; i++) {
+      const c: number = resp[10 + i] & 0xFF;
+      if (c === 0xFF || c === 0) {
+        break;
+      }
+      ssid += String.fromCharCode(c);
+    }
+    // 片2 末字节 0xFF → 无密码，直接完成（源码 Step_Complete）
+    const flag: number = resp[10 + ssidLen] & 0xFF;
+    if (flag === 0xFF) {
+      DebugLog.log(TAG, `STORED_CRED raw=${this.toHex(resp)} ssid="${ssid}" noPassword flag=ff`);
+      return { ok: ssid.length > 0, ssid: ssid, securityAlgorithm: -1, password: '' };
+    }
+    // 有密码：片3 算法 / 片4 密码长度 / 片5 密码
+    const algOff: number = 14 + ssidLen;
+    const keyLenOff: number = 18 + ssidLen;
+    const pwdOff: number = 19 + ssidLen;
+    let algorithm: number = -1;
+    let password: string = '';
+    if (resp.length > keyLenOff) {
+      algorithm = resp[algOff] & 0xFF;
+      const keyLen: number = resp[keyLenOff] & 0xFF;
+      if (keyLen >= 1 && keyLen <= 64 && resp.length >= pwdOff + keyLen) {
+        for (let i = 0; i < keyLen; i++) {
+          const c: number = resp[pwdOff + i] & 0xFF;
+          if (c === 0xFF || c === 0) {
+            break;
+          }
+          password += String.fromCharCode(c);
+        }
+      }
+      // 密码不明文入日志，只打印长度（raw 十六进制已用于偏移核对）
+      DebugLog.log(TAG, `STORED_CRED raw=${this.toHex(resp)} ssid="${ssid}" alg=${algorithm} keyLen=${keyLen} pwdLen=${password.length}`);
+    } else {
+      DebugLog.log(TAG, `STORED_CRED raw=${this.toHex(resp)} ssid="${ssid}" short-for-key len=${resp.length}`);
+    }
+    return { ok: ssid.length > 0, ssid: ssid, securityAlgorithm: algorithm, password: password };
   }
 
   /**
