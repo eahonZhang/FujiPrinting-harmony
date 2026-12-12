@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "com.harmony.fujiprint",
     "vendor": "personal",
-    "versionCode": 10000044,
-    "versionName": "0.0.44",
+    "versionCode": 10000045,
+    "versionName": "0.0.45",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
   }

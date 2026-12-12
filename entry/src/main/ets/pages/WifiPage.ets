@@ -2,6 +2,7 @@ import { ThemeHelper } from '../utils/ThemeHelper';
 import { FujiLogo } from '../components/BrandLogo';
 import { FoundPrinter, PrinterDiscovery } from '../utils/PrinterDiscovery';
 import { PrinterText } from '../utils/PrinterErrors';
+import { DebugLog } from '../utils/DebugLog';
 import { SettingsStore } from '../utils/SettingsStore';
 import { NavBar } from '../components/NavBar';
 import { AmbientLight } from '../components/AmbientLight';
@@ -88,6 +89,7 @@ export struct WifiPage {
     this.ssid = (AppStorage.get('routerSsid') as string) ?? '';
     this.password = (AppStorage.get('routerPwd') as string) ?? '';
     this.statusText = '';
+    DebugLog.log('WifiPage', `aboutToAppear mode=${this.mode} ssid="${this.ssid}" pwdLen=${this.password.length} routeEnabled=${this.routeEnabled}`);
     // ap 模式预填 ssidCache；router 模式源码不发任何读取命令，绝不用于推断 routeEnabled。
     this.readCurrent();
   }
@@ -109,6 +111,7 @@ export struct WifiPage {
         return;
       }
       const ssid = await this.discovery.getNetworkInfo();
+      DebugLog.log('WifiPage', `readCurrent printerHotspotSsid="${ssid}"`);
       if (this.ssid.length === 0 && ssid.length > 0) {
         this.ssid = ssid;
       }
@@ -119,6 +122,7 @@ export struct WifiPage {
 
   /** 保存历史路由器信息（源码 RouteSettingsActivity.saveRouterInfo:79-84） */
   private saveRouterInfo(): void {
+    DebugLog.log('WifiPage', `saveRouterInfo ssid="${this.ssid}" pwdLen=${this.password.length}`);
     AppStorage.setOrCreate('routerSsid', this.ssid);
     AppStorage.setOrCreate('routerPwd', this.password);
     void SettingsStore.persist();
@@ -129,7 +133,9 @@ export struct WifiPage {
    * Toggle 只控制输入区显隐，不在此处下发；源码亦如此（onCheckedChanged:60-68）。
    */
   async configure(): Promise<void> {
+    DebugLog.log('WifiPage', `CONFIGURE TAP mode=${this.mode} routeEnabled=${this.routeEnabled} ssid="${this.ssid}" pwdLen=${this.password.length}`);
     if (this.busy) {
+      DebugLog.log('WifiPage', 'CONFIGURE skip (busy)');
       return;
     }
     this.busy = true;
@@ -155,6 +161,7 @@ export struct WifiPage {
         this.statusText = ok
           ? `${PrinterText.TOAST53_SSID_PREFIX}${this.ssid}${PrinterText.TOAST54_NFC_NEXT}`
           : PrinterText.TOAST50_SECURITY_FAIL;
+        DebugLog.log('WifiPage', `modifyPrinterSecurityInfo result ok=${ok} ssid="${this.ssid}"`);
         return;
       }
 
@@ -164,6 +171,7 @@ export struct WifiPage {
         const ok = await this.discovery.disableRouterMode();
         // 失败 toast45「关闭路由模式失败」；成功 setWifiModeDone → toast58「设置完成!」
         this.statusText = ok ? PrinterText.TOAST58_DONE : PrinterText.TOAST_ROUTE_OFF_FAIL;
+        DebugLog.log('WifiPage', `disableRouterMode result ok=${ok}`);
         return;
       }
       // 开关开 → openInfraMode(ssid,pwd) → setWifiMode(job,1) → Configure_Infra(1,...)
@@ -178,6 +186,7 @@ export struct WifiPage {
       const ok = await this.discovery.enableRouterMode(this.ssid, this.password);
       // 失败 toast46「切换路由模式失败」；成功 settingFinishedDialog → router_setting_completed
       this.statusText = ok ? PrinterText.ROUTER_SETTING_COMPLETED : PrinterText.TOAST_ROUTE_SWITCH_FAIL;
+      DebugLog.log('WifiPage', `enableRouterMode result ok=${ok} ssid="${this.ssid}" pwdLen=${this.password.length}`);
     } finally {
       this.busy = false;
     }
@@ -209,7 +218,10 @@ export struct WifiPage {
             .maxLines(2)
           Toggle({ type: ToggleType.Switch, isOn: this.routeEnabled })
             .selectedColor(ThemeHelper.accent(this.dark))
-            .onChange((isOn: boolean) => { this.routeEnabled = isOn; })
+            .onChange((isOn: boolean) => {
+              this.routeEnabled = isOn;
+              DebugLog.log('WifiPage', `routeEnabled toggle -> ${isOn}`);
+            })
         }
         .width('88%')
         .padding({ top: 6, bottom: 6 })

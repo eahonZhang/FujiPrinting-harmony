@@ -1126,6 +1126,7 @@ export class PrinterDiscovery {
     if (info.ok && info.firmware.length > 0) {
       AppStorage.setOrCreate('firmwareVersion', info.firmware);
     }
+    DebugLog.log(TAG, `PRINTER_INFO ok=${info.ok} product="${info.productName}" fw="${info.firmware}" serial="${info.serial}"`);
     return info;
   }
 
@@ -1228,28 +1229,33 @@ export class PrinterDiscovery {
   /** 读取距上次清洁已打印张数 */
   async getUncleanNumber(): Promise<number> {
     const resp = await this.transact(REQ_UNCLEAN_NUMBER, 7, 1500);
-    if (resp.length < 7) {
-      return -1;
-    }
-    return this.byteToInt(resp, 3, 4);
+    const n = resp.length < 7 ? -1 : this.byteToInt(resp, 3, 4);
+    DebugLog.log(TAG, `UNCLEAN_NUMBER ok=${resp.length >= 7} n=${n}`);
+    return n;
   }
 
   /** 执行清洁模式 */
   async runCleanMode(): Promise<boolean> {
     const resp = await this.transact(REQ_CLEAN_MODE, 7, 3000);
-    return this.isSuccess(resp);
+    const ok = this.isSuccess(resp);
+    DebugLog.log(TAG, `CLEAN_MODE result ok=${ok}`);
+    return ok;
   }
 
   /** 卡纸恢复 */
   async recoverPaperJam(): Promise<boolean> {
     const resp = await this.transact(REQ_PAPER_JAM, 7, 3000);
-    return this.isSuccess(resp);
+    const ok = this.isSuccess(resp);
+    DebugLog.log(TAG, `PAPER_JAM result ok=${ok}`);
+    return ok;
   }
 
   /** 错误恢复 */
   async errorRecovery(): Promise<boolean> {
     const resp = await this.transact(REQ_ERROR_RECOVERY, 7, 3000);
-    return this.isSuccess(resp);
+    const ok = this.isSuccess(resp);
+    DebugLog.log(TAG, `ERROR_RECOVERY result ok=${ok}`);
+    return ok;
   }
 
   /** 设置自动关机（秒；0xFFFF 表示关闭自动关机） */
@@ -1264,13 +1270,17 @@ export class PrinterDiscovery {
     const req: number[] = [0x00, 0x09, 0x80, 0x00, 0x00, 0x00, 0xFF, 0xA5, 0x00, 0x06, 0x50, 0xE0, 0x31, 0x00,
       (sec >>> 8) & 0xFF, sec & 0xFF];
     const resp = await this.transact(req, 7, 3000);
-    return this.isSuccess(resp);
+    const ok = this.isSuccess(resp);
+    DebugLog.log(TAG, `AUTO_POWER_OFF sec=${sec} result ok=${ok}`);
+    return ok;
   }
 
   /** 进入固件升级模式（仅切换状态，实际传输需固件包） */
   async enterFirmwareMode(): Promise<boolean> {
     const resp = await this.transact(REQ_FIRMWARE_MODE, 7, 3000);
-    return this.isSuccess(resp);
+    const ok = this.isSuccess(resp);
+    DebugLog.log(TAG, `FIRMWARE_MODE result ok=${ok}`);
+    return ok;
   }
 
   /**
@@ -1285,10 +1295,13 @@ export class PrinterDiscovery {
   async getNetworkInfo(): Promise<string> {
     const resp = await this.transact(REQ_NETWORK_INFO, 7, 2000);
     if (resp.length < 7 || !this.isSuccess(resp)) {
+      DebugLog.log(TAG, `NETWORK_INFO fail len=${resp.length}`);
       return '';
     }
     const strings = this.extractAsciiStrings(resp);
-    return strings.length > 0 ? strings[0] : '';
+    const ssid = strings.length > 0 ? strings[0] : '';
+    DebugLog.log(TAG, `NETWORK_INFO ssid="${ssid}"`);
+    return ssid;
   }
 
   /**
@@ -1314,7 +1327,9 @@ export class PrinterDiscovery {
     // 切网命令（Infra/AP）：启用断链快照——打印机切网时会先回成功帧再主动 close socket，
     // 普通事务会被 close 回调清空 buffer 而误判失败；快照保留切面应答供成功判定。
     const resp = await this.transact(req, 7, 10000, false, true);
-    return this.isSuccess(resp);
+    const ok = this.isSuccess(resp);
+    DebugLog.log(TAG, `NETWORK_SETTING mode=${mode} ssid="${ssid}" pwdLen=${password.length} result ok=${ok}`);
+    return ok;
   }
 
   /** 开启路由模式：Configure_Infra_NetWork_Setting_Request(1, ssid, pwd)（mode 必须为 1） */
@@ -1341,7 +1356,9 @@ export class PrinterDiscovery {
   async configureApMode(): Promise<boolean> {
     const req: number[] = [0x00, 0x09, 0x80, 0x00, 0x07, 0x02, 0x01, 0x08, 0x01, 0x01, 0x00, 0xFF];
     const resp = await this.transact(req, 7, 5000);
-    return this.isSuccess(resp);
+    const ok = this.isSuccess(resp);
+    DebugLog.log(TAG, `CONFIGURE_AP (disable router) result ok=${ok}`);
+    return ok;
   }
 
   /** 关闭路由器模式（源码 RouteSettingsActivity 关：setWifiMode(job, 0) → Configure_AP(0)） */
@@ -1534,7 +1551,9 @@ export class PrinterDiscovery {
 
   /** 读取能力集原始字节（用于判断是否支持内置相册/双面等） */
   async getCapabilities(): Promise<number[]> {
-    return await this.transact(REQ_CAPABILITIES, 7, 2000);
+    const resp = await this.transact(REQ_CAPABILITIES, 7, 2000);
+    DebugLog.log(TAG, `CAPABILITIES len=${resp.length} raw=${this.toHex(resp)}`);
+    return resp;
   }
 
   /**
@@ -1544,7 +1563,9 @@ export class PrinterDiscovery {
   async getJobStatus(jobId: number): Promise<number[]> {
     const req: number[] = [0x00, 0x09, 0x80, 0x00, 0x03, 0x01, 0x03, 0x02, 0x01, 0x04,
       (jobId >>> 24) & 0xFF, (jobId >>> 16) & 0xFF, (jobId >>> 8) & 0xFF, jobId & 0xFF, 0xFF];
-    return await this.transact(req, 7, 2000);
+    const resp = await this.transact(req, 7, 2000);
+    DebugLog.log(TAG, `GET_JOB_STATUS jobId=${jobId} len=${resp.length} raw=${this.toHex(resp)}`);
+    return resp;
   }
 
   // ---------------- 内置存储（Albums）----------------
@@ -1568,9 +1589,12 @@ export class PrinterDiscovery {
   async getStorageId(): Promise<number> {
     const resp = await this.transact(this.buildAlbumRequest(ALBUM_SUB_META, [0x01, 0x01, 0x01]), 7, 1500);
     if (resp.length < 9 || !this.isSuccess(resp)) {
+      DebugLog.log(TAG, `GET_STORAGE_ID fail len=${resp.length}`);
       return -1;
     }
-    return this.byteToInt(resp, 7, 2);
+    const sid = this.byteToInt(resp, 7, 2);
+    DebugLog.log(TAG, `GET_STORAGE_ID id=${sid}`);
+    return sid;
   }
 
   /** Get_AlbumMeta：读取相册元信息（照片总数）。tags: 01 01 <storageId> 02 01 01 */
@@ -1596,6 +1620,7 @@ export class PrinterDiscovery {
     if (meta.count < 0 || meta.count > 99999) {
       meta.count = 0;
     }
+    DebugLog.log(TAG, `GET_ALBUM_META sid=${storageId} ok=${meta.ok} count=${meta.count}`);
     return meta;
   }
 
@@ -1642,6 +1667,7 @@ export class PrinterDiscovery {
       }
       i += 2 + len;
     }
+    DebugLog.log(TAG, `GET_ALBUM_DATA sid=${storageId} page=${page} count=${count} parsed=${list.length}`);
     return list;
   }
 
@@ -1652,12 +1678,20 @@ export class PrinterDiscovery {
     if (resp.length < 10 || !this.isSuccess(resp)) {
       return 0;
     }
+    let size: number = 0;
+    let found: boolean = false;
     for (let i = 6; i + 4 < resp.length; i++) {
       if (resp[i] === 0x04 && resp[i + 1] === 0x04) {
-        return this.byteToInt(resp, i + 2, 4);
+        size = this.byteToInt(resp, i + 2, 4);
+        found = true;
+        break;
       }
     }
-    return this.byteToInt(resp, 8, 4);
+    if (!found) {
+      size = this.byteToInt(resp, 8, 4);
+    }
+    DebugLog.log(TAG, `GET_THUMB_META sid=${storageId} index=${index} size=${size}`);
+    return size;
   }
 
   /** Get_ThumbData：读取缩略图 JPEG 数据 */
@@ -1666,7 +1700,9 @@ export class PrinterDiscovery {
       [0x01, 0x01, storageId & 0xFF, 0x02, 0x01, 0x01, 0x03, 0x01, index & 0xFF,
         0x04, 0x04, (size >>> 24) & 0xFF, (size >>> 16) & 0xFF, (size >>> 8) & 0xFF, size & 0xFF]);
     const resp = await this.transact(req, Math.min(size + 16, 60000), 6000);
-    return this.extractJpeg(resp);
+    const jpeg = this.extractJpeg(resp);
+    DebugLog.log(TAG, `GET_THUMB_DATA sid=${storageId} index=${index} size=${size} got=${jpeg?.length ?? 0}`);
+    return jpeg;
   }
 
   /** Get_ImageData：读取原图 JPEG 数据 */
@@ -1675,7 +1711,9 @@ export class PrinterDiscovery {
       [0x01, 0x01, storageId & 0xFF, 0x02, 0x01, 0x02, 0x03, 0x01, index & 0xFF,
         0x04, 0x04, (size >>> 24) & 0xFF, (size >>> 16) & 0xFF, (size >>> 8) & 0xFF, size & 0xFF]);
     const resp = await this.transact(req, Math.min(size + 16, 800000), 20000);
-    return this.extractJpeg(resp);
+    const jpeg = this.extractJpeg(resp);
+    DebugLog.log(TAG, `GET_IMAGE_DATA sid=${storageId} index=${index} size=${size} got=${jpeg?.length ?? 0}`);
+    return jpeg;
   }
 
   /** 从响应字节中截取 JPEG（SOI … EOI），兼容带报文头的分包数据 */
