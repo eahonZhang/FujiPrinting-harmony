@@ -51,12 +51,15 @@ export class DebugLog {
 
   /** 写一行日志（开关关闭时只走 hilog，不落盘） */
   static log(tag: string, msg: string): void {
-    const line: string = `[${DebugLog.stamp()}] [${tag}] ${msg}`;
-    // 系统日志始终输出，便于 DevEco 控制台排查
-    // （hilog 由各调用方按需另行输出，这里不重复，避免刷屏）
+    // 开关判断前置（v0.0.46）：关闭时直接返回，避免每次都做 stamp() 的 new Date()/格式化
+    // 与 line 字符串拼接。调用方参数构造（toHex/JSON.stringify 等）无法在此层消除，
+    // 但正式包由构建脚本整体剥离 DebugLog 调用，可做到零残留、零开销。
     if (!DebugLog.isEnabled()) {
       return;
     }
+    const line: string = `[${DebugLog.stamp()}] [${tag}] ${msg}`;
+    // 系统日志始终输出，便于 DevEco 控制台排查
+    // （hilog 由各调用方按需另行输出，这里不重复，避免刷屏）
     const ctx: common.UIAbilityContext | null = DebugLog.context;
     if (!ctx) {
       return;

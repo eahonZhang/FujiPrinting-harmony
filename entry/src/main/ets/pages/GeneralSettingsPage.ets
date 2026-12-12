@@ -344,6 +344,7 @@ export struct GeneralSettingsPage {
           .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
           .onClick(() => { this.clearCache(); })
 
+          // #debug-ui-begin （正式包构建脚本会剥离本标记到 #debug-ui-end 之间的全部内容）
           // 调试日志（默认关闭；开启后记录连接/协议/打印关键链路，可导出排查）
           this.SwitchItem('调试日志', '记录连接与打印关键过程，用于问题排查', this.debugEnabled,
             (isOn: boolean) => { this.debugEnabled = isOn; })
@@ -384,6 +385,7 @@ export struct GeneralSettingsPage {
             .width('100%')
             .onClick(() => { this.clearLog(); })
           }
+          // #debug-ui-end
 
           // 使用帮助
           Row() {
