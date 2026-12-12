@@ -8,6 +8,11 @@ const TAG: string = 'NotificationHelper';
 const DOMAIN: number = 0x0000;
 /** 打印通知固定 ID：同一条通知重复 publish 即更新进度，避免刷屏 */
 const PRINT_NOTIFICATION_ID: number = 20261208;
+/** 高等级通知渠道：SERVICE_INFORMATION 默认 LEVEL_HIGH（状态栏图标 + 横幅 + 提示音）。
+ *  不指定 slot 时系统按 OTHER_TYPES(LEVEL_MIN，无图标/无横幅/无声) 处理，
+ *  这正是"只有状态栏静默通知、没有横幅弹窗"的根因。依据 @ohos.notificationManager.d.ts:
+ *  addSlot() 说明 + SlotType/SlotLevel 枚举（SOCIAL_COMMUNICATION / SERVICE_INFORMATION → LEVEL_HIGH）。 */
+const PRINT_SLOT_TYPE: notificationManager.SlotType = notificationManager.SlotType.SERVICE_INFORMATION;
 
 /**
  * 打印任务通知：任务提交 / 进度 / 完成 / 失败的状态反馈。
@@ -91,6 +96,25 @@ export class NotificationHelper {
     }
   }
 
+  /** 确保高等级通知渠道已创建（幂等：同类型 slot 只能建一次，重复 addSlot 系统会忽略/报错，故吞掉异常）。
+   *  必须在 publish 前调用一次；横幅由 slot 的 LEVEL_HIGH 决定，与运行时 NotificationSetting.bannerEnabled
+   *  （API 26 只读查询）无关。 */
+  private static slotEnsured: boolean = false;
+
+  private static async ensureSlot(): Promise<void> {
+    if (NotificationHelper.slotEnsured) {
+      return;
+    }
+    try {
+      await notificationManager.addSlot(PRINT_SLOT_TYPE);
+      DebugLog.log(TAG, `addSlot OK type=${PRINT_SLOT_TYPE} (LEVEL_HIGH → 横幅+提示音)`);
+    } catch (e) {
+      // 同类型 slot 只允许建一次，重复调用报错属正常；一律按"渠道已就绪"处理，不阻断发布
+      DebugLog.log(TAG, `addSlot skipped=${JSON.stringify(e)} (渠道可能已存在)`);
+    }
+    NotificationHelper.slotEnsured = true;
+  }
+
   /** 发布/更新一条打印通知 */
   static async publish(title: string, text: string): Promise<void> {
     try {
@@ -102,9 +126,12 @@ export class NotificationHelper {
         DebugLog.log(TAG, `publish skipped: 系统通知未授权 (${title})，请到系统设置开启本应用通知`);
         return;
       }
+      // 先建高等级渠道，再发布时显式指定 slot 类型 —— 两者缺一都会退回无横幅的默认渠道
+      await NotificationHelper.ensureSlot();
       const agent: WantAgent | undefined = await NotificationHelper.buildWantAgent();
       const request: notificationManager.NotificationRequest = {
         id: PRINT_NOTIFICATION_ID,
+        notificationSlotType: PRINT_SLOT_TYPE,
         wantAgent: agent,
         content: {
           notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,

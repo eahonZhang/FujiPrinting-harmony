@@ -188,10 +188,13 @@ export struct ConnectPrinterPage {
     // 家用 WiFi 下 mDNS 首次解析常需 6~9s，太短的窗口会先弹"未发现打印机！"误导用户。
     setTimeout(() => {
       this.scanning = false;
-      if (this.printers.length === 0) {
-        // 6s 兜底：只要仍未发现设备，就再探一次网关。
-        //  - 家用 WiFi：mDNS 无结果时兜底（防 mDNS 全失效）；
-        //  - 热点模式：若开头探测时打印机尚未开机就绪，这里补一次，覆盖"开机慢"。
+      if (this.printers.length === 0 && this.discovery.isOnPrinterHotspot()) {
+        // 6s 兜底：仅在【打印机热点模式】下再探一次网关（覆盖打印机开机慢、开头探测时未就绪）。
+        // 家用 WiFi 下不再盲探 192.168.5.1：
+        //  - 源码 DiscoverPrinter 只做 mDNS，本就没有"家用网盲探网关"这步（见 PROJECT_CONVENTIONS）；
+        //  - 该地址在家用网下是别家网关/不可达，协议认证必失败，真机会报 2301115
+        //    "Operation in progress" 并空等 1.5s，属误导性日志与无谓开销；
+        //  - mDNS 全失效的情况由下次扫描/重进页面覆盖，盲探并不能真正兜底。
         // 探测用局部独立 socket（probePrinterByProtocol 明确不碰共享会话），并发安全；
         // appendPrinter 按 address 去重，两次都成功也不会产生重复设备。
         this.probeDirectNow();
