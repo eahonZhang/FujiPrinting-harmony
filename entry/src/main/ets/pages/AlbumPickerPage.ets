@@ -2,6 +2,7 @@ import { ThemeHelper } from '../utils/ThemeHelper';
 import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { dataSharePredicates } from '@kit.ArkData';
+import { image } from '@kit.ImageKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ImageUtil } from '../utils/ImageUtil';
@@ -9,16 +10,21 @@ import { NavBar } from '../components/NavBar';
 import { PrinterText } from '../utils/PrinterErrors';
 import { camera, cameraPicker } from '@kit.CameraKit';
 import { AmbientLight } from '../components/AmbientLight';
+import { DebugLog } from '../utils/DebugLog';
 
 const TAG: string = 'AlbumPickerPage';
 const DOMAIN: number = 0x0000;
 const PAGE_SIZE: number = 400;
+/** 网格缩略图尺寸：对齐源码 LocalAlbumActivity + Glide 的缩略图加载，避免解码原图 OOM */
+const THUMB_SIZE: image.Size = { width: 240, height: 240 };
 
 interface PhotoCell {
   uri: string;
   ts: number;
   /** photoAccessHelper 的 relative_path，用于 activity_local_album.xml 的「文件列表」分组 */
   dir: string;
+  /** 系统媒体库缩略图（Glide 等价）；生成失败时回退 uri 原图 */
+  thumb?: image.PixelMap;
 }
 
 interface PhotoGroup {
@@ -63,6 +69,21 @@ export struct AlbumPickerPage {
     this.load();
   }
 
+  aboutToDisappear(): void {
+    // 缩略图 PixelMap 持有大块图形内存，离页必须释放，避免反复进出累积导致 OOM
+    this.releaseThumbs();
+  }
+
+  /** 释放当前所有缩略图 PixelMap（切换分组/重载/离页调用） */
+  private releaseThumbs(): void {
+    for (const c of this.cells) {
+      if (c.thumb) {
+        c.thumb.release();
+        c.thumb = undefined;
+      }
+    }
+  }
+
   private async ensurePermission(): Promise<boolean> {
     try {
       const at = abilityAccessCtrl.createAtManager();
@@ -105,10 +126,18 @@ export struct AlbumPickerPage {
       const count: number = result.getCount();
       const assets = await result.getAllObjects();
       result.close();
+      DebugLog.log(TAG, `load assets count=${count} fetched=${assets.length}`);
 
       const cells: PhotoCell[] = [];
-      const max: number = Math.min(count, PAGE_SIZE);
-      for (let i = 0; i < assets.length && i < max; i++) {
+      const max: number = Math.min(count, PAGE_SIZE, assets.length);
+      // 关键修复：源码 LocalAlbumActivity:371 用 Glide 缩略图（Glide.with().load(thumbnail)），
+      // RecyclerView 只解码可见项。此前鸿蒙端对每个 Cell 用 Image(uri) 直接解码原图，
+      // 首进无系统缓存时一次性高分辨率解码导致内存峰值闪退（第二遍有缓存才正常）。
+      // 这里按源码等价为每张生成固定小尺寸缩略图，失败则回退 uri；同时逐张容错，
+      // 单张缩略图失败不影响整页加载。
+      let thumbOk: number = 0;
+      let thumbFail: number = 0;
+      for (let i = 0; i < max; i++) {
         const asset = assets[i];
         const raw = asset.get('date_added');
         let ts: number = 0;
@@ -127,14 +156,26 @@ export struct AlbumPickerPage {
         } catch (_e) {
           dir = '';
         }
-        cells.push({ uri: asset.uri, ts: ts, dir: dir });
+        let thumb: image.PixelMap | undefined = undefined;
+        try {
+          thumb = await asset.getThumbnail(THUMB_SIZE);
+          thumbOk++;
+        } catch (_e) {
+          // 单个缩略图失败不影响整页；Cell 回退 uri 原图
+          thumbFail++;
+        }
+        cells.push({ uri: asset.uri, ts: ts, dir: dir, thumb: thumb });
       }
+      DebugLog.log(TAG, `load thumbnails ok=${thumbOk} fail=${thumbFail} cells=${cells.length}`);
+      // 切页/重载前释放上一批 PixelMap，避免重复加载累积内存
+      this.releaseThumbs();
       this.cells = cells;
       this.groups = this.listMode === 'time' ? this.groupByDate(cells) : this.groupByFile(cells);
       this.hint = `${count}${PrinterText.PHOTOS_UNIT}`;
     } catch (err) {
       const e = err as BusinessError;
       hilog.error(DOMAIN, TAG, `load failed: ${JSON.stringify(e)}`);
+      DebugLog.log(TAG, `load failed: ${JSON.stringify(e)}`);
       this.hint = PrinterText.GET_ALBUM_FAILED;
     } finally {
       this.loading = false;
@@ -273,7 +314,8 @@ export struct AlbumPickerPage {
   @Builder
   Cell(cell: PhotoCell) {
     Stack({ alignContent: Alignment.TopEnd }) {
-      Image(cell.uri)
+      // 优先用系统缩略图（Glide 等价）；生成失败时回退 uri，避免首进解码原图 OOM
+      Image(cell.thumb ?? cell.uri)
         .width('100%')
         .height('100%')
         .objectFit(ImageFit.Cover)

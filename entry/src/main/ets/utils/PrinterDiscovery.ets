@@ -976,7 +976,11 @@ export class PrinterDiscovery {
         return false;
       }
       const start = Date.now();
-      while (this.responseBuffer.length < 4 && Date.now() - start < 8000) {
+      // 严格对齐源码 HitiPPR_SendPhotoPrinbiz.java Step_SendDataResponse(:409)
+      // `ReadResponse(15000)`：等待数据应答上限 15 秒。此前用 8000ms，路由模式下首张
+      // 489KB 图片处理较慢（真机日志 waitAck=8016ms 超时失败、第二次 5168ms 成功），
+      // 被误判为"当前网络连接下无法打印"。改为源码的 15000ms。
+      while (this.responseBuffer.length < 4 && Date.now() - start < 15000) {
         await sleep(50);
       }
       const resp: number[] = this.responseBuffer.slice();
@@ -1636,14 +1640,22 @@ export class PrinterDiscovery {
           DebugLog.log(TAG, `WAIT_PRINT done printed=${printed}/${total} cost=${Date.now() - start}ms`);
           return p;
         }
-        // 长时间无新帧：查状态，失去响应则中止（不再用臆造的 errorType 误判中止）
+        // 长时间无新帧：查状态。对齐源码 HitiPPR_SendPhotoPrinbiz GetPSC Step10-12：
+        // 读到 errorDescription（如 0300 Ribbon Out / 卡纸 / 缺纸）即 SetErrorMSG → Step_Error
+        // 中止打印流程；不能只看链路 ok 就把明确的打印机错误吞掉而继续死等帧进度。
         if (stall >= 12) {
           const st = await this.getPrinterStatus();
-          DebugLog.log(TAG, `WAIT_PRINT stall=${stall} status ok=${st.ok} code=${st.statusCode}`);
+          DebugLog.log(TAG, `WAIT_PRINT stall=${stall} status ok=${st.ok} code=${st.statusCode} desc=${st.errorDesc}`);
           if (!st.ok) {
             // 失去响应：文案取源码 ERROR_PRINTER_CONNECT
             DebugLog.log(TAG, `WAIT_PRINT abort: printer no response`);
             return { printed: printed, total: total, done: false, error: st.errorText.length > 0 ? st.errorText : PrinterText.CONNECT };
+          }
+          // 源码 errorDescription 非空（4 位错误码，如 0300 色带耗尽）→ 中止并透传源码错误文案。
+          // 真机日志：code=3 errorDesc=0300 色带耗尽，此前因只看 !st.ok 被忽略，UI 卡在"打印中…"。
+          if (st.errorDesc.length === 4) {
+            DebugLog.log(TAG, `WAIT_PRINT abort: printer error desc=${st.errorDesc} text=${st.errorText}`);
+            return { printed: printed, total: total, done: false, error: st.errorText };
           }
           stall = 0;
         }

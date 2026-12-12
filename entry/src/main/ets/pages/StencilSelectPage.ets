@@ -68,8 +68,13 @@ export struct StencilSelectPage {
     this.portraitNames = await TemplateCatalog.listPortraitNames();
     if (this.templates.length > 0) {
       this.selectTemplate(this.templates[0]);   // 源码 :297 mStickerItem(mImageList.get(0))
-    } else {
-      // 源码 :80-90 入参/资源为空 → toast60；模板图片未入库属有据边界，此处保留页面并提示
+    }
+    // 源码 StencilPrintingActivity:82-90：toast60「图片资源出错!请重新选择图片！」的触发条件是
+    // getIntent().getSerializableExtra("list")（入参照片列表 mBitmapList）为 null/size==0，
+    // 并不是模板清单为空——源码 APK 自带 template 资源，模板清单恒非空。
+    // 模板图片未入库属有据边界：模板清单为空时仍可贴图/打印，绝不能误报照片资源出错。
+    // 真机问题：选好照片进模板打印却因 rawfile/template 缺失恒弹此错，误导"重新选择图片"。
+    if (this.pickedUris.length === 0) {
       this.statusText = PrinterText.TOAST60_IMAGE_ERROR;
     }
     const flags: boolean[] = [];
