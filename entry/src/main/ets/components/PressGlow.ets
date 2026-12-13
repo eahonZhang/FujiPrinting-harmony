@@ -1,5 +1,4 @@
 import { LightStyle } from '../utils/LightStyle';
-import { ThemeHelper } from '../utils/ThemeHelper';
 
 /**
  * 通用「触摸跟随光晕」覆盖层（深度参考 qingye-reader 的 AdaptiveIconButton /

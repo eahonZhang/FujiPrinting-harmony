@@ -15,11 +15,47 @@
  * 均为声明式组件属性；项目 NavBar 已使用 backdropBlur 与 hitTestBehavior，
  * 故不引入任何未验证的新 API，低版本设备亦可安全降级。
  */
+import { uiMaterial } from '@kit.ArkUI';
+import { deviceInfo } from '@kit.BasicServicesKit';
+
 export class LightStyle {
   static readonly LEVEL_ADAPTIVE: string = 'adaptive';
   static readonly LEVEL_BALANCED: string = 'balanced';
   static readonly LEVEL_HIGH: string = 'high';
   static readonly LEVEL_WEAK: string = 'weak';
+
+  /** 设备全局材质档位缓存（getGlobalMaterialLevel API26+；null=未探测） */
+  private static deviceLevelWeak: boolean | null = null;
+
+  /**
+   * 真·跟随系统：读取设备全局材质档位（uiMaterial.getGlobalMaterialLevel，API26+）。
+   * SMOOTH=低算力设备，半透明材质会露出背景/看不清文字，此时 adaptive 应降为 balanced 渲染
+   * （对齐 qingye-reader ImmersiveMaterialRuntime.deviceMaterialWeak）。
+   * 低版本/读取失败一律按非弱档处理，绝不因探测失败改变用户可见行为。
+   */
+  static deviceMaterialWeak(): boolean {
+    if (deviceInfo.sdkApiVersion < 26) {
+      return false;
+    }
+    if (LightStyle.deviceLevelWeak !== null) {
+      return LightStyle.deviceLevelWeak;
+    }
+    try {
+      LightStyle.deviceLevelWeak = uiMaterial.getGlobalMaterialLevel() === uiMaterial.MaterialLevel.SMOOTH;
+    } catch (_e) {
+      LightStyle.deviceLevelWeak = false;
+    }
+    return LightStyle.deviceLevelWeak;
+  }
+
+  /**
+   * 实际渲染档位：跟随系统(adaptive)且设备材质为弱档时，按 balanced 渲染；
+   * 用户手选的 balanced/high/weak 保持原样，设置页仍显示用户选的"跟随系统"。
+   */
+  static effectiveLevel(level: string = LightStyle.levelNow()): string {
+    return level === LightStyle.LEVEL_ADAPTIVE && LightStyle.deviceMaterialWeak()
+      ? LightStyle.LEVEL_BALANCED : level;
+  }
 
   /** 读取当前光感强度（供组件 build 内静态取值；响应式刷新由页面 .key 带 level 重建保证） */
   static levelNow(): string {
@@ -116,6 +152,7 @@ export class LightStyle {
    * @returns 点击效果对象；weak 档返回 null（ArkUI 用 null 关闭点击反馈）。
    */
   static clickEffect(level: string = LightStyle.levelNow()): ClickEffect | null {
+    level = LightStyle.effectiveLevel(level);
     if (level === LightStyle.LEVEL_WEAK) {
       return null;
     }
@@ -134,6 +171,7 @@ export class LightStyle {
    * BlurStyle.NONE/Thin/Regular/Thick 为 ArkUI 全局枚举。weak 档关闭模糊退化为纯色。
    */
   static dialogBlur(level: string = LightStyle.levelNow()): BlurStyle {
+    level = LightStyle.effectiveLevel(level);
     if (level === LightStyle.LEVEL_WEAK) {
       return BlurStyle.NONE;
     }
@@ -152,6 +190,7 @@ export class LightStyle {
    * 故仅 weak 档（blur=NONE）返回实色主题卡色保护文字可读性，其它档返回空串（仅用模糊材质）。
    */
   static dialogSurfaceColor(level: string = LightStyle.levelNow(), dark: boolean = false): string {
+    level = LightStyle.effectiveLevel(level);
     if (level === LightStyle.LEVEL_WEAK) {
       return dark ? '#1E1E1E' : '#FFFFFF'; // 对齐 ThemeHelper.cardBg 实色
     }
@@ -164,6 +203,7 @@ export class LightStyle {
    * 供 radialGradient 光斑跟随触点时使用，与系统 lightEffect 走同一档位语义。
    */
   static touchGlowOpacity(level: string = LightStyle.levelNow(), dark: boolean = false): number {
+    level = LightStyle.effectiveLevel(level);
     if (level === LightStyle.LEVEL_WEAK) {
       return 0;
     }

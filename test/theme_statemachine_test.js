@@ -521,7 +521,7 @@ const dialogBlurBody = (lightStyleSrc.match(/static dialogBlur\(level: string = 
 const BlurStyleStub = { NONE: 0, Thin: 1, Regular: 2, Thick: 3 };
 function dialogBlurOf(level) {
   return new Function('level', 'LightStyle', 'BlurStyle', 'return (function(){' + dialogBlurBody + '})();')(
-    level, { LEVEL_WEAK: 'weak', LEVEL_HIGH: 'high', LEVEL_BALANCED: 'balanced' }, BlurStyleStub);
+    level, { LEVEL_WEAK: 'weak', LEVEL_HIGH: 'high', LEVEL_BALANCED: 'balanced', effectiveLevel: (l) => l }, BlurStyleStub);
 }
 check('Y1 dialogBlur weak→NONE（关闭模糊，弹框纯色）', dialogBlurOf('weak') === BlurStyleStub.NONE);
 check('Y2 dialogBlur high→Thick（拉满）', dialogBlurOf('high') === BlurStyleStub.Thick);
@@ -552,7 +552,9 @@ console.log('\n=== AA. 菜单光感增强 + 触摸跟随光晕（深度参考 qi
 const tgBody = (lightStyleSrc.match(/static touchGlowOpacity\(level: string = LightStyle\.levelNow\(\), dark: boolean = false\): number \{([\s\S]*?)\n  \}/) || [])[1] || '';
 const dsBody = (lightStyleSrc.match(/static dialogSurfaceColor\(level: string = LightStyle\.levelNow\(\), dark: boolean = false\): string \{([\s\S]*?)\n  \}/) || [])[1] || '';
 const WEAK = 'weak', HIGH = 'high', BALANCED = 'balanced', ADAPTIVE = 'adaptive';
-const LSObj = { LEVEL_WEAK: WEAK, LEVEL_HIGH: HIGH, LEVEL_BALANCED: BALANCED };
+// effectiveLevel 桩：测试环境模拟「设备非弱档」，即 adaptive 原样返回，聚焦验证各档基础映射；
+// effectiveLevel 自身的 adaptive→balanced 降级逻辑由 AB 系列单独用真函数体验证。
+const LSObj = { LEVEL_WEAK: WEAK, LEVEL_HIGH: HIGH, LEVEL_BALANCED: BALANCED, effectiveLevel: (l) => l };
 const stripTs = (s) => s.replace(/: number/g, '').replace(/: string/g, '').replace(/: boolean/g, '');
 function touchOpacity(level, dark) {
   return new Function('level', 'dark', 'LightStyle', 'return (function(){' + stripTs(tgBody) + '})();')(level, dark, LSObj);
@@ -588,6 +590,33 @@ check('AA8 qingye 防 bug 要点落地：blur 强度工厂 + weak 实色保护 +
   /static dialogBlur/.test(lightStyleSrc) && /static dialogSurfaceColor/.test(lightStyleSrc)
   && /static touchGlowOpacity/.test(lightStyleSrc)
   && /const dark: boolean = \(AppStorage\.get<boolean>\('appDarkMode'\)/.test(immersiveSrc));
+
+console.log('\n=== AB. 真跟随系统（getGlobalMaterialLevel）+ review 三项修复 ===');
+// 提取 effectiveLevel 真实函数体执行，注入 deviceMaterialWeak 桩
+const effBody = (lightStyleSrc.match(/static effectiveLevel\(level: string = LightStyle\.levelNow\(\)\): string \{([\s\S]*?)\n  \}/) || [])[1] || '';
+function effectiveOf(level, deviceWeak) {
+  const LSObj2 = { LEVEL_ADAPTIVE: 'adaptive', LEVEL_BALANCED: 'balanced', deviceMaterialWeak: () => deviceWeak };
+  return new Function('level', 'LightStyle', 'return (function(){' + stripTs(effBody) + '})();')(level, LSObj2);
+}
+check('AB1 adaptive + 设备弱档 → balanced（真跟随系统降级）', effectiveOf('adaptive', true) === 'balanced');
+check('AB2 adaptive + 设备非弱档 → adaptive（原样）', effectiveOf('adaptive', false) === 'adaptive');
+check('AB3 用户手选 high/balanced/weak 不受设备档位影响',
+  effectiveOf('high', true) === 'high' && effectiveOf('balanced', true) === 'balanced' && effectiveOf('weak', true) === 'weak');
+check('AB4 deviceMaterialWeak 走 getGlobalMaterialLevel + API26 门槛 + try/catch 降级',
+  /deviceInfo\.sdkApiVersion < 26[\s\S]{0,80}?return false/.test(lightStyleSrc)
+  && /getGlobalMaterialLevel\(\) === uiMaterial\.MaterialLevel\.SMOOTH/.test(lightStyleSrc)
+  && /catch \(_e\)[\s\S]{0,80}?deviceLevelWeak = false/.test(lightStyleSrc));
+// review 修复项
+check('AB5 PressGlow 无死 import（ThemeHelper 已移除）',
+  !/import \{ ThemeHelper \}/.test(pressGlowSrc));
+check('AB6 PhotoEditPage 补光感强度订阅（clickEffect 改强度后可重算）',
+  /@StorageProp\('immersiveLightLevel'\) lightLevel/.test(fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/PhotoEditPage.ets'), 'utf8')));
+check('AB7 四个强度工厂均经 effectiveLevel 换算（真跟随系统全面生效）',
+  (clickEffectBody => /effectiveLevel/.test(clickEffectBody))(
+    (lightStyleSrc.match(/static clickEffect\([^)]*\)[^{]*\{([\s\S]*?)\n  \}/) || [])[1] || '')
+  && /static dialogBlur[\s\S]{0,120}?effectiveLevel/.test(lightStyleSrc)
+  && /static dialogSurfaceColor[\s\S]{0,120}?effectiveLevel/.test(lightStyleSrc)
+  && /static touchGlowOpacity[\s\S]{0,120}?effectiveLevel/.test(lightStyleSrc));
 
 console.log('\n=== 结果: ' + pass + ' PASS / ' + fail + ' FAIL ===');
 process.exit(fail === 0 ? 0 : 1);

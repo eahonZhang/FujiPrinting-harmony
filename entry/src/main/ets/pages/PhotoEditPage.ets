@@ -18,6 +18,9 @@ const DOMAIN: number = 0x0000;
 export struct PhotoEditPage {
   // 主题唯一驱动源，对齐 legado3-harmony
   @StorageLink('appDarkMode') @Watch('onAppDarkModeChanged') dark: boolean = false;
+  // 光感强度订阅源：编辑画布按设计不叠 AmbientLight（中性色保证色彩判断），
+  // 但本页 4 处 clickEffect 需随强度重算，故订阅 AppStorage 触发自身 rebuild。
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
   @State themeTick: number = 0;
   onAppDarkModeChanged(): void { this.themeTick += 1; }
   @StorageLink('currentPage') currentPage: string = 'print';
