@@ -281,5 +281,21 @@ check('K4 模板缩略图资源齐全（每个模板都有同名 thumbnail）',
   tpls.length > 0 && tpls.every(f => fs.existsSync(path.join(thumbDir, f))),
   `模板数=${tpls.length}`);
 
+console.log('\n--- L. 打印页按钮出屏 + 模板联动预览（真机截图修复）---');
+const printPageSrc2 = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/PrintPage.ets'), 'utf8');
+check('L1 打印页主体包进 Scroll，底部开始打印按钮固定在 Scroll 外',
+  /Scroll\(\) \{[\s\S]{0,80}?Column\(\{ space: 0 \}\) \{/.test(printPageSrc2)
+  && /\.scrollBar\(BarState\.Off\)[\s\S]{0,120}?Button\(this\.phase === 'printing'/.test(printPageSrc2));
+check('L2 选模板后叠加模板大图预览（源码 mStickerItem stencilCustomVp）',
+  /loadCurrentTemplate\(name\)/.test(stencilSrc)
+  && /getRawFileContent\(`template\/\$\{name\}`\)/.test(stencilSrc)
+  && /Image\(this\.currentTemplatePm\)/.test(stencilSrc));
+check('L3 中间区用 Stack 叠加照片层+模板层（源码 FrameLayout）',
+  /Stack\(\) \{[\s\S]{0,300}?Image\(this\.currentUri\(\)\)[\s\S]{0,400}?Image\(this\.currentTemplatePm\)/.test(stencilSrc));
+check('L4 模板栏目外层高度容纳内层 Scroll（修复文字遮挡）',
+  /\.height\(108\)[\s\S]{0,200}?\.height\(116\)/.test(stencilSrc));
+check('L5 模板大图 PixelMap 释放（无内存泄漏）',
+  /currentTemplatePm\?\.release\(\)/.test(stencilSrc));
+
 console.log(`\n=== 结果: ${pass} PASS / ${fail} FAIL ===`);
 process.exit(fail === 0 ? 0 : 1);

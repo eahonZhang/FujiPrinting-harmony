@@ -69,6 +69,8 @@ export struct StencilSelectPage {
   /** 模板缩略图像素缓存（key=模板文件名）。源码 StencilPrintingAdapter:44 用 Glide 加载
    *  thumbnail/<模板名>；鸿蒙用 getRawFileContent + ImageEditor.bytesToPixelMap 对齐。 */
   @State thumbPms: Map<string, image.PixelMap> = new Map<string, image.PixelMap>();
+  /** 当前选中模板大图（叠加在照片上做即时预览，对齐源码 stencilCustomVp） */
+  @State currentTemplatePm: image.PixelMap | undefined = undefined;
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
 
   aboutToAppear(): void {
@@ -124,12 +126,31 @@ export struct StencilSelectPage {
     return this.pickedUris.length > this.pos ? this.pickedUris[this.pos] : '';
   }
 
-  /** 源码 :308-326 mStickerItem：设置模板、横竖切换按钮显隐 */
+  /** 源码 :308-326 mStickerItem：设置模板、把模板图叠加显示在照片上、横竖切换按钮显隐。
+   *  源码 mStickerItem runOnUiThread 里 getImageFromAssetsFile(str) → stencilCustomVp.setImageBitmap，
+   *  即选中模板后中间立即显示"照片层 + 模板边框层"叠加预览。鸿蒙等价：解码当前模板 PNG 到
+   *  currentTemplatePm，中间 Stack 叠加显示。 */
   private selectTemplate(name: string): void {
     this.templatePath = `${TemplateCatalog.ASSET_DIR}/${name}`;
     const dot = name.indexOf('.');
     const short = dot > 0 ? name.substring(0, dot) : name;
     this.portraitVisible = this.portraitNames.includes(short);
+    void this.loadCurrentTemplate(name);
+  }
+
+  /** 解码当前选中的模板大图（非缩略图）用于中间叠加预览 */
+  private async loadCurrentTemplate(name: string): Promise<void> {
+    try {
+      const bytes: Uint8Array = await this.context.resourceManager.getRawFileContent(`template/${name}`);
+      const pm: image.PixelMap | undefined = await ImageEditor.bytesToPixelMap(bytes);
+      if (pm !== undefined) {
+        const old: image.PixelMap | undefined = this.currentTemplatePm;
+        this.currentTemplatePm = pm;
+        old?.release();
+      }
+    } catch (_e) {
+      this.currentTemplatePm = undefined;
+    }
   }
 
   /** 源码 :416-425 edit_switch_text：template ↔ template2 路径替换 */
@@ -138,6 +159,11 @@ export struct StencilSelectPage {
       this.templatePath = this.templatePath.replace(TemplateCatalog.ASSET_DIR2, TemplateCatalog.ASSET_DIR);
     } else if (this.templatePath.includes(TemplateCatalog.ASSET_DIR)) {
       this.templatePath = this.templatePath.replace(TemplateCatalog.ASSET_DIR, TemplateCatalog.ASSET_DIR2);
+    }
+    // 横竖模板切换后同步刷新叠加预览（源码 :416-425 替换路径后 stencilCustomVp 重新加载）
+    const parts: string[] = this.templatePath.split('/');
+    if (parts.length > 0) {
+      void this.loadCurrentTemplate(parts[parts.length - 1]);
     }
   }
 
@@ -254,6 +280,8 @@ export struct StencilSelectPage {
     // 释放缩略图像素缓存，避免 38 张 PixelMap 随页面留存造成内存泄漏
     this.thumbPms.forEach((pm: image.PixelMap): void => { pm.release(); });
     this.thumbPms.clear();
+    this.currentTemplatePm?.release();
+    this.currentTemplatePm = undefined;
   }
 
   /** 单个模板缩略图项：源码 StencilPrintingAdapter:44 显示 thumbnail/<模板名>，
@@ -315,23 +343,33 @@ export struct StencilSelectPage {
             .onClick(() => { this.reset(); })
         }.width(50).height('100%').justifyContent(FlexAlign.SpaceBetween).padding({ bottom: 8 })
 
-        // 源码 FrameLayout：stencil_sticker_panel + stencil_Custom_vp
+        // 源码 FrameLayout：stencil_sticker_panel（照片层）+ stencil_Custom_vp（模板边框层）
+        // 两层同区域叠加：选模板后中间图即时显示"照片+边框"预览，对齐源码 mStickerItem。
         Column() {
-          if (this.currentUri().length > 0) {
-            Image(this.currentUri()).objectFit(ImageFit.Contain).width('100%').height('100%')
-          } else {
-            Text(PrinterText.TOAST_SELECT_PHOTO).fontSize(13).fontColor(ThemeHelper.textHint(this.dark))
+          Stack() {
+            if (this.currentUri().length > 0) {
+              Image(this.currentUri()).objectFit(ImageFit.Contain).width('100%').height('100%')
+            } else {
+              Text(PrinterText.TOAST_SELECT_PHOTO).fontSize(13).fontColor(ThemeHelper.textHint(this.dark))
+            }
+            // 模板边框层：透明区透出照片，不透明区=边框装饰；与照片层同尺寸对齐
+            if (this.currentTemplatePm !== undefined) {
+              Image(this.currentTemplatePm).objectFit(ImageFit.Contain).width('100%').height('100%')
+            }
           }
+          .layoutWeight(1)
+          .width('100%')
           if (this.templatePath.length > 0) {
             Text(this.templatePath)
-              .fontSize(12)
+              .fontSize(11)
               .fontColor(ThemeHelper.textHint(this.dark))
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .width('100%')
               .textAlign(TextAlign.Center)
+              .height(18)
           }
-        }.layoutWeight(1).height('100%')
+        }.layoutWeight(1)
 
         // 源码右侧 50dp 栏：edit_image_right + edit_save_text(save) + edit_switch_text(rotate)
         Column() {
@@ -371,13 +409,15 @@ export struct StencilSelectPage {
         .height(108)
       }
       .width('100%')
-      .height(100)
+      // 外层高度需容纳内层 Scroll(108) + bottom padding(8)=116，否则底部内容溢出遮挡下方引导文字
+      .height(116)
       .padding({ left: 12, right: 12, bottom: 8 })
       .backgroundColor(ThemeHelper.cardBg(this.dark))
 
       if (this.statusText.length > 0) {
-        Text(this.statusText).fontSize(13).fontColor(ThemeHelper.accent(this.dark))
-          .padding({ left: 12, right: 12, bottom: 10 }).maxLines(2)
+        Text(this.statusText).fontSize(12).fontColor(ThemeHelper.accent(this.dark))
+          .padding({ left: 12, right: 12, bottom: 8 }).maxLines(2)
+          .lineHeight(18)
       }
     }
     .width('100%')

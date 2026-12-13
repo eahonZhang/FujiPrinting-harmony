@@ -630,6 +630,10 @@ export struct PrintPage {
       AmbientLight({ dark: this.dark, level: this.lightLevel })
       FujiLogo({ logoSize: 24 }).margin({ top: 12, bottom: 8 })
 
+      // 主体内容放入 Scroll：有「保存编辑图片」开关等增高项时，内容可滚动，
+      // 避免底部「开始打印」按钮被挤出屏幕（真机 图1）。按钮留在 Scroll 外固定底部。
+      Scroll() {
+      Column({ space: 0 }) {
       NavBar({ title: '打印照片', dark: this.dark, fontSize: 19, onBack: () => {
         this.currentPage = 'home';
       } })
@@ -874,9 +878,13 @@ export struct PrintPage {
             .onClick(() => { this.cancelPrint(); })
         }
       }
-      .width('88%')
+        .width('88%')
+        .justifyContent(FlexAlign.Center)
+      }
+      }
       .layoutWeight(1)
-      .justifyContent(FlexAlign.Center)
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring)
 
       Button(this.phase === 'printing' ? '打印中…' : (this.phase === 'converting' ? '转换中…' : '开始打印'))
         .fontSize(16)
