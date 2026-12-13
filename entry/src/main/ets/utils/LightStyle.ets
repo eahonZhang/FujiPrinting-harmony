@@ -146,6 +146,31 @@ export class LightStyle {
     return BlurStyle.Thin;
   }
 
+  /**
+   * 弹框可读性底色保护（对齐 qingye-reader systemSurfaceBackgroundColor 的防 bug 要点）：
+   * SDK 约束 backgroundBlurStyle 非 NONE 时不应同时设 backgroundColor（否则颜色异常），
+   * 故仅 weak 档（blur=NONE）返回实色主题卡色保护文字可读性，其它档返回空串（仅用模糊材质）。
+   */
+  static dialogSurfaceColor(level: string = LightStyle.levelNow(), dark: boolean = false): string {
+    if (level === LightStyle.LEVEL_WEAK) {
+      return dark ? '#1E1E1E' : '#FFFFFF'; // 对齐 ThemeHelper.cardBg 实色
+    }
+    return '';
+  }
+
+  /**
+   * 手绘触摸跟随光晕强度（对齐 qingye-reader touchGlowOpacity）：
+   * weak=0（关闭）、high=1、balanced/adaptive=0.625；深色表面光效刺眼，统一 ×0.4 降强度。
+   * 供 radialGradient 光斑跟随触点时使用，与系统 lightEffect 走同一档位语义。
+   */
+  static touchGlowOpacity(level: string = LightStyle.levelNow(), dark: boolean = false): number {
+    if (level === LightStyle.LEVEL_WEAK) {
+      return 0;
+    }
+    const base: number = level === LightStyle.LEVEL_HIGH ? 1 : 0.625;
+    return dark ? base * 0.4 : base;
+  }
+
   /** 卡片阴影半径 / 毛玻璃半径 / 光层整体透明度 */
   static shadowRadius(level: string): number {
     return Math.round(6 + 14 * LightStyle.intensity(level));

@@ -547,5 +547,47 @@ check('Z4 adaptive 跟随档深色也降强度（#2A < #55）',
 check('Z5 weak 档仍关闭光效（返回 null，不变）',
   /if \(level === 'weak'\) \{\s*return null;\s*\}/.test(immersiveSrc));
 
+console.log('\n=== AA. 菜单光感增强 + 触摸跟随光晕（深度参考 qingye-reader）===');
+// 从源码提取 touchGlowOpacity / dialogSurfaceColor 真实函数体执行，验证四档值
+const tgBody = (lightStyleSrc.match(/static touchGlowOpacity\(level: string = LightStyle\.levelNow\(\), dark: boolean = false\): number \{([\s\S]*?)\n  \}/) || [])[1] || '';
+const dsBody = (lightStyleSrc.match(/static dialogSurfaceColor\(level: string = LightStyle\.levelNow\(\), dark: boolean = false\): string \{([\s\S]*?)\n  \}/) || [])[1] || '';
+const WEAK = 'weak', HIGH = 'high', BALANCED = 'balanced', ADAPTIVE = 'adaptive';
+const LSObj = { LEVEL_WEAK: WEAK, LEVEL_HIGH: HIGH, LEVEL_BALANCED: BALANCED };
+const stripTs = (s) => s.replace(/: number/g, '').replace(/: string/g, '').replace(/: boolean/g, '');
+function touchOpacity(level, dark) {
+  return new Function('level', 'dark', 'LightStyle', 'return (function(){' + stripTs(tgBody) + '})();')(level, dark, LSObj);
+}
+function dialogBg(level, dark) {
+  return new Function('level', 'dark', 'LightStyle', 'return (function(){' + stripTs(dsBody) + '})();')(level, dark, LSObj);
+}
+check('AA1 touchGlowOpacity weak=0（光晕关闭）', touchOpacity('weak', false) === 0);
+check('AA2 touchGlowOpacity high 浅色=1、深色=0.4（夜间降强度）',
+  touchOpacity('high', false) === 1 && Math.abs(touchOpacity('high', true) - 0.4) < 1e-9);
+check('AA3 touchGlowOpacity balanced/adaptive=0.625、深色×0.4',
+  Math.abs(touchOpacity('balanced', false) - 0.625) < 1e-9
+  && Math.abs(touchOpacity('adaptive', true) - 0.25) < 1e-9);
+check('AA4 dialogSurfaceColor weak 返回实色（浅#FFFFFF/深#1E1E1E），其它档返回空',
+  dialogBg('weak', false) === '#FFFFFF' && dialogBg('weak', true) === '#1E1E1E'
+  && dialogBg('high', false) === '' && dialogBg('balanced', true) === '');
+const pressGlowSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/components/PressGlow.ets'), 'utf8');
+check('AA5 PressGlow 组件：radialGradient 跟随触点 + hitTestBehavior(None) + 强度订阅',
+  /@StorageProp\('immersiveLightLevel'\)/.test(pressGlowSrc)
+  && /event\.touches\[0\]\.x/.test(pressGlowSrc) && /event\.touches\[0\]\.y/.test(pressGlowSrc)
+  && /\.radialGradient\(/.test(pressGlowSrc)
+  && /\.hitTestBehavior\(HitTestMode\.None\)/.test(pressGlowSrc)
+  && /LightStyle\.touchGlowOpacity\(this\.lightLevel, this\.dark\)/.test(pressGlowSrc));
+const navBarSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/components/NavBar.ets'), 'utf8');
+const previewSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/PrintPreviewPage.ets'), 'utf8');
+check('AA6 触摸光晕落地 NavBar 返回键 + 打印预览翻页箭头',
+  /PressGlow\(\{ glowWidth: 40, glowHeight: 40/.test(navBarSrc)
+  && (previewSrc.match(/PressGlow\(\{ glowWidth: 56, glowHeight: 80/g) || []).length === 2);
+check('AA7 PickerHelper weak 档补实色底色保护可读性（非 weak 不设，避免与 blur 冲突）',
+  /const weakBg: string = LightStyle\.dialogSurfaceColor\(LightStyle\.levelNow\(\), dark\)/.test(pickerHelperSrc)
+  && /if \(weakBg\.length > 0\) \{\s*options\.backgroundColor = weakBg;/.test(pickerHelperSrc));
+check('AA8 qingye 防 bug 要点落地：blur 强度工厂 + weak 实色保护 + 深色光效降强度均在 LightStyle/ImmersiveHelper',
+  /static dialogBlur/.test(lightStyleSrc) && /static dialogSurfaceColor/.test(lightStyleSrc)
+  && /static touchGlowOpacity/.test(lightStyleSrc)
+  && /const dark: boolean = \(AppStorage\.get<boolean>\('appDarkMode'\)/.test(immersiveSrc));
+
 console.log('\n=== 结果: ' + pass + ' PASS / ' + fail + ' FAIL ===');
 process.exit(fail === 0 ? 0 : 1);

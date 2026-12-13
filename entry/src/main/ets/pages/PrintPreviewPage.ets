@@ -4,6 +4,7 @@ import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
 import { AmbientLight } from '../components/AmbientLight';
 import { LightStyle } from '../utils/LightStyle';
+import { PressGlow } from '../components/PressGlow';
 
 /**
  * 打印预览页 —— 对齐安卓 PrintPreViewActivity（148 行）。
@@ -95,25 +96,29 @@ export struct PrintPreviewPage {
         // 左右翻页：单张隐藏（源码 :61-70）
         if (this.photos.length > 1) {
           Row() {
-            Text('‹')
-              .fontSize(40)
-              .fontColor(ThemeHelper.textPrimary(this.dark))
-              .width(56)
-              .height(80)
-              .textAlign(TextAlign.Center)
-              .clickEffect(LightStyle.clickEffect())
-              .onClick(() => this.goPrev())
+            PressGlow({ glowWidth: 56, glowHeight: 80, glowColor: PressGlow.accentGlow(this.dark) }) {
+              Text('‹')
+                .fontSize(40)
+                .fontColor(ThemeHelper.textPrimary(this.dark))
+                .width(56)
+                .height(80)
+                .textAlign(TextAlign.Center)
+                .clickEffect(LightStyle.clickEffect())
+                .onClick(() => this.goPrev())
+            }
 
             Blank()
 
-            Text('›')
-              .fontSize(40)
-              .fontColor(ThemeHelper.textPrimary(this.dark))
-              .width(56)
-              .height(80)
-              .textAlign(TextAlign.Center)
-              .clickEffect(LightStyle.clickEffect())
-              .onClick(() => this.goNext())
+            PressGlow({ glowWidth: 56, glowHeight: 80, glowColor: PressGlow.accentGlow(this.dark) }) {
+              Text('›')
+                .fontSize(40)
+                .fontColor(ThemeHelper.textPrimary(this.dark))
+                .width(56)
+                .height(80)
+                .textAlign(TextAlign.Center)
+                .clickEffect(LightStyle.clickEffect())
+                .onClick(() => this.goNext())
+            }
           }
           .width('92%')
           .justifyContent(FlexAlign.SpaceBetween)

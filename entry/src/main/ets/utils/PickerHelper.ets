@@ -24,13 +24,16 @@ export class PickerHelper {
     // 用户点「确定」时暂存解析出的下标；真正的业务写入推迟到 onDidDisappear（弹窗完全消失后），
     // 避开弹窗关闭动画期间旧帧把新值读走导致「选了没变」。点「取消」则清空，不写入。
     let pending: number = -1;
-    TextPickerDialog.show({
+    // 光感背景：系统滚轮弹框按光感强度分级模糊（weak=NONE 纯色、adaptive=Thin、balanced=Regular、high=Thick）。
+    // 对齐 qingye-reader systemSurfaceBackgroundColor 的防 bug 要点：
+    // - 非 weak 档用模糊材质，不设 backgroundColor（SDK 约束 blur 非 NONE 时不可同设背景色，否则颜色异常）；
+    // - weak 档无模糊，补实色主题底色保护文字可读性，避免露出背后内容看不清。
+    const weakBg: string = LightStyle.dialogSurfaceColor(LightStyle.levelNow(), dark);
+    const options: TextPickerDialogOptions = {
       range: items,
       selected: selected < 0 ? 0 : selected,
       canLoop: false,
       alignment: DialogAlignment.Bottom,
-      // 光感背景：系统滚轮弹框按光感强度分级模糊（weak=NONE 纯色、adaptive=Thin、balanced=Regular、high=Thick）。
-      // 对齐 legado 弹框「有质感」的方向；BlurStyle 材质自适应深浅色，无需另设 backgroundColor（SDK 约束二者不可同时非 NONE）。
       backgroundBlurStyle: LightStyle.dialogBlur(),
       selectedTextStyle: selectedStyle,
       textStyle: normal,
@@ -50,7 +53,12 @@ export class PickerHelper {
           onAccept(committed);
         }
       }
-    });
+    };
+    // weak 档才设实色背景；非 weak 档保持 backgroundColor 未设置，避免与 blur 冲突。
+    if (weakBg.length > 0) {
+      options.backgroundColor = weakBg;
+    }
+    TextPickerDialog.show(options);
   }
 
   /**

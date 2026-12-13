@@ -1,5 +1,6 @@
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { LightStyle } from '../utils/LightStyle';
+import { PressGlow } from './PressGlow';
 
 /**
  * 统一标题栏（所有一级/二级/子孙页面共用）：
@@ -57,19 +58,21 @@ export struct NavBar {
 
       // 左右按钮层：返回箭头 + 右侧操作，两端对齐
       Row() {
-        Button({ type: ButtonType.Circle, stateEffect: true }) {
-          Text('‹')
-            .fontSize(30)
-            .fontWeight(FontWeight.Lighter)
-            .fontColor(ThemeHelper.textPrimary(this.dark))
+        PressGlow({ glowWidth: 40, glowHeight: 40, glowColor: PressGlow.accentGlow(this.dark) }) {
+          Button({ type: ButtonType.Circle, stateEffect: true }) {
+            Text('‹')
+              .fontSize(30)
+              .fontWeight(FontWeight.Lighter)
+              .fontColor(ThemeHelper.textPrimary(this.dark))
+          }
+          .width(40)
+          .height(40)
+          .padding(0)
+          .backgroundColor(Color.Transparent)
+          .accessibilityText('返回')
+          .clickEffect(LightStyle.clickEffect())
+          .onClick(() => this.onBack())
         }
-        .width(40)
-        .height(40)
-        .padding(0)
-        .backgroundColor(Color.Transparent)
-        .accessibilityText('返回')
-        .clickEffect(LightStyle.clickEffect())
-        .onClick(() => this.onBack())
 
         Blank()
 
