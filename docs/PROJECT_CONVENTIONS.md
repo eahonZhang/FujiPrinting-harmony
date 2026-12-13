@@ -103,6 +103,14 @@
 - **无法真机验证**：依赖分段 buffer 覆盖的复合偏移（storageId/albumId/photoId 列表）、带密码分支的凭据读回、相册 6 命令整体流程（本次日志 `GET_ALBUM_*` 均 0 次，P462 无内置存储）。保持现状，等带存储机型真机再验。
 - 文档一致性：`REVERSE_ENGINEERING.md` 曾写相册"组 0x04"，源码 `PrinterCommandNew.java` 与实际代码均为 `0x08`（代码正确，报告旧句过时）。
 
+### 连接/报文/字节流/守护/回调 全维度审查（2026-12-13）
+- **连接建立**：`openSession` 在 connectLock 内原子执行"判断→close→connect→auth→登记"；`connectWithHardTimeout` Promise.race 兜底系统 connect 挂起；socketGeneration 隔离旧 socket 迟到 close/error 回调；重连前 800ms 退避（对齐源码 Reconnection sleep1s）；connect 成功后 setExtraOptions(TCPNoDelay+keepAlive)。获 State 活性检测（getState）剔半开连接。**已对齐且真机验证**。
+- **事务串行 / 字节流**：`withLock` Promise 队列保证任一时刻只有一个事务占用 responseBuffer（避免守护轮询与打印串包）；`on('message')` 追加字节 + 刷新 lastRxTime；`transact` = 等 minBytes + 静默判定（stable 3×40ms=120ms、600ms 上限兜底）收齐分片。源码用 `m_iNeedRead` 按明确字节数收齐，鸿蒙用"minBytes+静默"是近似——**真机日志所有短帧均完整收齐（AUTH7/STATUS24/NET_MODE45/STORED_CRED24/AUTO_POWER_OFF13），未发现漏收**；风险仅在"分片间隔>120ms 的慢速大包"（相册原图 max800KB，P462 无存储无法验证）。
+- **发送开销（可选优化，非对齐问题）**：`sendData` 用 `Array.from(imageData)` 把 488KB 转 number[] 再逐字节写 ArrayBuffer，两层拷贝；源码直接 `WriteRequest(byte[],offset,len)`。真机已跑通，属性能层可优化项，不影响正确性。
+- **守护**：1.5s 状态轮询 + `wifiConnectionChange`(连接态) + 被动断链回调 + SSID 判热点 + 旧网关抑制窗口 + connChecking 防重入，三层信号齐备。**已对齐且真机验证**。
+- **回调**：`linkLostCallback` 事件驱动复查（`Index.onPassiveLinkLost`）；WiFi 事件复用 netRestoreTimer 2s 去抖。已对齐。
+- **待落地的更优解**：项目**未订阅应用前后台切换**。SDK `ApplicationContext.on('applicationStateChange')`（API10+、无需特殊权限，三方可用）提供 `onApplicationForeground/Background`。真机日志多次出现后台冻结导致的轮询空档（93s/7.5min），切回前台主动补一次 `checkConnection()` 可立即刷新连接状态，消除空档。低风险、有据，待用户确认是否实施。
+
 ## 四、构建相关提醒
 - 本地 hvigor 版本与 `hvigor/hvigor-config.json5` 的 `hvigorVersion` schema 不兼容：构建前需临时移除该字段、构建后还原（不要提交还原前的中间态）。
 - 新增 `DebugLog.log(...)` **必须单行**：`tools/strip_debug.py` 只剥离单行日志调用，跨行调用会导致 release 构建失败（"跨行日志调用，无法安全剥离"）。
