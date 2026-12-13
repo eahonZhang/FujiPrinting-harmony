@@ -14,6 +14,9 @@ export struct NearbyPermissionDialog {
   context?: common.UIAbilityContext;
   // 深色模式唯一驱动源：与所有页面一致，直接读 appDarkMode，避免白色卡片刺眼。
   @StorageLink('appDarkMode') dark: boolean = false;
+  // 光感强度订阅源：弹窗是独立 @CustomDialog，不依附页面 rebuild，
+  // 必须自带 @StorageProp 才能在改强度后触发自身重建、重算 clickEffect（对齐全站页面）。
+  @StorageProp('immersiveLightLevel') lightLevel: string = 'adaptive';
 
   build() {
     Column({ space: 0 }) {
@@ -47,7 +50,7 @@ export struct NearbyPermissionDialog {
           .backgroundColor(ThemeHelper.chipBg(this.dark))
           .layoutWeight(1)
           .height(44)
-          .clickEffect(LightStyle.clickEffect())
+          .clickEffect(LightStyle.clickEffect(this.lightLevel))
           .onClick(() => {
             AppStorage.setOrCreate('permGranted', false);
             this.controller?.close();
@@ -60,7 +63,7 @@ export struct NearbyPermissionDialog {
           .backgroundColor(ThemeHelper.accent(this.dark))
           .layoutWeight(1)
           .height(44)
-          .clickEffect(LightStyle.clickEffect())
+          .clickEffect(LightStyle.clickEffect(this.lightLevel))
           .onClick(async () => {
             const ctx = this.context;
             let granted: boolean = false;

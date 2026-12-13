@@ -499,7 +499,21 @@ check('X2 全站交互按压光感覆盖（>=120 处、>=25 文件）',
   ceTotal >= 120 && ceFiles >= 25, `处数=${ceTotal} 文件数=${ceFiles}`);
 check('X3 所有可点击 onClick 均先挂 clickEffect（按压反馈不遗漏）',
   allEts.filter(p => fs.readFileSync(p, 'utf8').includes('.onClick('))
-    .every(p => fs.readFileSync(p, 'utf8').includes('.clickEffect(LightStyle.clickEffect())')));
+    .every(p => /\.clickEffect\(LightStyle\.clickEffect\((\)|this\.lightLevel\))\)/.test(fs.readFileSync(p, 'utf8'))));
+const lightStyleSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/utils/LightStyle.ets'), 'utf8');
+check('X4 光感强度四档映射工厂存在且 weak 关闭（统一强度源）',
+  /static clickEffect\(level: string = LightStyle\.levelNow\(\)\): ClickEffect \| null/.test(lightStyleSrc)
+  && /LEVEL_WEAK[\s\S]{0,80}?return null/.test(lightStyleSrc)
+  && /ClickEffectLevel\.HEAVY/.test(lightStyleSrc)
+  && /ClickEffectLevel\.MIDDLE/.test(lightStyleSrc)
+  && /ClickEffectLevel\.LIGHT/.test(lightStyleSrc));
+check('X5 独立弹窗自带光感强度订阅（改强度后自身 rebuild 重算 clickEffect）',
+  /@StorageProp\('immersiveLightLevel'\) lightLevel/.test(fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/dialogs/NearbyPermissionDialog.ets'), 'utf8'))
+  && /clickEffect\(LightStyle\.clickEffect\(this\.lightLevel\)\)/.test(fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/dialogs/NearbyPermissionDialog.ets'), 'utf8')));
+check('X6 ModelSelect 投影改走 LightStyle 令牌（随强度变化，不再写死品牌色）',
+  !/radius: 16, color: this\.dark \? '#66FF5A67'/ .test(fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/ModelSelectPage.ets'), 'utf8'))
+  && /LightStyle\.selectedGlow\(this\.dark, this\.lightLevel\)/.test(fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/ModelSelectPage.ets'), 'utf8'))
+  && /LightStyle\.shadowColor\(this\.dark, this\.lightLevel\)/.test(fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/ModelSelectPage.ets'), 'utf8')));
 
 console.log('\n=== 结果: ' + pass + ' PASS / ' + fail + ' FAIL ===');
 process.exit(fail === 0 ? 0 : 1);

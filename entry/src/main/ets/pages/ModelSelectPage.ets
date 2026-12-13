@@ -125,7 +125,7 @@ export struct ModelSelectPage {
     .borderRadius(14)
     .scale({ x: this.isSelected(name) ? 1.02 : 1, y: this.isSelected(name) ? 1.02 : 1 })
     .shadow(this.isSelected(name)
-      ? { radius: 18, color: this.dark ? '#66FF5A67' : '#55E60012', offsetY: 4 }
+      ? { radius: LightStyle.shadowRadius(this.lightLevel), color: LightStyle.selectedGlow(this.dark, this.lightLevel), offsetY: 4 }
       : { radius: 8, color: this.dark ? '#33000000' : '#14000000', offsetY: 2 })
     .animation({ duration: 300, curve: Curve.Friction })
     .clickEffect(LightStyle.clickEffect())
@@ -191,7 +191,7 @@ export struct ModelSelectPage {
           .width('72%')
           .height(44)
           .borderRadius(22)
-          .shadow({ radius: 16, color: this.dark ? '#66FF5A67' : '#55E60012', offsetY: 4 })
+          .shadow({ radius: LightStyle.shadowRadius(this.lightLevel), color: LightStyle.shadowColor(this.dark, this.lightLevel), offsetY: 4 })
           .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.confirm(); })
         // HDS 双边缘流光（不吞点击）

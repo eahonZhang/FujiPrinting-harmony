@@ -72,7 +72,7 @@ check('B2 机型图片/文字绑定 onClick（>=3 处）',
   `实际 onClick 数量=${(model.match(/\.onClick\(/g) || []).length}`);
 check('B3 确定按钮经 confirm() 设置 currentPage=home',
   /private confirm\(\)[\s\S]{0,300}?currentPage\s*=\s*'home'/.test(model)
-  && /Button\('确定'\)[\s\S]{0,400}?this\.confirm\(\)/.test(model));
+  && /Button\('确定'\)[\s\S]{0,600}?this\.confirm\(\)/.test(model));
 check('B4 机型页全屏时确定按钮不被 Tab 遮挡（底部留白>=40 + 安全区）',
   /margin\(\{\s*bottom:\s*(4[0-9]|[5-9][0-9]|[1-9][0-9]{2})/.test(model)
   && /expandSafeArea/.test(model));
