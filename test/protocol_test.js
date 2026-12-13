@@ -261,5 +261,25 @@ check('J5 错误检测改为定期查(loopCount%3)或帧停滞立即查(stall===
 check('J6 waitForPrintComplete 调用 printProgressError 判错',
   /const err: string = this\.printProgressError\(st\)/.test(discoverySrc));
 
+console.log('\n--- K. 扫描窗口8000ms + 模板缩略图（真机体验）---');
+const connectSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/ConnectPrinterPage.ets'), 'utf8');
+// stencilSrc 已在 I 节定义，此处复用
+check('K1 扫描窗口放宽到8000ms（覆盖路由模式5.7s mDNS延迟）',
+  /\}, 8000\);/.test(connectSrc) && !/\}, 6000\);/.test(connectSrc));
+check('K2 模板列表用 thumbnail/template 缩略图 PixelMap（源码 StencilPrintingAdapter:44）',
+  /thumbnail\/template\/\$\{name\}/.test(stencilSrc)
+  && /ImageEditor\.bytesToPixelMap\(bytes\)/.test(stencilSrc)
+  && /Image\(this\.thumbPms\.get\(t\) as image\.PixelMap\)/.test(stencilSrc));
+check('K3 缩略图解码失败降级文件名 + 页面销毁释放 PixelMap',
+  /map\.set\(name, pm\)/.test(stencilSrc)
+  && /thumbPms\.forEach\(\(pm: image\.PixelMap\): void => \{ pm\.release\(\); \}\)/.test(stencilSrc));
+// 资源存在性：38 个模板各有同名缩略图
+const tplDir = path.join(ROOT, 'entry/src/main/resources/rawfile/template');
+const thumbDir = path.join(ROOT, 'entry/src/main/resources/rawfile/thumbnail/template');
+const tpls = fs.readdirSync(tplDir).filter(f => f.endsWith('.png'));
+check('K4 模板缩略图资源齐全（每个模板都有同名 thumbnail）',
+  tpls.length > 0 && tpls.every(f => fs.existsSync(path.join(thumbDir, f))),
+  `模板数=${tpls.length}`);
+
 console.log(`\n=== 结果: ${pass} PASS / ${fail} FAIL ===`);
 process.exit(fail === 0 ? 0 : 1);

@@ -5,7 +5,10 @@ import { TemplateCatalog } from '../utils/TemplateCatalog';
 import { AmbientLight } from '../components/AmbientLight';
 import { fileIo } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
+import { image } from '@kit.ImageKit';
 import { ImageUtil, TargetSize } from '../utils/ImageUtil';
+import { ImageEditor } from '../utils/ImageEditor';
+import { DebugLog } from '../utils/DebugLog';
 
 /**
  * 模板打印链：模板选择 / 贴图页 —— 严格对齐安卓 StencilPrintingActivity（653 行）。
@@ -63,6 +66,9 @@ export struct StencilSelectPage {
   @State portraitVisible: boolean = false; // edit_switch_text 显隐（mImageList2.contains）
   @State statusText: string = '';
   @State saving: boolean = false;
+  /** 模板缩略图像素缓存（key=模板文件名）。源码 StencilPrintingAdapter:44 用 Glide 加载
+   *  thumbnail/<模板名>；鸿蒙用 getRawFileContent + ImageEditor.bytesToPixelMap 对齐。 */
+  @State thumbPms: Map<string, image.PixelMap> = new Map<string, image.PixelMap>();
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
 
   aboutToAppear(): void {
@@ -91,6 +97,26 @@ export struct StencilSelectPage {
       flags.push(false);
     }
     this.savedFlags = flags;
+    void this.loadThumbs();
+  }
+
+  /** 预加载模板缩略图（对齐源码 StencilPrintingAdapter:44 Glide 加载 thumbnail/<模板名>）。
+   *  38 张 133×199 小图，一次性解码约 4MB，可控；加载失败的项跳过（列表仍显示文件名兜底）。 */
+  private async loadThumbs(): Promise<void> {
+    const map: Map<string, image.PixelMap> = new Map<string, image.PixelMap>();
+    for (const name of this.templates) {
+      try {
+        const bytes: Uint8Array = await this.context.resourceManager.getRawFileContent(`thumbnail/template/${name}`);
+        const pm: image.PixelMap | undefined = await ImageEditor.bytesToPixelMap(bytes);
+        if (pm !== undefined) {
+          map.set(name, pm);
+        }
+      } catch (_e) {
+        // 缩略图缺失/解码失败：该项降级为文件名显示，不影响选模板
+      }
+    }
+    this.thumbPms = map;
+    DebugLog.log('StencilSelect', `thumbs loaded ${map.size}/${this.templates.length}`);
   }
 
   private currentUri(): string {
@@ -224,6 +250,45 @@ export struct StencilSelectPage {
     this.currentPage = 'preview';
   }
 
+  aboutToDisappear(): void {
+    // 释放缩略图像素缓存，避免 38 张 PixelMap 随页面留存造成内存泄漏
+    this.thumbPms.forEach((pm: image.PixelMap): void => { pm.release(); });
+    this.thumbPms.clear();
+  }
+
+  /** 单个模板缩略图项：源码 StencilPrintingAdapter:44 显示 thumbnail/<模板名>，
+   *  解码失败降级文件名。@Builder 内允许局部 const。 */
+  @Builder
+  TemplateThumbCell(t: string) {
+    Column({ space: 4 }) {
+      if (this.thumbPms.get(t) !== undefined) {
+        Image(this.thumbPms.get(t) as image.PixelMap)
+          .width(52).height(78)
+          .objectFit(ImageFit.Contain)
+          .borderRadius(4)
+      } else {
+        Text(t)
+          .fontSize(10)
+          .fontColor(ThemeHelper.textSecondary(this.dark))
+          .width(52).height(78)
+          .textAlign(TextAlign.Center)
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      Text(t.substring(0, t.lastIndexOf('.')))
+        .fontSize(9)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .fontColor(this.templatePath.endsWith(t) ? ThemeHelper.accent(this.dark) : ThemeHelper.textHint(this.dark))
+    }
+    .padding(4)
+    .backgroundColor(ThemeHelper.cardBg(this.dark))
+    .border({ width: this.templatePath.endsWith(t) ? 2 : 0.5,
+      color: this.templatePath.endsWith(t) ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark) })
+    .borderRadius(6)
+    .onClick(() => { this.selectTemplate(t); })
+  }
+
   build() {
     Column({ space: 0 }) {
       AmbientLight({ dark: this.dark, level: this.lightLevel })
@@ -296,22 +361,14 @@ export struct StencilSelectPage {
         Scroll() {
           Row({ space: 8 }) {
             ForEach(this.templates, (t: string) => {
-              Text(t)
-                .fontSize(12)
-                .fontColor(this.templatePath.endsWith(t) ? ThemeHelper.accent(this.dark) : ThemeHelper.textSecondary(this.dark))
-                .padding({ left: 10, right: 10, top: 10, bottom: 10 })
-                .backgroundColor(ThemeHelper.cardBg(this.dark))
-                .borderRadius(6)
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-                .onClick(() => { this.selectTemplate(t); })
+              this.TemplateThumbCell(t)
             }, (t: string) => t)
           }
         }
         .scrollable(ScrollDirection.Horizontal)
         .scrollBar(BarState.Off)
         .width('100%')
-        .height(80)
+        .height(108)
       }
       .width('100%')
       .height(100)

@@ -171,11 +171,11 @@ export struct ConnectPrinterPage {
 
     // v0.0.42 智能直连探测时机：
     // 连着打印机热点（本机 192.168.5.x）时 mDNS 组播常被隔离（安卓需 MulticastLock 才收得到），
-    //   故开头立即做协议级探测，秒出直连设备，不等 6s 窗口；
-    // 家用 WiFi 下网关不是打印机，开头探测只会徒劳报 Operation in progress，
-    //   故推迟到 6s 窗口末、mDNS 仍无结果时才兜底探测。
+    //   故开头立即做协议级探测，秒出直连设备，不等扫描窗口；
+    // 家用 WiFi 下网关不是打印机，盲探只会徒劳报 Operation in progress，
+    //   故家用网下完全不盲探，只靠 mDNS（源码 DiscoverPrinter 亦只做 mDNS）。
     // 该判断带保守降级，两侧都不出错：
-    //   读不到 IP → false → 走家用兜底路径，最坏慢 6s 但不漏设备；
+    //   读不到 IP → false → 走家用路径（只 mDNS），最坏等满扫描窗口但不漏设备；
     //   家用路由器若恰用 192.168.5.x（误判为热点）→ 开头多一次协议握手探测，
     //   但非打印机通不过认证+状态查询，不会误加幽灵设备。
     const onHotspot: boolean = this.discovery.isOnPrinterHotspot();
@@ -184,12 +184,14 @@ export struct ConnectPrinterPage {
       this.probeDirectNow();
     }
 
-    // 扫描窗口 3500ms → 6000ms：对齐安卓 DeviceScan.TIME_OUT=5000 并留余量，
-    // 家用 WiFi 下 mDNS 首次解析常需 6~9s，太短的窗口会先弹"未发现打印机！"误导用户。
+    // 扫描窗口 3500ms → 6000ms → 8000ms：对齐安卓 DeviceScan.TIME_OUT=5000 并留余量。
+    // 真机日志：路由模式 mDNS 首次解析实测 5.7s（直连热点仅 0.27s），6000ms 窗口只余 0.3s，
+    // 稍慢就 >6s 触发"未发现打印机"误报；且注释早已记"家用 WiFi 常需 6~9s"。
+    // 放宽到 8000ms 覆盖该延迟，代价是真正无设备时多等 2s 才提示。
     setTimeout(() => {
       this.scanning = false;
       if (this.printers.length === 0 && this.discovery.isOnPrinterHotspot()) {
-        // 6s 兜底：仅在【打印机热点模式】下再探一次网关（覆盖打印机开机慢、开头探测时未就绪）。
+        // 窗口末兜底：仅在【打印机热点模式】下再探一次网关（覆盖打印机开机慢、开头探测时未就绪）。
         // 家用 WiFi 下不再盲探 192.168.5.1：
         //  - 源码 DiscoverPrinter 只做 mDNS，本就没有"家用网盲探网关"这步（见 PROJECT_CONVENTIONS）；
         //  - 该地址在家用网下是别家网关/不可达，协议认证必失败，真机会报 2301115
@@ -201,7 +203,7 @@ export struct ConnectPrinterPage {
       }
       this.hint = this.printers.length > 0 ? PrinterText.TOAST38_SCANNING : PrinterText.NO_PRINTER_FOUND;
       DebugLog.log('ConnectPrinter', `startScan END found=${this.printers.length} onHotspot=${onHotspot} hint=${this.hint}`);
-    }, 6000);
+    }, 8000);
   }
 
   /** 发起一次直连协议探测并把结果并入列表；探测完成（可能晚于 6s 窗口）再刷新提示。 */
