@@ -337,9 +337,12 @@ export struct StencilSelectPage {
             .fontColor(ThemeHelper.textSecondary(this.dark))
             .onClick(() => { this.move(-1); })
           Blank()
-          Button(PrinterText.RESET)
-            .fontSize(11).height(30).backgroundColor(ThemeHelper.cardBg(this.dark))
-            .fontColor(ThemeHelper.textSecondary(this.dark))
+          // 源码 edit_cancel_text「重置」：撤销未保存的编辑。
+          // 用 Text 自绘而非 Button，避免 Button 默认内边距把两字文案挤成"..."（真机截图）。
+          Text(PrinterText.RESET)
+            .fontSize(12).fontColor(ThemeHelper.textSecondary(this.dark))
+            .width(46).height(32).textAlign(TextAlign.Center)
+            .backgroundColor(ThemeHelper.cardBg(this.dark)).borderRadius(6)
             .onClick(() => { this.reset(); })
         }.width(50).height('100%').justifyContent(FlexAlign.SpaceBetween).padding({ bottom: 8 })
 
@@ -359,24 +362,17 @@ export struct StencilSelectPage {
           }
           .layoutWeight(1)
           .width('100%')
-          if (this.templatePath.length > 0) {
-            Text(this.templatePath)
-              .fontSize(11)
-              .fontColor(ThemeHelper.textHint(this.dark))
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .width('100%')
-              .textAlign(TextAlign.Center)
-              .height(18)
-          }
+          // 用户反馈：中间图下方不必显示 template/xxx.png 模板名（模板栏已有缩略图+名字），移除。
         }.layoutWeight(1)
 
         // 源码右侧 50dp 栏：edit_image_right + edit_save_text(save) + edit_switch_text(rotate)
         Column() {
+          // 源码 edit_switch_text「旋转」：template ↔ template2 横竖切换（仅支持的模板显示）
           if (this.portraitVisible) {
-            Button(PrinterText.ROTATE)
-              .fontSize(11).height(30).backgroundColor(ThemeHelper.cardBg(this.dark))
-              .fontColor(ThemeHelper.textSecondary(this.dark))
+            Text(PrinterText.ROTATE)
+              .fontSize(12).fontColor(ThemeHelper.textSecondary(this.dark))
+              .width(46).height(32).textAlign(TextAlign.Center)
+              .backgroundColor(ThemeHelper.cardBg(this.dark)).borderRadius(6)
               .onClick(() => { this.rotateTemplate(); })
           }
           Blank()
@@ -384,9 +380,11 @@ export struct StencilSelectPage {
             .fontColor(ThemeHelper.textSecondary(this.dark))
             .onClick(() => { this.move(1); })
           Blank()
-          Button(PrinterText.SAVE)
-            .fontSize(11).height(30).backgroundColor(ThemeHelper.cardBg(this.dark))
-            .fontColor(ThemeHelper.textSecondary(this.dark))
+          // 源码 edit_save_text「保存」：把模板叠加到照片
+          Text(PrinterText.SAVE)
+            .fontSize(12).fontColor(ThemeHelper.textSecondary(this.dark))
+            .width(46).height(32).textAlign(TextAlign.Center)
+            .backgroundColor(ThemeHelper.cardBg(this.dark)).borderRadius(6)
             .onClick(() => { this.save(); })
         }.width(50).height('100%').justifyContent(FlexAlign.SpaceBetween).padding({ bottom: 8 })
       }

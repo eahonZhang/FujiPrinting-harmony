@@ -297,5 +297,14 @@ check('L4 模板栏目外层高度容纳内层 Scroll（修复文字遮挡）',
 check('L5 模板大图 PixelMap 释放（无内存泄漏）',
   /currentTemplatePm\?\.release\(\)/.test(stencilSrc));
 
+console.log('\n--- M. 模板页按钮文字可见 + 移除模板名（真机截图）---');
+check('M1 旋转/重置/保存用 Text 自绘显示中文（不再 Button 挤成省略号）',
+  (stencilSrc.match(/Text\(PrinterText\.(RESET|ROTATE|SAVE)\)/g) || []).length >= 3
+  && !/Button\(PrinterText\.(RESET|ROTATE|SAVE)\)/.test(stencilSrc));
+check('M2 三按钮有明确宽度+居中（文字不会被挤省略）',
+  /Text\(PrinterText\.RESET\)[\s\S]{0,120}?\.width\(46\)\.height\(32\)\.textAlign\(TextAlign\.Center\)/.test(stencilSrc));
+check('M3 中间图下方不再显示 template/xxx.png 模板名',
+  !/Text\(this\.templatePath\)/.test(stencilSrc));
+
 console.log(`\n=== 结果: ${pass} PASS / ${fail} FAIL ===`);
 process.exit(fail === 0 ? 0 : 1);
