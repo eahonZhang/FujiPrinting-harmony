@@ -241,5 +241,25 @@ check('I5 模板保存成功文案追加"下一步"引导',
   saveGuideLine.includes('NEXT_STEP') && saveGuideLine.includes('继续'),
   `实际行="${saveGuideLine.trim()}"`);
 
+console.log('\n--- J. 打印中错误状态及时检测（真机色带耗尽被动刷新问题）---');
+// printProgressError 引用模块级 PrinterText（自由变量），注入桩供 new Function 访问
+global.PrinterText = { CONNECT: '当前网络连接下无法打印' };
+const printProgressError = extractMethod(discoverySrc, 'private printProgressError(st: PrinterStatus): string');
+// 真机色带耗尽：STATUS ok=true、errorDesc=0300、errorText=源码文案
+check('J1 色带耗尽(0300)被判为致命错误并透传源码文案',
+  printProgressError({ ok: true, errorDesc: '0300', errorText: '0300: 色带耗尽，请更换.' }) === '0300: 色带耗尽，请更换.');
+check('J2 正常待机(errorDesc空)不报错',
+  printProgressError({ ok: true, errorDesc: '', errorText: '打印机待机中' }) === '');
+check('J3 无应答(st.ok=false)报连接失败文案',
+  printProgressError({ ok: false, errorDesc: '', errorText: '当前网络连接下无法打印' }) === '当前网络连接下无法打印');
+check('J4 无应答但 errorText 空时用 CONNECT 兜底',
+  printProgressError({ ok: false, errorDesc: '', errorText: '' }) === '当前网络连接下无法打印');
+// 检测时机：从 stall>=12(18s) 改为每3轮(约4.5s)或帧停滞2轮(约3s)查一次，对齐源码每轮查 STATUS
+check('J5 错误检测改为定期查(loopCount%3)或帧停滞立即查(stall===2)，不再等18秒',
+  /if \(loopCount % 3 === 0 \|\| stall === 2\)/.test(discoverySrc)
+  && /let loopCount = 0;/.test(discoverySrc));
+check('J6 waitForPrintComplete 调用 printProgressError 判错',
+  /const err: string = this\.printProgressError\(st\)/.test(discoverySrc));
+
 console.log(`\n=== 结果: ${pass} PASS / ${fail} FAIL ===`);
 process.exit(fail === 0 ? 0 : 1);

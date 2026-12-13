@@ -1817,9 +1817,26 @@ export class PrinterDiscovery {
   }
 
   /**
+   * 从打印中读到的 STATUS 判断是否含致命错误，返回源码错误文案或空串。
+   * 对齐源码 HitiPPR_CheckPrintComplete case10：读到 errorDescription（4 位错误码）
+   * → SetErrorMSG → Step_CheckPrintCompleteErrorDueToPrinter 立即中止。
+   * 纯函数（无 this/无 IO）便于 protocol_test.js 提取执行、用真机错误帧做值断言。
+   */
+  private printProgressError(st: PrinterStatus): string {
+    if (!st.ok) {
+      return st.errorText.length > 0 ? st.errorText : PrinterText.CONNECT;
+    }
+    if (st.errorDesc.length === 4) {
+      return st.errorText;
+    }
+    return '';
+  }
+
+  /**
    * 轮询打印帧数直到达到目标张数。
    * 帧数机制：已打印 = (当前帧 - 起始帧) / 每张帧数，每张帧数由机型决定（见 framesPerPhotoFor）。
-   * 连续多次无进展时查一次状态，判断是否缺纸/卡纸/故障。
+   * 打印中定期查状态（对齐源码 CheckPrintComplete 每轮帧查询都跟 STATUS），
+   * 及时判出色带耗尽/卡纸/缺纸，避免手动刷新才知道。
    *
    * @param total 期望打印张数
    * @param onProgress 进度回调
@@ -1833,10 +1850,12 @@ export class PrinterDiscovery {
     let lastFrame = -1;
     let stall = 0;
     let printed = 0;
+    let loopCount = 0;
     DebugLog.log(TAG, `WAIT_PRINT start total=${total} framesPerPhoto=${framesPerPhoto}`);
     let frameNoRespLogged: boolean = false;
 
     while (Date.now() - start < maxWaitMs) {
+      loopCount++;
       const frame = await this.getPrintFrame();
       if (frame >= 0) {
         frameNoRespLogged = false;
@@ -1866,24 +1885,20 @@ export class PrinterDiscovery {
           DebugLog.log(TAG, `WAIT_PRINT done printed=${printed}/${total} cost=${Date.now() - start}ms`);
           return p;
         }
-        // 长时间无新帧：查状态。对齐源码 HitiPPR_SendPhotoPrinbiz GetPSC Step10-12：
-        // 读到 errorDescription（如 0300 Ribbon Out / 卡纸 / 缺纸）即 SetErrorMSG → Step_Error
-        // 中止打印流程；不能只看链路 ok 就把明确的打印机错误吞掉而继续死等帧进度。
-        if (stall >= 12) {
+        // 打印中定期查状态判错。源码 HitiPPR_CheckPrintComplete 每轮帧查询后都跟一次
+        // GetPrinterStatus（case7→case192），读到 errorDescription（0300 色带耗尽等）立即中止。
+        // 鸿蒙旧实现要 stall>=12（约18秒）才查一次，真机上打印机已色带耗尽却要等用户
+        // 手动刷新才知道。改为：① 每 3 轮查一次（约4.5秒，覆盖"帧仍在推进就色带耗尽"）；
+        // ② 帧停滞达 2 轮（约3秒）立即查（覆盖"色带耗尽导致帧不动"）。
+        // 比源码每轮都查略省，实时性从 18s 提到 3~4.5s，且都走 withLock 不争用 socket。
+        if (loopCount % 3 === 0 || stall === 2) {
           const st = await this.getPrinterStatus();
-          DebugLog.log(TAG, `WAIT_PRINT stall=${stall} status ok=${st.ok} code=${st.statusCode} desc=${st.errorDesc}`);
-          if (!st.ok) {
-            // 失去响应：文案取源码 ERROR_PRINTER_CONNECT
-            DebugLog.log(TAG, `WAIT_PRINT abort: printer no response`);
-            return { printed: printed, total: total, done: false, error: st.errorText.length > 0 ? st.errorText : PrinterText.CONNECT };
+          DebugLog.log(TAG, `WAIT_PRINT loop=${loopCount} stall=${stall} status ok=${st.ok} code=${st.statusCode} desc=${st.errorDesc}`);
+          const err: string = this.printProgressError(st);
+          if (err.length > 0) {
+            DebugLog.log(TAG, `WAIT_PRINT abort: printer error desc=${st.errorDesc} text=${err}`);
+            return { printed: printed, total: total, done: false, error: err };
           }
-          // 源码 errorDescription 非空（4 位错误码，如 0300 色带耗尽）→ 中止并透传源码错误文案。
-          // 真机日志：code=3 errorDesc=0300 色带耗尽，此前因只看 !st.ok 被忽略，UI 卡在"打印中…"。
-          if (st.errorDesc.length === 4) {
-            DebugLog.log(TAG, `WAIT_PRINT abort: printer error desc=${st.errorDesc} text=${st.errorText}`);
-            return { printed: printed, total: total, done: false, error: st.errorText };
-          }
-          stall = 0;
         }
       } else if (!frameNoRespLogged) {
         // getPrintFrame 返回 -1：记录一次，避免完全静默
