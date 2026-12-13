@@ -305,6 +305,11 @@ check('M2 三按钮有明确宽度+居中（文字不会被挤省略）',
   /Text\(PrinterText\.RESET\)[\s\S]{0,120}?\.width\(46\)\.height\(32\)\.textAlign\(TextAlign\.Center\)/.test(stencilSrc));
 check('M3 中间图下方不再显示 template/xxx.png 模板名',
   !/Text\(this\.templatePath\)/.test(stencilSrc));
+// 源码 StencilPrintingAdapter.mHolder 只有 ImageView stencil_printing_image，无 TextView：
+// 底部模板项只显示缩略图，不显示文件名标签（用户按原版截图要求对齐）。
+check('M4 底部模板项只显示缩略图、无文件名标签（对齐源码 StencilPrintingAdapter 仅 ImageView）',
+  !/Text\(t\.substring\(0, t\.lastIndexOf\('\.'\)\)\)/.test(stencilSrc)
+  && /Image\(this\.thumbPms\.get\(t\) as image\.PixelMap\)/.test(stencilSrc));
 
 console.log(`\n=== 结果: ${pass} PASS / ${fail} FAIL ===`);
 process.exit(fail === 0 ? 0 : 1);

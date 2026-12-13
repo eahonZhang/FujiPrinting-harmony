@@ -296,6 +296,7 @@ export struct StencilSelectPage {
           .objectFit(ImageFit.Contain)
           .borderRadius(4)
       } else {
+        // 源码 StencilPrintingAdapter:46 占位图 img_def/error，这里用文件名降级显示，不额外加文字标签
         Text(t)
           .fontSize(10)
           .fontColor(ThemeHelper.textSecondary(this.dark))
@@ -304,11 +305,6 @@ export struct StencilSelectPage {
           .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
       }
-      Text(t.substring(0, t.lastIndexOf('.')))
-        .fontSize(9)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .fontColor(this.templatePath.endsWith(t) ? ThemeHelper.accent(this.dark) : ThemeHelper.textHint(this.dark))
     }
     .padding(4)
     .backgroundColor(ThemeHelper.cardBg(this.dark))
