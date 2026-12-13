@@ -50,6 +50,9 @@ struct Index {
   @State pageStage: string = 'model';
   @StorageLink('selectedModel') @Watch('onPrefChanged') selectedModel: string = '小俏印（一代）';
   @StorageLink('isConnected') @Watch('onConnectedChanged') isConnected: boolean = false;
+  /** 应用回前台信号（EntryAbility.onForeground 写时间戳）。后台定时器被系统冻结时，
+   *  靠它触发一次立即补查，消除切回前台连接状态停留在旧值的空档。 */
+  @StorageLink('foregroundTick') @Watch('onForegroundTick') foregroundTick: number = 0;
   @StorageLink('printerAddress') printerAddress: string = '192.168.5.1';
   @StorageLink('printerPort') printerPort: number = 54321;
   // 富士自动修正总开关统一为 masterSwitch（I2Switch.setMaster），不再维护 fujiAutoFix 第二数据源。
@@ -284,6 +287,19 @@ struct Index {
         this.checkConnection();
       }, Index.CONN_POLL_MS);
     }
+  }
+
+  /** 应用回前台（EntryAbility.onForeground 写 foregroundTick）→ 立即补一次状态查询。
+   *  后台期间 setInterval 会被系统冻结（真机日志出现 93s/7.5min 空档），
+   *  仅靠定时器会在切回前台后仍显示旧连接状态；这里主动补查一次 STATUS 协议事务，
+   *  比 onNetworkChanged（只看 SSID）更彻底——能发现"WiFi 还在但打印机已断电"的半开连接。
+   *  冷启动时 Watch 不触发（Index 创建晚于首次写值），由 aboutToAppear 的定时器兜底。 */
+  private onForegroundTick(): void {
+    if (this.foregroundTick <= 0 || !this.isConnected) {
+      return;
+    }
+    DebugLog.log('Index', `foreground tick=${this.foregroundTick} -> immediate connection check`);
+    void this.checkConnection();
   }
 
   /** WiFi 连接状态变化回调（对齐安卓 PrintWifiManager 的 STATE_CHANGE 广播，断线最快路径）。

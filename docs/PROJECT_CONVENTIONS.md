@@ -109,7 +109,8 @@
 - **发送开销（可选优化，非对齐问题）**：`sendData` 用 `Array.from(imageData)` 把 488KB 转 number[] 再逐字节写 ArrayBuffer，两层拷贝；源码直接 `WriteRequest(byte[],offset,len)`。真机已跑通，属性能层可优化项，不影响正确性。
 - **守护**：1.5s 状态轮询 + `wifiConnectionChange`(连接态) + 被动断链回调 + SSID 判热点 + 旧网关抑制窗口 + connChecking 防重入，三层信号齐备。**已对齐且真机验证**。
 - **回调**：`linkLostCallback` 事件驱动复查（`Index.onPassiveLinkLost`）；WiFi 事件复用 netRestoreTimer 2s 去抖。已对齐。
-- **待落地的更优解**：项目**未订阅应用前后台切换**。SDK `ApplicationContext.on('applicationStateChange')`（API10+、无需特殊权限，三方可用）提供 `onApplicationForeground/Background`。真机日志多次出现后台冻结导致的轮询空档（93s/7.5min），切回前台主动补一次 `checkConnection()` 可立即刷新连接状态，消除空档。低风险、有据，待用户确认是否实施。
+- **更优解一：前后台补查（已落地）**：真机日志多次出现后台冻结导致的轮询空档（93s/7.5min）。SDK `ApplicationContext.on('applicationStateChange')`（API10+、无特殊权限）可订阅前后台，但项目 UIAbility 已有 `onForeground/onBackground` 回调，直接用更简洁。落地：`EntryAbility.onForeground` 写 `AppStorage.foregroundTick=Date.now()`；`Index` 用 `@StorageLink+@Watch('onForegroundTick')` 监听，回前台立即 `checkConnection()` 补一次 STATUS 协议事务（比只看 SSID 的 onNetworkChanged 更彻底，能发现"WiFi 还在但打印机断电"的半开连接）。冷启动时 Watch 不触发，由 aboutToAppear 定时器兜底。
+- **更优解二：图像发送零拷贝（已落地）**：源码 `Send_Data_Request` 直接 `WriteRequest(byte[],offset,len)`；旧鸿蒙 `send(Array.from(imageData))` 把 489KB 转 number[] 再逐字节写回 ArrayBuffer（两层拷贝）。`send()` 改为接受 `number[] | Uint8Array`，Uint8Array 走 `data.buffer.slice(byteOffset, byteOffset+byteLength)` 直发；`sendData` 直接传 imageData。小命令帧仍走 number[] 路径不变。属性能层优化，非对齐问题。
 
 ## 四、构建相关提醒
 - 本地 hvigor 版本与 `hvigor/hvigor-config.json5` 的 `hvigorVersion` schema 不兼容：构建前需临时移除该字段、构建后还原（不要提交还原前的中间态）。

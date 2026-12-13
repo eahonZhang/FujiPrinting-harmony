@@ -797,14 +797,23 @@ export class PrinterDiscovery {
    * - 避免未捕获的 Promise rejection 冒到 UI 层（本项目无 unhandledrejection 捕获）；
    * - 让调用方走既有失败路径（空响应/超时文案），不因异常中断事务锁。
    */
-  private async send(data: number[]): Promise<boolean> {
+  private async send(data: number[] | Uint8Array): Promise<boolean> {
     if (!this.tcpClient) {
       return false;
     }
-    const buf = new ArrayBuffer(data.length);
-    const view = new Uint8Array(buf);
-    for (let i = 0; i < data.length; i++) {
-      view[i] = data[i] & 0xFF;
+    // 优化：图像数据（~489KB）直接以 Uint8Array 传入，取其底层 ArrayBuffer 的精确区间发出，
+    // 省去 Array.from 逐字节转 number[] 再逐字节写回的两层拷贝；
+    // 小命令帧仍走 number[] → ArrayBuffer 转换（保留原有调用方式不变）。
+    // 对齐源码 Send_Data_Request 的 WriteRequest(byte[], offset, len) 直接写字节数组语义。
+    let buf: ArrayBuffer;
+    if (data instanceof Uint8Array) {
+      buf = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+    } else {
+      buf = new ArrayBuffer(data.length);
+      const view = new Uint8Array(buf);
+      for (let i = 0; i < data.length; i++) {
+        view[i] = data[i] & 0xFF;
+      }
     }
     const opts: socket.TCPSendOptions = { data: buf };
     try {
@@ -1131,7 +1140,7 @@ export class PrinterDiscovery {
         DebugLog.log(TAG, `SEND_DATA abort: mask send failed`);
         return false;
       }
-      if (!(await this.send(Array.from(imageData)))) {
+      if (!(await this.send(imageData))) {
         DebugLog.log(TAG, `SEND_DATA abort: image send failed`);
         return false;
       }

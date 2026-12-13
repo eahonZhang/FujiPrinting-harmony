@@ -114,6 +114,10 @@ export default class EntryAbility extends UIAbility {
     // 回前台时用当前 config 重新判定。显式模式（dark/light）由 mode 决定，不受 config 影响；
     // 仅「跟随系统」模式按 config.colorMode 写 appDarkMode。避免跟随系统切回前台后停留在旧色。
     this.applyThemeColorMode(ThemeStore.currentMode(), this.context.config);
+    // 连接守护补查：App 在后台时 setInterval 会被系统冻结（真机日志出现 93s/7.5min 空档），
+    // 切回前台立刻通知 Index 补一次 STATUS 查询，消除"切回来还显示旧连接状态"的空档。
+    // 用 AppStorage 时间戳做信号：Index 以 @StorageLink + @Watch 监听（页面组件无法被 Ability 直接持有）。
+    AppStorage.setOrCreate('foregroundTick', Date.now());
   }
 
   onBackground(): void {

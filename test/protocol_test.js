@@ -205,5 +205,22 @@ check('G2 mask 第5-8字节 = len+9（真机 00 07 75 d7），非源码静态推
 check('G3 源码 sendData 保持 segLen=len+9（真机可验证者优先于反编译字面值）',
   /const segLen = len \+ 9;/.test(discoverySrc));
 
+console.log('\n--- H. 前后台补查 + 图像发送零拷贝优化（更优解）---');
+const entryAbilitySrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/entryability/EntryAbility.ets'), 'utf8');
+const indexSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/Index.ets'), 'utf8');
+check('H1 EntryAbility.onForeground 写 foregroundTick 信号',
+  /onForeground\(\): void \{[\s\S]{0,900}?AppStorage\.setOrCreate\('foregroundTick', Date\.now\(\)\)/.test(entryAbilitySrc));
+check('H2 Index 用 @StorageLink+@Watch 监听 foregroundTick',
+  /@StorageLink\('foregroundTick'\) @Watch\('onForegroundTick'\) foregroundTick: number = 0/.test(indexSrc));
+check('H3 onForegroundTick 回前台立即补查 checkConnection',
+  /private onForegroundTick\(\): void \{[\s\S]{0,300}?void this\.checkConnection\(\)/.test(indexSrc));
+// send 零拷贝：签名接受 number[] | Uint8Array，Uint8Array 走 buffer.slice 直发
+check('H4 send 接受 number[] | Uint8Array 双类型',
+  /private async send\(data: number\[\] \| Uint8Array\): Promise<boolean>/.test(discoverySrc));
+check('H5 send 对 Uint8Array 走底层 ArrayBuffer.slice（零拷贝区间）',
+  /data instanceof Uint8Array[\s\S]{0,120}?data\.buffer\.slice\(data\.byteOffset, data\.byteOffset \+ data\.byteLength\)/.test(discoverySrc));
+check('H6 sendData 直接传 imageData（不再 Array.from 转 number[]）',
+  /await this\.send\(imageData\)/.test(discoverySrc) && !/send\(Array\.from\(imageData\)\)/.test(discoverySrc));
+
 console.log(`\n=== 结果: ${pass} PASS / ${fail} FAIL ===`);
 process.exit(fail === 0 ? 0 : 1);
