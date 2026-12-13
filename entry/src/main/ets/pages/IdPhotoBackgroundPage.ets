@@ -33,7 +33,10 @@ export struct IdPhotoBackgroundPage {
   @StorageLink('currentPage') currentPage: string = 'compose';
   @StorageLink('composeReturnPage') composeReturn: string = 'compose';
 
-  @State selectedBg: string = 'original';
+  // 选中背景色（hex），用 StorageLink 跨页传递：下一步返回 IdLayoutPreviewPage 后，
+  // 预览页读取此值作为排版底色。源码 IdPhotoReplaceBackActivity.onClick(:42-44) 实现丢失，
+  // 这里按鸿蒙 ArkUI 纯色近似（非真实抠图，能力边界见页头注释）。
+  @StorageLink('idPhotoBgColor') selectedBgColor: string = '#FFFFFF';
 
   private bgOptions(): BgOption[] {
     return [
@@ -45,12 +48,7 @@ export struct IdPhotoBackgroundPage {
   }
 
   private bgColor(): string {
-    for (const opt of this.bgOptions()) {
-      if (opt.label === this.selectedBg) {
-        return opt.color;
-      }
-    }
-    return '#FFFFFF';
+    return this.selectedBgColor.length > 0 ? this.selectedBgColor : '#FFFFFF';
   }
 
   build() {
@@ -85,13 +83,13 @@ export struct IdPhotoBackgroundPage {
           Column({ space: 6 }) {
             Circle({ width: 36, height: 36 })
               .fill(opt.color)
-              .stroke(this.selectedBg === opt.label ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark))
-              .strokeWidth(this.selectedBg === opt.label ? 3 : 1)
+              .stroke(this.selectedBgColor === opt.color ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark))
+              .strokeWidth(this.selectedBgColor === opt.color ? 3 : 1)
             Text(opt.label)
               .fontSize(12)
-              .fontColor(this.selectedBg === opt.label ? ThemeHelper.accent(this.dark) : ThemeHelper.textHint(this.dark))
+              .fontColor(this.selectedBgColor === opt.color ? ThemeHelper.accent(this.dark) : ThemeHelper.textHint(this.dark))
           }
-          .onClick(() => { this.selectedBg = opt.label; })
+          .onClick(() => { this.selectedBgColor = opt.color; })
         }, (opt: BgOption) => opt.label)
       }
       .width('92%')

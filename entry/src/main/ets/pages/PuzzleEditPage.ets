@@ -49,7 +49,11 @@ export struct PuzzleEditPage {
   @StorageLink('puzzleTemplateName') puzzleTemplateName: string = '';
 
   @State photos: string[] = [];
-  @State selectedIndex: number = -1;   // 源码 mPosition，-1 表示未选中
+  // 源码 mPosition，-1 表示未选中。必须用 StorageLink 跨页存活：
+  // 点"替换"跳选图页再返回时本组件可能重建，若用 @State 会归 -1，导致 consumePicked
+  // 的替换分支(selectedIndex>=0)不成立而走"重复第1张填满"分支——真机表现为替换一张后
+  // 三格全变成新照片。提升到 AppStorage 后选中格正确保留，只替换该格（对齐 isreplace 语义）。
+  @StorageLink('puzzleSelectedIndex') selectedIndex: number = -1;
   // 注意：不能命名为 scale/rotate/position —— 与 ArkUI CustomComponent 内置属性冲突（10505001）
   @State zoomScale: number = 1.0;
   @State rotateAngle: number = 0;
@@ -72,6 +76,7 @@ export struct PuzzleEditPage {
       const next: string[] = this.photos.slice();
       next[this.selectedIndex] = picked[0];
       this.photos = next;
+      this.selectedIndex = -1;   // 替换完成，清除选中态（下次进入走正常补齐流程）
     } else {
       const n: number = this.puzzleNum > 0 ? this.puzzleNum : picked.length;
       const list: string[] = [];

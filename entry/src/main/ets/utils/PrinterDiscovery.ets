@@ -17,6 +17,12 @@ const SOCKET_TIMEOUT_MS: number = 5000;
  *  挂起且不接受自身 timeout 参数，必须用 Promise.race 兜底释放 connectLock，
  *  否则后续所有 openSession 卡在等锁（真机日志：connect start gen=N 后无任何结束日志）。 */
 const CONNECT_HARD_TIMEOUT_MS: number = SOCKET_TIMEOUT_MS + 1500;
+/** SEND_DATA ACK 等待：源码 HitiPPR_SendPhotoPrinbiz:409 ReadResponse(15000)=单次 read 15s。
+ *  鸿蒙路由 WiFi 下真机日志 ACK 迟到约 18~22s（打印机处理 489KB 慢），故放宽为空闲 25s、
+ *  总上限 60s，并采用"距最后字节空闲超时"（收到任意字节即重置，对齐源码 Reset-on-Read），
+ *  避免迟到的 ACK 被误判为"当前网络无法打印"。 */
+const SEND_ACK_IDLE_MS: number = 25000;
+const SEND_ACK_TOTAL_MS: number = 60000;
 const AUTH_KEY: string = 'hiti';                    // 认证秘钥
 
 // 每张照片占用的打印帧数（默认按小俏印 P462）。
@@ -262,6 +268,10 @@ export class PrinterDiscovery {
   private mdnsOnFound: ((printer: FoundPrinter) => void) | undefined = undefined;
   private tcpClient: socket.TCPSocket | undefined = undefined;
   private responseBuffer: number[] = [];
+  /** 最近一次收到任意字节的时间戳（ms），由 on('message') 刷新。
+   *  用于 SEND_DATA ACK 的"空闲超时"判定：对齐源码 ReadResponse(15000) 的
+   *  StartTimerOut/StopTimerOut（每读到字节重置计时），而非总时长硬上限。 */
+  private lastRxTime: number = 0;
   /** 切网类命令（Configure_Infra/AP）专用：打印机切网时会先回成功帧再主动断链，
    *  而 close 回调会清空 responseBuffer，导致 transact 读到空响应误判失败。
    *  这里在 handleLinkLost 清空 buffer 前把已收到的字节快照留一份，供当前切网事务收尾读取。
@@ -677,6 +687,9 @@ export class PrinterDiscovery {
         const bytes = new Uint8Array(msg.message);
         for (let i = 0; i < bytes.length; i++) {
           this.responseBuffer.push(bytes[i]);
+        }
+        if (bytes.length > 0) {
+          this.lastRxTime = Date.now();
         }
       });
       // 方案2：订阅被动断链。close=对端/网络关闭连接；error=收发异常（如 Wi-Fi 断开后 send 失败）。
@@ -1115,18 +1128,21 @@ export class PrinterDiscovery {
         DebugLog.log(TAG, `SEND_DATA abort: image send failed`);
         return false;
       }
-      const start = Date.now();
-      // 严格对齐源码 HitiPPR_SendPhotoPrinbiz.java Step_SendDataResponse(:409)
-      // `ReadResponse(15000)`：等待数据应答上限 15 秒。此前用 8000ms，路由模式下首张
-      // 489KB 图片处理较慢（真机日志 waitAck=8016ms 超时失败、第二次 5168ms 成功），
-      // 被误判为"当前网络连接下无法打印"。改为源码的 15000ms。
-      while (this.responseBuffer.length < 4 && Date.now() - start < 15000) {
+      // 数据已全部发出。源码 HitiPPR_SendPhotoPrinbiz:409 ReadResponse(15000) 是单次 read
+      // 超时，读到字节就重置（StartTimerOut/StopTimerOut）。鸿蒙端改用"空闲超时 + 总上限"：
+      // 发完数据后以当前时刻为基线，收到任意字节刷新 lastRxTime，只要空闲未超 25s 且总时长
+      // 未超 60s 就继续等 ACK。真机路由模式 ACK 迟到 ~18~22s 也能正确接收，不再误报断网。
+      const start: number = Date.now();
+      this.lastRxTime = start;
+      while (this.responseBuffer.length < 4 &&
+             Date.now() - this.lastRxTime < SEND_ACK_IDLE_MS &&
+             Date.now() - start < SEND_ACK_TOTAL_MS) {
         await sleep(50);
       }
       const resp: number[] = this.responseBuffer.slice();
       this.responseBuffer = [];
       const ok: boolean = this.isSuccess(resp);
-      DebugLog.log(TAG, `SEND_DATA resp ok=${ok} len=${resp.length} waitAck=${Date.now() - start}ms cost=${Date.now() - t0}ms raw=${this.toHex(resp)}`);
+      DebugLog.log(TAG, `SEND_DATA resp ok=${ok} len=${resp.length} waitAck=${Date.now() - start}ms idle=${Date.now() - this.lastRxTime}ms cost=${Date.now() - t0}ms raw=${this.toHex(resp)}`);
       return ok;
     });
   }

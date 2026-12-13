@@ -37,6 +37,9 @@ export struct IdLayoutPreviewPage {
   @StorageLink('composeReturnPage') composeReturn: string = 'compose';
   @StorageLink('composePhotos') composePhotos: IdPhotoCell[] = [];
   @StorageLink('idLayoutName') layoutName: string = '';
+  // 证件照换背景：由 IdPhotoBackgroundPage 选择的底色（hex）跨页传回，作为排版预览底色。
+  // 源码抠图算法丢失，此处为 ArkUI 纯色近似（非真实抠图，见换背景页能力边界说明）。
+  @StorageLink('idPhotoBgColor') bgColor: string = '#FFFFFF';
 
   // 注意：不能命名为 scale/position/rotate 等——它们与 ArkUI CustomComponent 内置属性冲突（10505001）
   @State zoomScale: number = 1.0;
@@ -75,7 +78,7 @@ export struct IdLayoutPreviewPage {
         }
         .width('88%')
         .height('88%')
-        .backgroundColor(Color.White)
+        .backgroundColor(this.bgColor.length > 0 ? this.bgColor : Color.White)
       }
       .layoutWeight(1)
       .width('100%')

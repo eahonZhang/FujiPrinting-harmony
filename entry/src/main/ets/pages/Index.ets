@@ -191,6 +191,8 @@ struct Index {
     AppStorage.setOrCreate('puzzleThemeId', 0);
     AppStorage.setOrCreate('puzzleTemplateName', '');
     AppStorage.setOrCreate('puzzleReplaceMode', false);
+    AppStorage.setOrCreate('puzzleSelectedIndex', -1);   // 拼图替换的选中格，跨选图页返回保留
+    AppStorage.setOrCreate('idPhotoBgColor', '#FFFFFF'); // 证件照换背景底色，跨页传回排版预览
     // 打印预览页返回来源；主链默认 'print'，拼图/证件照链进入前改写
     AppStorage.setOrCreate('previewBackPage', 'print');
     // themeMode / appDarkMode / dateStampMode / immersiveLightLevel 均由 EntryAbility
