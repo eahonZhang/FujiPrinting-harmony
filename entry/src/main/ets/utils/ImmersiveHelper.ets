@@ -105,20 +105,26 @@ export class ImmersiveHelper {
     return uiMaterial.ImmersiveStyle.REGULAR;
   }
 
-  /** 触摸光感反馈颜色；weak 关闭，拉满用更亮的白 */
+  /**
+   * 触摸光感反馈颜色；weak 关闭，拉满用更亮的白。
+   * 对齐 qingye-reader ImmersiveMaterialRuntime.lightEffect 的 dimForDark：
+   * 深色表面上跟手光效白光过亮刺眼，夜间统一降到约四成强度（各档 alpha 折减），
+   * 浅色保持原亮度。forceAdaptive 用于跟随系统档的组件级材质。
+   */
   static lightEffect(forceAdaptive: boolean = false): uiMaterial.LightEffectOptions | null | undefined {
     const level: string = ImmersiveHelper.configuredLightLevel();
-    if (level === 'high') {
-      return { color: '#AAFFFFFF' } as uiMaterial.LightEffectOptions;
-    }
-    if (level === 'balanced') {
-      return { color: '#66FFFFFF' } as uiMaterial.LightEffectOptions;
-    }
     if (level === 'weak') {
       return null;
     }
+    const dark: boolean = (AppStorage.get<boolean>('appDarkMode') ?? false);
+    if (level === 'high') {
+      return { color: (dark ? '#4AFFFFFF' : '#AAFFFFFF') } as uiMaterial.LightEffectOptions;
+    }
+    if (level === 'balanced') {
+      return { color: (dark ? '#33FFFFFF' : '#66FFFFFF') } as uiMaterial.LightEffectOptions;
+    }
     if (forceAdaptive) {
-      return { color: '#55FFFFFF' } as uiMaterial.LightEffectOptions;
+      return { color: (dark ? '#2AFFFFFF' : '#55FFFFFF') } as uiMaterial.LightEffectOptions;
     }
     return undefined;
   }

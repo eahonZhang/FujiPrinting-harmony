@@ -533,5 +533,19 @@ check('Y5 滚轮弹框挂光感背景模糊（backgroundBlurStyle 由强度工�
   /import \{ LightStyle \} from '\.\/LightStyle'/.test(pickerHelperSrc)
   && /backgroundBlurStyle: LightStyle\.dialogBlur\(\)/.test(pickerHelperSrc));
 
+console.log('\n=== Z. 深色模式光效降强度（参考 qingye dimForDark，避免夜间刺眼）===');
+const immersiveSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/utils/ImmersiveHelper.ets'), 'utf8');
+// 用文本断言固定关键行为（深浅色 alpha 分档），避免动态执行 uiMaterial 类型转换带来的脆弱性
+check('Z1 lightEffect 读 appDarkMode 做深浅判断（dimForDark 对齐 qingye）',
+  /const dark: boolean = \(AppStorage\.get<boolean>\('appDarkMode'\) \?\? false\)/.test(immersiveSrc));
+check('Z2 high 档深色 alpha 低于浅色（#4A < #AA）',
+  /level === 'high'[\s\S]{0,120}?\(dark \? '#4AFFFFFF' : '#AAFFFFFF'\)/.test(immersiveSrc));
+check('Z3 balanced 档深色 alpha 低于浅色（#33 < #66）',
+  /level === 'balanced'[\s\S]{0,120}?\(dark \? '#33FFFFFF' : '#66FFFFFF'\)/.test(immersiveSrc));
+check('Z4 adaptive 跟随档深色也降强度（#2A < #55）',
+  /forceAdaptive[\s\S]{0,120}?\(dark \? '#2AFFFFFF' : '#55FFFFFF'\)/.test(immersiveSrc));
+check('Z5 weak 档仍关闭光效（返回 null，不变）',
+  /if \(level === 'weak'\) \{\s*return null;\s*\}/.test(immersiveSrc));
+
 console.log('\n=== 结果: ' + pass + ' PASS / ' + fail + ' FAIL ===');
 process.exit(fail === 0 ? 0 : 1);
