@@ -303,6 +303,12 @@ export class PrinterDiscovery {
    */
   private linkLostCallback: (() => void) | undefined = undefined;
   /**
+   * 打印阶段回调（UI 反馈）：SEND_DATA 发完数据到收到 ACK 之间，路由模式可能静默 20+ 秒，
+   * 期间没有帧进度可报，UI 会停在"正在发送"看似卡死。此回调在关键阶段通知页面更新文案，
+   * 只做 UI 反馈、不参与协议时序（对齐源码 PrintActivity:870 sending 状态的阶段提示）。
+   */
+  private printPhaseCallback: ((phase: 'sent_wait_ack' | 'ack_received') => void) | undefined = undefined;
+  /**
    * 事务串行锁。状态轮询（每 4s）与打印流程共用同一实例和 responseBuffer，
    * 若两条异步链交错，会出现"清空—发送—读响应"互相串台。此锁保证任一时刻
    * 只有一个收发事务在跑，responseBuffer 不会被并发清空/读取。
@@ -609,6 +615,11 @@ export class PrinterDiscovery {
   /** 方案2：注册 socket 被动断链回调（close/error）。守护据此立即复查，而非只靠 3 秒轮询。 */
   setLinkLostCallback(cb: (() => void) | undefined): void {
     this.linkLostCallback = cb;
+  }
+
+  /** 注册打印阶段反馈回调（打印前设置、打印完成/失败后传 undefined 清除） */
+  setPrintPhaseCallback(cb: ((phase: 'sent_wait_ack' | 'ack_received') => void) | undefined): void {
+    this.printPhaseCallback = cb;
   }
 
   /** 当前是否已持有指向指定打印机的有效会话（守护重连阶段判断是否需重建） */
@@ -1144,6 +1155,11 @@ export class PrinterDiscovery {
         DebugLog.log(TAG, `SEND_DATA abort: image send failed`);
         return false;
       }
+      // 数据已全部发出，进入等 ACK 阶段（路由模式可能静默 20+ 秒）→ 通知 UI 更新阶段文案，
+      // 避免界面停在"正在发送"看似卡死。仅 UI 反馈，不改协议等待逻辑。
+      if (this.printPhaseCallback !== undefined) {
+        try { this.printPhaseCallback('sent_wait_ack'); } catch (_e) { /* UI 回调异常不影响协议 */ }
+      }
       // 数据已全部发出。源码 HitiPPR_SendPhotoPrinbiz:409 ReadResponse(15000) 是单次 read
       // 超时，读到字节就重置（StartTimerOut/StopTimerOut）。鸿蒙端改用"空闲超时 + 总上限"：
       // 发完数据后以当前时刻为基线，收到任意字节刷新 lastRxTime，只要空闲未超 25s 且总时长
@@ -1158,6 +1174,9 @@ export class PrinterDiscovery {
       this.responseBuffer = [];
       const ok: boolean = this.isSuccess(resp);
       DebugLog.log(TAG, `SEND_DATA resp ok=${ok} len=${resp.length} waitAck=${Date.now() - start}ms idle=${Date.now() - this.lastRxTime}ms cost=${Date.now() - t0}ms raw=${this.toHex(resp)}`);
+      if (this.printPhaseCallback !== undefined) {
+        try { this.printPhaseCallback('ack_received'); } catch (_e) { /* UI 回调异常不影响协议 */ }
+      }
       return ok;
     });
   }

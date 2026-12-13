@@ -195,7 +195,8 @@ export struct StencilSelectPage {
       flags[this.pos] = true;
       this.savedFlags = flags;
       this.edited = false;
-      this.statusText = PrinterText.EDIT_SAVE_OK;
+      // 真机反馈：只显示"保存图片成功"后用户不知道下一步。保留源码文案，追加明确引导。
+      this.statusText = `${PrinterText.EDIT_SAVE_OK}，点右上角「${PrinterText.NEXT_STEP}」继续`;
     } finally {
       this.saving = false;
     }

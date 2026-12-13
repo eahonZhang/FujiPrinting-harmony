@@ -496,6 +496,16 @@ export struct PrintPage {
     // 源码 PrintActivity:748/:856 printState=printing；:870 发送中为 sending
     this.printState = PrinterText.PRINT_STATE_PRINTING;
     this.statusText = PrinterText.DATA_DELIVERY;
+    // 打印阶段反馈：SEND_DATA 发完数据到 ACK 之间路由模式可能静默 20+ 秒，
+    // 期间无帧进度，用阶段回调更新文案，让用户知道"已发出、在等打印机回执"而非卡死。
+    // 文案以源码 DATA_DELIVERY（正在发送···）为语义基础，括号为解释性说明。
+    this.discovery.setPrintPhaseCallback((phase: string): void => {
+      if (phase === 'sent_wait_ack') {
+        this.statusText = `${PrinterText.DATA_DELIVERY}（等待打印机响应）`;
+      } else if (phase === 'ack_received') {
+        this.statusText = PrinterText.PRINT_BUSY;
+      }
+    });
     // 实况窗：打印开始（失败静默降级，不影响打印主流程）
     LiveViewHelper.start(this.progressTotal);
     // 消息通知：任务已提交（开关关闭时静默跳过）
@@ -538,6 +548,8 @@ export struct PrintPage {
     // 消息通知：完成/失败状态反馈
     const notifDetail: string = result.done ? '' : (result.error.length > 0 ? result.error : this.discovery.lastPrintError);
     NotificationHelper.notifyFinish(result.done, result.printed, result.total, notifDetail);
+    // 打印结束：清除阶段回调，避免后续非打印事务误触发文案更新
+    this.discovery.setPrintPhaseCallback(undefined);
     hilog.info(DOMAIN, TAG, `print done=${result.done} printed=${result.printed}/${result.total} err=${result.error}`);
   }
 

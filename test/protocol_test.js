@@ -222,5 +222,24 @@ check('H5 send 对 Uint8Array 走底层 ArrayBuffer.slice（零拷贝区间）',
 check('H6 sendData 直接传 imageData（不再 Array.from 转 number[]）',
   /await this\.send\(imageData\)/.test(discoverySrc) && !/send\(Array\.from\(imageData\)\)/.test(discoverySrc));
 
+console.log('\n--- I. ACK等待期UI阶段反馈 + 模板保存引导（真机体验修复）---');
+const printPageSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/PrintPage.ets'), 'utf8');
+const stencilSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/StencilSelectPage.ets'), 'utf8');
+check('I1 PrinterDiscovery 定义 printPhaseCallback 及 setter',
+  /private printPhaseCallback/.test(discoverySrc)
+  && /setPrintPhaseCallback\(cb:/.test(discoverySrc));
+check('I2 sendData 发完数据触发 sent_wait_ack、ACK后触发 ack_received',
+  /this\.printPhaseCallback\('sent_wait_ack'\)/.test(discoverySrc)
+  && /this\.printPhaseCallback\('ack_received'\)/.test(discoverySrc));
+check('I3 PrintPage 打印前注册阶段回调更新 statusText',
+  /setPrintPhaseCallback\(\(phase: string\): void => \{[\s\S]{0,300}?phase === 'sent_wait_ack'/.test(printPageSrc)
+  && /DATA_DELIVERY/.test(printPageSrc));
+check('I4 PrintPage 打印结束清除阶段回调',
+  /setPrintPhaseCallback\(undefined\)/.test(printPageSrc));
+const saveGuideLine = stencilSrc.split('\n').find(l => l.includes('EDIT_SAVE_OK') && l.includes('点右上角')) || '';
+check('I5 模板保存成功文案追加"下一步"引导',
+  saveGuideLine.includes('NEXT_STEP') && saveGuideLine.includes('继续'),
+  `实际行="${saveGuideLine.trim()}"`);
+
 console.log(`\n=== 结果: ${pass} PASS / ${fail} FAIL ===`);
 process.exit(fail === 0 ? 0 : 1);
