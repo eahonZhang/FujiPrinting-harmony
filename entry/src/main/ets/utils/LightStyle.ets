@@ -128,6 +128,24 @@ export class LightStyle {
     return { level: ClickEffectLevel.LIGHT, scale: 0.90 };
   }
 
+  /**
+   * 系统弹框（TextPickerDialog 等）背景模糊等级，按四档强度映射 BlurStyle。
+   * SDK 依据：TextPickerDialogOptions.backgroundBlurStyle（since 12），
+   * BlurStyle.NONE/Thin/Regular/Thick 为 ArkUI 全局枚举。weak 档关闭模糊退化为纯色。
+   */
+  static dialogBlur(level: string = LightStyle.levelNow()): BlurStyle {
+    if (level === LightStyle.LEVEL_WEAK) {
+      return BlurStyle.NONE;
+    }
+    if (level === LightStyle.LEVEL_HIGH) {
+      return BlurStyle.Thick;
+    }
+    if (level === LightStyle.LEVEL_BALANCED) {
+      return BlurStyle.Regular;
+    }
+    return BlurStyle.Thin;
+  }
+
   /** 卡片阴影半径 / 毛玻璃半径 / 光层整体透明度 */
   static shadowRadius(level: string): number {
     return Math.round(6 + 14 * LightStyle.intensity(level));

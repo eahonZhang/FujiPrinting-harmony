@@ -515,5 +515,23 @@ check('X6 ModelSelect 投影改走 LightStyle 令牌（随强度变化，不再�
   && /LightStyle\.selectedGlow\(this\.dark, this\.lightLevel\)/.test(fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/ModelSelectPage.ets'), 'utf8'))
   && /LightStyle\.shadowColor\(this\.dark, this\.lightLevel\)/.test(fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/ModelSelectPage.ets'), 'utf8')));
 
+console.log('\n=== Y. 系统滚轮弹框光感背景（参考 legado 弹框质感，强度分级）===');
+// 从源码提取 dialogBlur 真实函数体执行，Blursty 用桩注入，验证四档映射
+const dialogBlurBody = (lightStyleSrc.match(/static dialogBlur\(level: string = LightStyle\.levelNow\(\)\): BlurStyle \{([\s\S]*?)\n  \}/) || [])[1] || '';
+const BlurStyleStub = { NONE: 0, Thin: 1, Regular: 2, Thick: 3 };
+function dialogBlurOf(level) {
+  return new Function('level', 'LightStyle', 'BlurStyle', 'return (function(){' + dialogBlurBody + '})();')(
+    level, { LEVEL_WEAK: 'weak', LEVEL_HIGH: 'high', LEVEL_BALANCED: 'balanced' }, BlurStyleStub);
+}
+check('Y1 dialogBlur weak→NONE（关闭模糊，弹框纯色）', dialogBlurOf('weak') === BlurStyleStub.NONE);
+check('Y2 dialogBlur high→Thick（拉满）', dialogBlurOf('high') === BlurStyleStub.Thick);
+check('Y3 dialogBlur balanced→Regular（均衡）', dialogBlurOf('balanced') === BlurStyleStub.Regular);
+check('Y4 dialogBlur adaptive/默认→Thin（跟随系统中性档）',
+  dialogBlurOf('adaptive') === BlurStyleStub.Thin && dialogBlurOf('unknown') === BlurStyleStub.Thin);
+const pickerHelperSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/utils/PickerHelper.ets'), 'utf8');
+check('Y5 滚轮弹框挂光感背景模糊（backgroundBlurStyle 由强度工厂驱动）',
+  /import \{ LightStyle \} from '\.\/LightStyle'/.test(pickerHelperSrc)
+  && /backgroundBlurStyle: LightStyle\.dialogBlur\(\)/.test(pickerHelperSrc));
+
 console.log('\n=== 结果: ' + pass + ' PASS / ' + fail + ' FAIL ===');
 process.exit(fail === 0 ? 0 : 1);

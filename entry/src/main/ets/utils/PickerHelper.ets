@@ -1,5 +1,6 @@
 import { ThemeHelper } from './ThemeHelper';
 import { DebugLog } from './DebugLog';
+import { LightStyle } from './LightStyle';
 
 /**
  * 底部滚轮选择器封装（参考 legado3-harmony 的「图片缓存」下半部分下拉框）。
@@ -28,6 +29,9 @@ export class PickerHelper {
       selected: selected < 0 ? 0 : selected,
       canLoop: false,
       alignment: DialogAlignment.Bottom,
+      // 光感背景：系统滚轮弹框按光感强度分级模糊（weak=NONE 纯色、adaptive=Thin、balanced=Regular、high=Thick）。
+      // 对齐 legado 弹框「有质感」的方向；BlurStyle 材质自适应深浅色，无需另设 backgroundColor（SDK 约束二者不可同时非 NONE）。
+      backgroundBlurStyle: LightStyle.dialogBlur(),
       selectedTextStyle: selectedStyle,
       textStyle: normal,
       disappearTextStyle: disappear,
