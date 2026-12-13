@@ -1,4 +1,5 @@
 import { ThemeHelper } from '../utils/ThemeHelper';
+import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 import { abilityAccessCtrl, common, Permissions } from '@kit.AbilityKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { dataSharePredicates } from '@kit.ArkData';
@@ -312,7 +313,7 @@ export struct AlbumPickerPage {
       return;
     }
     if (this.selected.length >= this.pickerMax) {
-      this.hint = PrinterText.TOAST9_MAX_PHOTOS;
+      ImmersiveHelper.showToast(PrinterText.TOAST9_MAX_PHOTOS);
       return;
     }
     const next = this.selected.slice();

@@ -222,9 +222,12 @@ export struct TemplateEditPage {
       // 中间图片 + 左右切图 / reset / save（源码 local_template_edits_layout.xml 的 50dp 侧栏）
       Row() {
         Column() {
-          Button(PrinterText.RESET)
-            .fontSize(11).height(30).backgroundColor(ThemeHelper.cardBg(this.dark))
+          // 50dp 窄栏内 Button 默认 padding 会把两字中文挤成"..."，改用 Text 自绘保证文字完整
+          Text(PrinterText.RESET)
+            .fontSize(11).width(46).height(32).textAlign(TextAlign.Center)
+            .backgroundColor(ThemeHelper.cardBg(this.dark))
             .fontColor(ThemeHelper.textSecondary(this.dark))
+            .borderRadius(6)
             .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.reset(); })
         }.width(50).height('100%').justifyContent(FlexAlign.End).padding({ bottom: 10 })
@@ -256,9 +259,11 @@ export struct TemplateEditPage {
             .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.move(1); })
           Blank()
-          Button(PrinterText.SAVE)
-            .fontSize(11).height(30).backgroundColor(ThemeHelper.cardBg(this.dark))
+          Text(PrinterText.SAVE)
+            .fontSize(11).width(46).height(32).textAlign(TextAlign.Center)
+            .backgroundColor(ThemeHelper.cardBg(this.dark))
             .fontColor(ThemeHelper.textSecondary(this.dark))
+            .borderRadius(6)
             .clickEffect(LightStyle.clickEffect())
             .onClick(() => { void this.save(); })
         }.width(50).height('100%').justifyContent(FlexAlign.End).padding({ bottom: 10 })

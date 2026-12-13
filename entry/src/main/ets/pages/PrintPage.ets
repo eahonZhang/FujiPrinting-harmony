@@ -161,7 +161,7 @@ export struct PrintPage {
         stamped: this.dateStampMode !== 'off'
       };
       this.photos = next;
-      this.statusText = PrinterText.EDIT_SAVE_OK;
+      ImmersiveHelper.showToast(PrinterText.EDIT_SAVE_OK);
     }
     this.editedUri = '';
     this.editIndex = -1;
@@ -212,7 +212,7 @@ export struct PrintPage {
     }
     const remain: number = MAX_PHOTOS - this.photos.length;
     if (remain <= 0) {
-      this.statusText = PrinterText.TOAST9_MAX_PHOTOS;
+      ImmersiveHelper.showToast(PrinterText.TOAST9_MAX_PHOTOS);
       return;
     }
     AppStorage.setOrCreate('pickerMax', remain);

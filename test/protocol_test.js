@@ -311,5 +311,33 @@ check('M4 底部模板项只显示缩略图、无文件名标签（对齐源码 
   !/Text\(t\.substring\(0, t\.lastIndexOf\('\.'\)\)\)/.test(stencilSrc)
   && /Image\(this\.thumbPms\.get\(t\) as image\.PixelMap\)/.test(stencilSrc));
 
+console.log('\n--- AC. 一次性提示走光感Toast + 窄栏省略号按钮修复（全局排查）---');
+const rd = (n) => fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/' + n + '.ets'), 'utf8');
+// 一次性反馈改 Toast（自动消失+光感），常驻状态保留 statusText
+check('AC1 AddPrinter 连接失败/已添加走Toast，切换中保留statusText',
+  /ImmersiveHelper\.showToast\(PrinterText\.TOAST25_CONNECT_FAIL\)/.test(rd('AddPrinterPage'))
+  && /ImmersiveHelper\.showToast\(PrinterText\.TOAST35_ALREADY_ADDED\)/.test(rd('AddPrinterPage'))
+  && /this\.statusText = PrinterText\.TOAST71_SWITCHING/.test(rd('AddPrinterPage')));
+check('AC2 选图上限(打印页/相册页)与份数上下限走Toast',
+  /ImmersiveHelper\.showToast\(PrinterText\.TOAST9_MAX_PHOTOS\)/.test(rd('PrintPage'))
+  && /ImmersiveHelper\.showToast\(PrinterText\.TOAST9_MAX_PHOTOS\)/.test(rd('AlbumPickerPage'))
+  && /ImmersiveHelper\.showToast\(PrinterText\.TOAST16_MAX_COPIES\)/.test(rd('PhotoPreviewPage'))
+  && /ImmersiveHelper\.showToast\(PrinterText\.TOAST17_MIN_COPIES\)/.test(rd('PhotoPreviewPage')));
+check('AC3 维护页成功反馈走Toast、失败保留常驻statusText',
+  ['TOAST44_CLEAN_DONE', 'JAMPAPER_DONE', 'ERROR_PRINTER_CHECKED', 'TOAST43_SETTING_DONE']
+    .every(k => new RegExp('ImmersiveHelper\\.showToast\\(PrinterText\\.' + k + '\\)').test(rd('MaintenancePage')))
+  && /this\.statusText = PrinterText\.CONNECT/.test(rd('MaintenancePage')));
+check('AC4 Wifi/Clean 成功Toast，带操作指引的ROUTER_SETTING_COMPLETED保留常驻',
+  /ImmersiveHelper\.showToast\(PrinterText\.TOAST58_DONE\)/.test(rd('WifiPage'))
+  && /this\.statusText = ok \? PrinterText\.ROUTER_SETTING_COMPLETED/.test(rd('WifiPage'))
+  && /ImmersiveHelper\.showToast\(PrinterText\.TOAST44_CLEAN_DONE\)/.test(rd('CleanModePage')));
+check('AC5 打印页编辑保存成功走Toast（不再常驻）',
+  /ImmersiveHelper\.showToast\(PrinterText\.EDIT_SAVE_OK\)/.test(rd('PrintPage'))
+  && !/this\.statusText = PrinterText\.EDIT_SAVE_OK/.test(rd('PrintPage')));
+// 窄栏省略号按钮：TemplateEdit 的 重置/保存 改 Text 自绘
+check('AC6 模板编辑页 50dp 窄栏重置/保存改Text自绘（不再挤成...）',
+  (rd('TemplateEditPage').match(/Text\(PrinterText\.(RESET|SAVE)\)\s*\n\s*\.fontSize\(11\)\.width\(46\)/g) || []).length === 2
+  && !/Button\(PrinterText\.(RESET|SAVE)\)/.test(rd('TemplateEditPage')));
+
 console.log(`\n=== 结果: ${pass} PASS / ${fail} FAIL ===`);
 process.exit(fail === 0 ? 0 : 1);

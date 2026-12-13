@@ -1,4 +1,5 @@
 import { ThemeHelper } from '../utils/ThemeHelper';
+import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 import { FujiLogo } from '../components/BrandLogo';
 import { FoundPrinter, PrinterDiscovery } from '../utils/PrinterDiscovery';
 import { PrinterText } from '../utils/PrinterErrors';
@@ -180,8 +181,13 @@ export struct WifiPage {
       if (!this.routeEnabled) {
         // 开关关 → closeInfraMode → setWifiMode(job,0) → Configure_AP(0)
         const ok = await this.discovery.disableRouterMode();
-        // 失败 toast45「关闭路由模式失败」；成功 setWifiModeDone → toast58「设置完成!」
-        this.statusText = ok ? PrinterText.TOAST58_DONE : PrinterText.TOAST_ROUTE_OFF_FAIL;
+        // 失败 toast45「关闭路由模式失败」(保留常驻待用户处理)；成功 toast58「设置完成!」走光感 Toast 自动消失
+        if (ok) {
+          this.statusText = '';
+          ImmersiveHelper.showToast(PrinterText.TOAST58_DONE);
+        } else {
+          this.statusText = PrinterText.TOAST_ROUTE_OFF_FAIL;
+        }
         DebugLog.log('WifiPage', `disableRouterMode result ok=${ok}`);
         return;
       }

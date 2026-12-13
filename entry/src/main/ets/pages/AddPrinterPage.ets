@@ -5,6 +5,7 @@ import { PrinterDiscovery, FoundPrinter } from '../utils/PrinterDiscovery';
 import { common } from '@kit.AbilityKit';
 import { AmbientLight } from '../components/AmbientLight';
 import { LightStyle } from '../utils/LightStyle';
+import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 
 /**
  * 添加打印机（Wi-Fi 列表切换）页 —— 严格对齐安卓 AddPrinterActivity（549 行）。
@@ -63,19 +64,21 @@ export struct AddPrinterPage {
     this.dialogIdx = -1;
     this.dialogCurrent = false;
     if (idx < 0 || idx >= this.printers.length) {
-      this.statusText = PrinterText.TOAST25_CONNECT_FAIL;
+      // 一次性反馈对齐源码 ToastUtil.showToast：光感 Toast 自动消失，非常驻 statusText
+      ImmersiveHelper.showToast(PrinterText.TOAST25_CONNECT_FAIL);
       return;
     }
     const p = this.printers[idx];
     const key = p.ssid ?? p.name;
     if (this.savedPrinters.includes(key)) {
-      this.statusText = PrinterText.TOAST35_ALREADY_ADDED;
+      ImmersiveHelper.showToast(PrinterText.TOAST35_ALREADY_ADDED);
       return;
     }
     this.statusText = PrinterText.TOAST71_SWITCHING;
     const ok: boolean = await this.discovery.openSession(p);
     if (!ok) {
-      this.statusText = PrinterText.TOAST25_CONNECT_FAIL;
+      this.statusText = '';
+      ImmersiveHelper.showToast(PrinterText.TOAST25_CONNECT_FAIL);
       return;
     }
     const next = this.savedPrinters.slice();

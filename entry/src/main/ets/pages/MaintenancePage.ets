@@ -1,4 +1,5 @@
 import { ThemeHelper } from '../utils/ThemeHelper';
+import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 import { FujiLogo } from '../components/BrandLogo';
 import { FoundPrinter, PrinterDiscovery, PrinterInfo, PrinterStatus } from '../utils/PrinterDiscovery';
 import { PrinterText } from '../utils/PrinterErrors';
@@ -104,7 +105,12 @@ export struct MaintenancePage {
         return;
       }
       const ok = await this.discovery.runCleanMode();
-      this.statusText = ok ? PrinterText.TOAST44_CLEAN_DONE : PrinterText.CONNECT;
+      if (ok) {
+        this.statusText = '';
+        ImmersiveHelper.showToast(PrinterText.TOAST44_CLEAN_DONE);
+      } else {
+        this.statusText = PrinterText.CONNECT;
+      }
     } finally {
       this.busy = false;
     }
@@ -121,7 +127,12 @@ export struct MaintenancePage {
         return;
       }
       const ok = await this.discovery.recoverPaperJam();
-      this.statusText = ok ? PrinterText.JAMPAPER_DONE : PrinterText.CONNECT;
+      if (ok) {
+        this.statusText = '';
+        ImmersiveHelper.showToast(PrinterText.JAMPAPER_DONE);
+      } else {
+        this.statusText = PrinterText.CONNECT;
+      }
     } finally {
       this.busy = false;
     }
@@ -138,7 +149,12 @@ export struct MaintenancePage {
         return;
       }
       const ok = await this.discovery.errorRecovery();
-      this.statusText = ok ? PrinterText.ERROR_PRINTER_CHECKED : PrinterText.CONNECT;
+      if (ok) {
+        this.statusText = '';
+        ImmersiveHelper.showToast(PrinterText.ERROR_PRINTER_CHECKED);
+      } else {
+        this.statusText = PrinterText.CONNECT;
+      }
     } finally {
       this.busy = false;
     }
@@ -157,7 +173,8 @@ export struct MaintenancePage {
       const ok = await this.discovery.setAutoPowerOff(seconds);
       if (ok) {
         this.autoOffSec = seconds;
-        this.statusText = PrinterText.TOAST43_SETTING_DONE;
+        this.statusText = '';
+        ImmersiveHelper.showToast(PrinterText.TOAST43_SETTING_DONE);
       } else {
         this.statusText = PrinterText.SET_SLEEPTIME_FAILURE;
       }

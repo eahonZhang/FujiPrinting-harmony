@@ -1,4 +1,5 @@
 import { NavBar } from '../components/NavBar';
+import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
 import { I2Switch } from '../utils/I2Switch';
@@ -86,13 +87,13 @@ export struct PhotoPreviewPage {
   private changeCopies(delta: number): void {
     if (delta > 0) {
       if (this.copies >= 20) {
-        this.statusText = PrinterText.TOAST16_MAX_COPIES;
+        ImmersiveHelper.showToast(PrinterText.TOAST16_MAX_COPIES);
         return;
       }
       this.copies = this.copies + 1;
     } else {
       if (this.copies <= 1) {
-        this.statusText = PrinterText.TOAST17_MIN_COPIES;
+        ImmersiveHelper.showToast(PrinterText.TOAST17_MIN_COPIES);
         return;
       }
       this.copies = this.copies - 1;

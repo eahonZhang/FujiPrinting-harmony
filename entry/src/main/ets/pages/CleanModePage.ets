@@ -1,6 +1,7 @@
 import { NavBar } from '../components/NavBar';
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
+import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 import { PrinterDiscovery } from '../utils/PrinterDiscovery';
 import { AmbientLight } from '../components/AmbientLight';
 import { LightStyle } from '../utils/LightStyle';
@@ -61,8 +62,9 @@ export struct CleanModePage {
       const ok = await this.discovery.runCleanMode();
       if (ok) {
         // onCleanDone：complete + toast44，然后 mBackClick 回主页
+        // 跳页后 statusText 随页面销毁看不到，改用光感 Toast 让"清洁完成"可见且自动消失
         this.finished = true;
-        this.statusText = PrinterText.COMPLETE;
+        ImmersiveHelper.showToast(PrinterText.TOAST44_CLEAN_DONE);
         this.currentPage = 'home';
       } else {
         // onErrorResponse：cover not open 文案 + click_ok_retry + determine
