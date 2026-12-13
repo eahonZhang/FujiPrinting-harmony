@@ -57,6 +57,19 @@
   - 始终保留 `probePrinterByProtocol` 认证+状态双应答兜底，非打印机通不过握手，不会误加幽灵设备。
   - 3 个调用点（openSession 守卫、扫描开头探测、6s 兜底探测）自动受益。
 
+### 5. 图片资源来源：从参考 APK 提取并入库（2026-12-13）
+- 参考 APK（`com.asdc.fushi` v5.36.K01-CN，应用宝下载，MD5 `966563FCFB3283476599C07BA433B598`，142.7MB）从应用宝 CDN 获取；`reference/android/` 的反编译产物只保留源码文本，**不含位图资源**。需要图片时从 APK 解包：
+  - `assets/template/*.png`（38 个）、`assets/template2/*.png`（31 个）：模板边框叠加层，1200×1800 / 1800×1200 RGBA，中心 alpha=0、边框 alpha=255；
+  - `assets/thumbnail/template/*.png`（38 个）：模板缩略图；
+  - `assets/INFO_PRINGO/images/*`（14 张）：使用帮助 HTML 引用的图片（installing_paper_*/installing_ribbon_*/logo/NFC/gotop）。
+- 鸿蒙落位：`entry/src/main/resources/rawfile/` 下 `template/`、`template2/`、`thumbnail/template/`、`INFO_PRINGO/images/`（HTML 相对路径 `images/xxx` 需此结构）。
+- 模板合成：`StencilPrintingActivity:550 applyStickers()` 的 StickerTask 算法源码不可考；鸿蒙用 `ImageUtil.composeStencilToJpeg`（照片 cover 铺满 + 透明模板 PNG 叠加）近似，`StencilSelectPage.save()` 对齐源码"选模板→保存→下一步"流程。
+
+### 6. 路由模式 SEND_DATA ACK 迟到（2026-12-13 修复）
+- 源码 `HitiPPR_SendPhotoPrinbiz:409 ReadResponse(15000)` 是单次 read 超时（读到字节即 StopTimerOut 重置），非整个事务硬上限。
+- 真机路由 WiFi 下 489KB 图片 ACK 迟到 ~18~22s；鸿蒙原用 `while(Date.now()-start<15000)` 总时长硬上限，误判"当前网络无法打印"并发 ERROR_RECOVERY 打断正常打印（日志 ACK 实际在超时后到达、status=0x80 busy 表示已在打印）。
+- 鸿蒙实现改为"空闲超时(25s，收到任意字节刷新 lastRxTime) + 总上限(60s)"，兼容路由慢速，仍未收齐才判失败。
+
 ## 三、构建相关提醒
 - 本地 hvigor 版本与 `hvigor/hvigor-config.json5` 的 `hvigorVersion` schema 不兼容：构建前需临时移除该字段、构建后还原（不要提交还原前的中间态）。
 - 新增 `DebugLog.log(...)` **必须单行**：`tools/strip_debug.py` 只剥离单行日志调用，跨行调用会导致 release 构建失败（"跨行日志调用，无法安全剥离"）。

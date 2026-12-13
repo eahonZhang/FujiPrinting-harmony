@@ -3,6 +3,9 @@ import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
 import { TemplateCatalog } from '../utils/TemplateCatalog';
 import { AmbientLight } from '../components/AmbientLight';
+import { fileIo } from '@kit.CoreFileKit';
+import { common } from '@kit.AbilityKit';
+import { ImageUtil, TargetSize } from '../utils/ImageUtil';
 
 /**
  * 模板打印链：模板选择 / 贴图页 —— 严格对齐安卓 StencilPrintingActivity（653 行）。
@@ -50,6 +53,7 @@ export struct StencilSelectPage {
   @StorageLink('pickedUris') pickedUris: string[] = [];
   @StorageLink('editedUri') editedUri: string = '';
   @StorageLink('printPhotos') printPhotos: StencilPhoto[] = [];
+  @StorageLink('paperSize') paperSize: string = '6英寸';
   @State templates: string[] = [];
   @State portraitNames: string[] = [];
   @State templatePath: string = '';       // 源码 mTemplate
@@ -58,9 +62,14 @@ export struct StencilSelectPage {
   @State savedFlags: boolean[] = [];      // BitmapSingleton.isExistNull 的等价状态
   @State portraitVisible: boolean = false; // edit_switch_text 显隐（mImageList2.contains）
   @State statusText: string = '';
+  @State saving: boolean = false;
+  private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
 
   aboutToAppear(): void {
     void this.loadCatalog();
+    // 明确操作引导：源码 StencilPrintingActivity 流程是"选模板→保存(applyStickers)→下一步"。
+    // 真机反馈选完照片进来不知如何操作，故给出中文步骤提示，替代原先空白状态栏。
+    this.statusText = '选下方模板 → 右侧「保存」应用 → 右上角「下一步」';
   }
 
   private async loadCatalog(): Promise<void> {
@@ -129,8 +138,13 @@ export struct StencilSelectPage {
     this.statusText = '';
   }
 
-  /** 源码 :404-414 edit_save_text → applyStickers() */
-  private save(): void {
+  /** 源码 :404-414 edit_save_text → applyStickers()；:550 StickerTask 把照片与模板贴纸合成。
+   *  模板图片资源已从参考 APK 的 assets/template 入库到 rawfile/template（透明边框叠加层）。
+   *  合成算法源码不可考，这里用 ImageUtil.composeStencilToJpeg 做"照片 cover + 透明模板叠加"近似。 */
+  private async save(): Promise<void> {
+    if (this.saving) {
+      return;
+    }
     if (this.templatePath.length === 0) {
       this.statusText = PrinterText.PHOTO_SELECT_TEMPLATE_PLEASE;
       return;
@@ -140,21 +154,51 @@ export struct StencilSelectPage {
       this.statusText = PrinterText.TOAST60_IMAGE_ERROR;
       return;
     }
-    const list: StencilPhoto[] = [];
-    for (const p of this.printPhotos) {
-      list.push(p);
+    this.saving = true;
+    this.statusText = '';
+    try {
+      // templatePath 形如 'template/01_0001.png'（TemplateCatalog.ASSET_DIR + 模板名）
+      const rawName: string = this.templatePath.startsWith(TemplateCatalog.ASSET_DIR + '/')
+        ? this.templatePath.substring(TemplateCatalog.ASSET_DIR.length + 1)
+        : this.templatePath;
+      let outUri: string = uri;
+      try {
+        const buf: Uint8Array = await this.context.resourceManager.getRawFileContent(`${TemplateCatalog.ASSET_DIR}/${rawName}`);
+        const target: TargetSize = ImageUtil.targetSizeForPaper(this.paperSize);
+        const jpeg: Uint8Array | undefined = await ImageUtil.composeStencilToJpeg(uri, buf, target, 92);
+        if (jpeg && jpeg.length > 0) {
+          const path: string = `${this.context.cacheDir}/stencil_${Date.now()}.jpg`;
+          const f = fileIo.openSync(path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+          try {
+            const ab: ArrayBuffer = new ArrayBuffer(jpeg.length);
+            new Uint8Array(ab).set(jpeg);
+            fileIo.writeSync(f.fd, ab);
+          } finally {
+            fileIo.closeSync(f);
+          }
+          outUri = 'file://' + path;
+        }
+      } catch (e) {
+        // 模板合成失败时退回原图，不阻断保存（对齐源码 imageSaveFailure 的降级思路）
+      }
+      const list: StencilPhoto[] = [];
+      for (const p of this.printPhotos) {
+        list.push(p);
+      }
+      // 源码 :90 BitmapSingleton.setBitmapList(mBitmapList.size()) 先按张数开槽，再逐张填充
+      while (list.length <= this.pos) {
+        list.push({ uri: '', origUri: '', edited: false, stamped: false });
+      }
+      list[this.pos] = { uri: outUri, origUri: uri, edited: true, stamped: outUri !== uri };
+      this.printPhotos = list;
+      const flags = this.savedFlags.slice();
+      flags[this.pos] = true;
+      this.savedFlags = flags;
+      this.edited = false;
+      this.statusText = PrinterText.EDIT_SAVE_OK;
+    } finally {
+      this.saving = false;
     }
-    // 源码 :90 BitmapSingleton.setBitmapList(mBitmapList.size()) 先按张数开槽，再逐张填充
-    while (list.length <= this.pos) {
-      list.push({ uri: '', origUri: '', edited: false, stamped: false });
-    }
-    list[this.pos] = { uri: uri, origUri: uri, edited: true, stamped: false };
-    this.printPhotos = list;
-    const flags = this.savedFlags.slice();
-    flags[this.pos] = true;
-    this.savedFlags = flags;
-    this.edited = false;
-    this.statusText = PrinterText.EDIT_SAVE_OK;
   }
 
   /** 源码 :427-446 top_next → StencilPreViewActivity */

@@ -287,6 +287,51 @@ export class ImageUtil {
     }
   }
 
+  /**
+   * 模板打印合成：照片按 cover 铺满画布，再把透明模板 PNG（边框叠加层，中心 alpha=0、
+   * 边框 alpha=255）叠加到整幅，输出 JPEG。对齐源码 StencilPrintingActivity:550 applyStickers
+   * → StickerTask 的"照片+贴纸"语义；源码 StickerTask 合成算法不可考，这里用 ArkUI canvas 叠加近似。
+   * @param photoUri 照片 uri
+   * @param templateRawPath rawfile 内模板路径，如 'template/01_0001.png'
+   * @param rawBytes 模板 PNG 字节（由调用方 resourceManager.getRawFileContent 读取，返回 Uint8Array）
+   */
+  static async composeStencilToJpeg(photoUri: string, rawBytes: Uint8Array, target: TargetSize,
+                                    quality: number = 92): Promise<Uint8Array | undefined> {
+    let photo: DecodedImage | undefined = undefined;
+    let stencilPm: image.PixelMap | undefined = undefined;
+    let canvasPm: image.PixelMap | undefined = undefined;
+    try {
+      canvasPm = await ImageUtil.createWhiteCanvas(target);
+      if (!canvasPm) {
+        return undefined;
+      }
+      const canvas = new drawing.Canvas(canvasPm);
+      // 1) 照片 cover 铺满
+      photo = await ImageUtil.decodeCover(photoUri, target);
+      if (!photo) {
+        return undefined;
+      }
+      const fullRect: common2D.Rect = { left: 0, top: 0, right: target.width, bottom: target.height };
+      canvas.drawImageRect(photo.pixelMap, fullRect);
+      // 2) 透明模板叠加到整幅（透明区透出照片，不透明区=边框/装饰）
+      // Uint8Array 可能带 byteOffset，需切出精确 buffer 再交给 createImageSource
+      const buf: ArrayBuffer = rawBytes.buffer.slice(rawBytes.byteOffset, rawBytes.byteOffset + rawBytes.byteLength) as ArrayBuffer;
+      const src = image.createImageSource(buf);
+      stencilPm = await src.createPixelMap({ desiredPixelFormat: image.PixelMapFormat.RGBA_8888 });
+      src.release();
+      canvas.drawImageRect(stencilPm, fullRect);
+      return await ImageUtil.packJpeg(canvasPm, quality);
+    } catch (err) {
+      const e = err as BusinessError;
+      hilog.error(DOMAIN, TAG, `composeStencilToJpeg failed: ${JSON.stringify(e)}`);
+      return undefined;
+    } finally {
+      photo?.pixelMap.release();
+      stencilPm?.release();
+      canvasPm?.release();
+    }
+  }
+
   /** 根据纸张尺寸返回目标像素（6寸/3寸，均 2:3） */
   static targetSizeForPaper(paperSize: string): TargetSize {
     if (paperSize === '3英寸') {
