@@ -1157,6 +1157,25 @@ export class PrinterDiscovery {
    * 发送单张打印任务（完整 PPR 流程），会话保持不关闭。
    * 注意：只负责把数据交给打印机，是否打完需用 waitForPrintComplete 判断。
    */
+  /**
+   * 发数据前的错误描述前置检查（对齐源码 SendPhotoPrinbiz case10 的
+   * m_AttrErrorDescription 判定：错误描述非空 → SetErrorMSG → Step_Error 中止）。
+   *
+   * 【只拦截明确的 4 位错误码，不做 BUSY 拦截】源码 case10 的 BUSY 分支带
+   * `isQueueJobEmpty()` 前提（仅当作业队列空时才判 BUSY）；鸿蒙没有作业队列概念，
+   * printBatch 是逐张 send→wait 完成，照搬 BUSY 拦截会把"上一张刚发完尚未取纸"
+   * 误判为 BUSY 而中断整个批量打印。故只取源码"错误描述"这一道，稳妥且对齐语义。
+   *
+   * 纯函数（无 this/无 IO）便于 protocol_test.js 从源码提取执行、用真机报文做值断言。
+   * @returns 源码错误文案（表示需中止）；空串=状态正常，继续创建作业。
+   */
+  private preflightError(st: PrinterStatus): string {
+    if (st.errorDesc.length === 4) {
+      return st.errorText.length > 0 ? st.errorText : getErrorMSG(st.errorDesc);
+    }
+    return '';
+  }
+
   async sendPrintJob(printer: FoundPrinter, imageData: Uint8Array, opt: PrintJobOptions): Promise<boolean> {
     hilog.info(DOMAIN, TAG, `sendPrintJob -> ${printer.address}:${printer.port}, ${imageData.length}B`);
     DebugLog.log(TAG, `PRINT job start ${printer.address}:${printer.port} bytes=${imageData.length} copies=${opt.copies}`);
@@ -1166,6 +1185,17 @@ export class PrinterDiscovery {
     if (!(await this.openSession(printer))) {
       this.lastPrintError = PrinterText.CONNECT;
       DebugLog.log(TAG, `PRINT abort: openSession failed`);
+      return false;
+    }
+    // 对齐源码 SendPhotoPrinbiz case8-10：createJob 前先读一次 STATUS，
+    // 若打印机已处于明确错误（色带耗尽/卡纸/缺纸等 4 位错误码），直接中止并透传源码文案，
+    // 避免继续 createJob/startJob/sendData 把 488KB 数据发给一台无法打印的机器。
+    // 无应答（st.ok=false）不拦截——交 createJob 按原路径报 CONNECT，避免瞬时抖动误伤。
+    const pre: PrinterStatus = await this.getPrinterStatus();
+    const preErr: string = this.preflightError(pre);
+    if (preErr.length > 0) {
+      this.lastPrintError = preErr;
+      DebugLog.log(TAG, `PRINT abort: preflight errorDesc=${pre.errorDesc} text=${preErr}`);
       return false;
     }
     if (!(await this.createJob())) {

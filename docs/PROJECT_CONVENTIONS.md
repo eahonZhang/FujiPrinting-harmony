@@ -84,10 +84,23 @@
   - 旧 full_flow 测试只断言"调用了 getProductId"（结构），没验证解析出的**值**，所以漏检。修复后 `parseProductId`/`getWirelessType` 抽成纯函数，`protocol_test.js` 用真机 raw 断言 `5013`/`0502` 等具体机型码。
   - 通用原则：凡"从报文某偏移取字段"的逻辑，单测必须喂真机原始 hex 并断言解析结果值；只 grep 函数名/偏移常量不算覆盖。
 
-### 协议层对齐状态清单（202-12-13 全量 review）
-- **已对齐 + 真机验证**：认证、CREATE_JOB(jobId 读回)、START_JOB、SEND_DATA(ACK 空闲超时)、STATUS(偏移+7)、自动关机读回、NET_MODE_READ、断线/配网/SSID 判热点、机型码解析(本次修复)。
-- **按源码构造但无真机回证**（带 ⚠️）：内置相册 6 命令（P462 无内置存储，日志未触发）、STORED_CRED 密码分步解析（真机只走 noPassword 分支）、UnClean/Clean/PaperJam、GetPrinterInfo TLV 提取、GetJobStatus。不要在没有真机数据时臆造"对齐"。
-- **设计简化（能用，非字节错误）**：打印完成检测（源码 CheckPrintStage 四阶段状态机 vs 鸿蒙 delta/帧数≥total）、发数据前前置状态检查（源码 case8-10 有 BUSY+错误描述检查，鸿蒙靠 waitForPrintComplete 补位）、失败重试（源码 Reconnection <5/<10，鸿蒙不自动重试）、MaskHeader 第5-8字节（源码固定9，鸿蒙 len+9，真机直连打印成功故保留待抓包确认）。这几项改与不改需显式决策，不默认照搬。
+### 协议层对齐状态清单（2026-12-13 全量 review + 深度排查）
+- **已对齐 + 真机验证**：认证、CREATE_JOB(jobId 读回)、START_JOB、SEND_DATA(ACK 空闲超时)、STATUS(偏移+7)、自动关机读回、NET_MODE_READ、断线/配网/SSID 判热点、机型码解析、发数据前错误描述前置检查(P1 本次修)。
+- **按源码构造但无真机回证**（带 ⚠️）：内置相册 6 命令、STORED_CRED 密码分步解析、UnClean/Clean/PaperJam、GetPrinterInfo TLV、GetJobStatus。静态能核对的部分已核对（见下），但无真机数据时不得臆造"对齐"。
+
+#### P1 前置状态检查（2026-12-13 修）
+- 源码 `SendPhotoPrinbiz case10`：createJob 前 GetPrinterStatus，错误描述非空 → SetErrorMSG → Step_Error。
+- 鸿蒙 `sendPrintJob` createJob 前调 `getPrinterStatus()` + `preflightError(st)`，只拦截 4 位错误码（透传源码文案），不拦截无应答（交 createJob 报 CONNECT）。
+- **刻意不照搬 BUSY 检查**：源码 BUSY 分支带 `isQueueJobEmpty()` 前提；鸿蒙无作业队列、`printBatch` 逐张 send→wait，照搬会把"上张未取纸"误判 BUSY 中断批量打印。
+
+#### P2 深排结论（不改，有据）
+- **自动重试不照搬**：源码 `Reconnection()` = sleep(1000) + `InitSocket()` 重建 socket（`m_bRetry` 默认 true），且只重建 socket、**失败到底层后上层 `BasicCommand` 直接 `setSocket(null)+ShowError`，不重发照片**。它依赖安卓线程 `run()` 的 `while(m_boRun)` 循环 + socket 对象替换；鸿蒙是单例共享会话 + 单次 transact + `connGuard` 守护，架构不同。照搬会破坏共享会话、且重复发整张会产生幽灵作业。真机路由 ACK 迟到已由空闲超时解决，无需重试。
+- **MaskHeader 保持 len+9（纠正此前"改9"的粗判）**：用脚本逐字节还原源码 `MaskHeader(false,1,[488910])` = `01 00 00 00 01 00 00 00 09`（第5-8字节 i3=9），但**真机日志 mask = `01 00 00 00 01 00 07 75 d7`（=len+9）**，鸿蒙实现与真机逐字节一致且直连打印成功。按"真机可验证优先于反编译字面值"，判定反编译该字段不可靠（可能丢语句或固件版本差异），不改。`protocol_test.js` G 节固化此结论防误改。
+
+#### P3 深排结论
+- **相册请求构造**：鸿蒙常量与源码 `PrinterCommandNew.java` 逐字节一致——`ALBUM_GRP=0x08`、SID 标签 `03 09 01 04`、ID 标签 `03 09 02 04`、相册类型 `30 02`(48,2)、照片类型 `38 01`(56,1)、`GetStorageId=00 09 80 00 08 01 FF`。
+- **能静态锁定的响应偏移正确**：`getThumbMeta` 用 `byteToInt(resp,7+4,4)` 对应源码 `getSize()=ByteToInt(payload[4..8])`；`getAlbumMeta` 照片数、STORED_CRED 五步凭据偏移（片3算法 `14+ssidLen`、片4 keyLen `18+ssidLen`、片5 密码 `19+ssidLen`）经推演与源码分片一致。
+- **无法真机验证**：依赖分段 buffer 覆盖的复合偏移（storageId/albumId/photoId 列表）、带密码分支的凭据读回、相册 6 命令整体流程（本次日志 `GET_ALBUM_*` 均 0 次，P462 无内置存储）。保持现状，等带存储机型真机再验。
 - 文档一致性：`REVERSE_ENGINEERING.md` 曾写相册"组 0x04"，源码 `PrinterCommandNew.java` 与实际代码均为 `0x08`（代码正确，报告旧句过时）。
 
 ## 四、构建相关提醒

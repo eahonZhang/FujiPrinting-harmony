@@ -161,5 +161,49 @@ check('E7 P520L(0502) 报文解析出 0502（1帧机型，帧数换算依赖此�
 check('E8 短帧/失败帧 parseProductId 返回空串（降级路径）',
   parseProductId.call(parseCtx, hx('00 09')) === '');
 
+console.log('\n--- F. 发数据前错误描述前置检查（P1：源码 SendPhotoPrinbiz case10）---');
+// preflightError 引用模块级 getErrorMSG（自由变量），注入真机映射表桩到全局供 new Function 访问
+const printerErrorsSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/utils/PrinterErrors.ets'), 'utf8');
+const errMap = {};
+const mapRe = /\['(\d{4})',\s*'([^']+)'\]/g;
+let m;
+while ((m = mapRe.exec(printerErrorsSrc)) !== null) { errMap[m[1]] = m[2]; }
+global.getErrorMSG = (d) => errMap[d] || '未知错误';
+const preflightError = extractMethod(discoverySrc, 'private preflightError(st: PrinterStatus): string');
+// 真机 fuji-log-20261212153832.txt 色带耗尽：status.errorDesc=0300、errorText 已由 getPrinterStatus 填好
+const stRibbon = { errorDesc: '0300', errorText: getErrorMSG('0300') };
+check('F1 色带耗尽(0300)状态被前置检查拦截，透传源码文案',
+  preflightError(stRibbon) === '0300: 色带耗尽，请更换.', `实际="${preflightError(stRibbon)}"`);
+check('F2 errorText 为空时前置检查用 getErrorMSG 兜底取源码文案',
+  preflightError({ errorDesc: '0300', errorText: '' }) === '0300: 色带耗尽，请更换.');
+// 正常待机：errorDesc 为空 → 不拦截
+check('F3 待机状态(errorDesc 空)不拦截，继续 createJob',
+  preflightError({ errorDesc: '', errorText: '打印机待机中' }) === '');
+// 无应答场景：errorDesc 为空（getPrinterStatus 无应答时保持空），不拦截，交 createJob 报 CONNECT
+check('F4 无应答状态(errorDesc 空)不拦截，避免瞬时抖动误伤',
+  preflightError({ errorDesc: '', errorText: '连接失败' }) === '');
+// 3 位/非数字错误码不拦截（只认 4 位，对齐源码 4 位 ASCII 错误描述）
+check('F5 非4位错误描述不拦截',
+  preflightError({ errorDesc: '03', errorText: 'x' }) === '');
+// 源码依据断言：sendPrintJob 在 createJob 前调用 preflightError，且不做 BUSY 拦截
+check('F6 sendPrintJob 在 createJob 前调用 preflightError',
+  /const pre: PrinterStatus = await this\.getPrinterStatus\(\);[\s\S]{0,200}?this\.preflightError\(pre\)[\s\S]{0,200}?if \(!\(await this\.createJob\(\)\)\)/.test(discoverySrc));
+
+console.log('\n--- G. SEND_DATA MaskHeader：与真机报文对齐（P2 深排结论：不改）---');
+// 真机 fuji-log-20261213021011.txt 10:09:09.91
+// SEND_DATA len=488910(0x775CE) mask=01 00 00 00 01 00 07 75 d7
+const REAL_MASK = hx('01 00 00 00 01 00 07 75 d7');
+const REAL_LEN = 488910;
+const segLen = REAL_LEN + 9; // 0x775D7 = 488919
+const harmonyMask = [0x01, 0, 0, 0, 0x01,
+  (segLen >>> 24) & 0xFF, (segLen >>> 16) & 0xFF, (segLen >>> 8) & 0xFF, segLen & 0xFF];
+check('G1 鸿蒙 mask 构造与真机日志逐字节一致',
+  harmonyMask.every((b, i) => b === REAL_MASK[i]), `实际=${harmonyMask.map(b=>b.toString(16).padStart(2,'0')).join(' ')} 真机=${REAL_MASK.map(b=>b.toString(16).padStart(2,'0')).join(' ')}`);
+check('G2 mask 第5-8字节 = len+9（真机 00 07 75 d7），非源码静态推演的固定9',
+  byteToInt(REAL_MASK, 5, 4) === REAL_LEN + 9, `实际=${byteToInt(REAL_MASK, 5, 4)}`);
+// 固化"不改"决定：源码文本里 sendData 仍用 len+9，防止误改成字面 9 破坏已验证功能
+check('G3 源码 sendData 保持 segLen=len+9（真机可验证者优先于反编译字面值）',
+  /const segLen = len \+ 9;/.test(discoverySrc));
+
 console.log(`\n=== 结果: ${pass} PASS / ${fail} FAIL ===`);
 process.exit(fail === 0 ? 0 : 1);
