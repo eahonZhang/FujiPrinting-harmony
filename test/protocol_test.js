@@ -136,5 +136,30 @@ check('D7 收到字节刷新基线后不误判（源码 Reset-on-Read 语义，�
   ackWaitDone(20000, start, 19000, IDLE, TOTAL) === false,
   '距上次字节 1s，远未达空闲阈值');
 
+console.log('\n--- E. 机型码解析（0.0.73 修复：源码 GetWirelessType(payload,3)）---');
+// 真机 fuji-log-20261213021011.txt 10:09:08
+// raw=00 09 40 00 01 01 02 01 01 02 50 13 ff → 整帧[10]=0x50 [11]=0x13 → P462(5013)
+const PRODUCT_ID_P462 = hx('00 09 40 00 01 01 02 01 01 02 50 13 ff');
+const getWirelessType = extractMethod(discoverySrc, 'private getWirelessType(hi: number, lo: number): string');
+check('E1 GetWirelessType(0x50,0x13) → 5013 (P462)', getWirelessType(0x50, 0x13) === '5013',
+  `实际=${getWirelessType(0x50, 0x13)}`);
+check('E2 GetWirelessType(0x05,0x02) → 0502 (P520L，1帧机型)', getWirelessType(0x05, 0x02) === '0502',
+  `实际=${getWirelessType(0x05, 0x02)}`);
+check('E3 GetWirelessType(0x05,0x04) → 0504 (P231)', getWirelessType(0x05, 0x04) === '0504');
+check('E4 GetWirelessType(0x05,0x0A) → 050a (P310W)', getWirelessType(0x05, 0x0A) === '050a');
+check('E5 未知机型码返回空串', getWirelessType(0x01, 0x01) === '');
+// parseProductId 含 this.isSuccess / this.getWirelessType，注入依赖后执行真实函数体
+const parseProductId = extractMethod(discoverySrc, 'private parseProductId(resp: number[]): string');
+const parseCtx = { isSuccess: isSuccess, getWirelessType: getWirelessType };
+const pid = parseProductId.call(parseCtx, PRODUCT_ID_P462);
+check('E6 ★真机报文解析出 P462(5013)，旧 byteToInt(resp,6,2)=513 是错的',
+  pid === '5013', `实际="${pid}"，旧值=${byteToInt(PRODUCT_ID_P462, 6, 2)}`);
+// 构造 P520L 报文（payload[3]=05 [4]=02），验证不再误判为默认4帧机型
+const PRODUCT_ID_P520L = hx('00 09 40 00 01 01 02 01 01 02 05 02 ff');
+check('E7 P520L(0502) 报文解析出 0502（1帧机型，帧数换算依赖此值）',
+  parseProductId.call(parseCtx, PRODUCT_ID_P520L) === '0502');
+check('E8 短帧/失败帧 parseProductId 返回空串（降级路径）',
+  parseProductId.call(parseCtx, hx('00 09')) === '');
+
 console.log(`\n=== 结果: ${pass} PASS / ${fail} FAIL ===`);
 process.exit(fail === 0 ? 0 : 1);

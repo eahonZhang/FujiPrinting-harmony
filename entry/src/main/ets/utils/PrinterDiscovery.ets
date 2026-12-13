@@ -1894,6 +1894,48 @@ export class PrinterDiscovery {
 
   // ---------------- 机型 / 能力 ----------------
 
+  /**
+   * 机型码字节映射，逐字对齐源码 GetWirelessType(bArr, i)
+   * (HitiPPR_PrinterCommand.java:1152-1179) 与 WirelessType 常量：
+   *   05 04=P231, 05 07=P232, 05 02=P520L, 05 0A=P310W,
+   *   05 01=P750L, 05 09=P461, 00 0F=P530D, 50 13=P462。
+   * 返回源码机型码字符串（如 "5013"），未匹配返回空串。
+   * 纯函数（无 this/无 IO）便于 protocol_test.js 从源码提取执行。
+   */
+  private getWirelessType(hi: number, lo: number): string {
+    const b: number = hi & 0xFF;
+    const b2: number = lo & 0xFF;
+    if (b === 0x05 && b2 === 0x04) { return '0504'; }
+    if (b === 0x05 && b2 === 0x07) { return '0507'; }
+    if (b === 0x05 && b2 === 0x02) { return '0502'; }
+    if (b === 0x05 && b2 === 0x0A) { return '050a'; }
+    if (b === 0x05 && b2 === 0x01) { return '0501'; }
+    if (b === 0x05 && b2 === 0x09) { return '0509'; }
+    if (b === 0x00 && b2 === 0x0F) { return '000F'; }
+    if (b === 0x50 && b2 === 0x13) { return '5013'; }
+    return '';
+  }
+
+  /**
+   * 从 Get_Product_ID 应答整帧解析机型码，纯函数便于单测。
+   *
+   * 【偏移基准 —— 0.0.73 修复】源码 HitiPPR_GetPrinterInfo.java:109-110 在
+   * Step_GetProductIDResponseSuccess 里调 GetWirelessType(m_lpReadData, 3)，
+   * 即机型码在「6 字节 payload」的 [3]、[4] 两字节。鸿蒙 transact 返回
+   * 「7 字节应答头 + payload」整帧，payload 起点 = 整帧[7]，故机型码在整帧[10]、[11]。
+   * 真机 raw=00 09 40 00 01 01 02 01 01 02 50 13 ff → 整帧[10]=0x50 [11]=0x13 = P462。
+   * 旧实现 byteToInt(resp,6,2) 读的是应答头 [6]=0x02 [7]=0x01=513（错误机型码）；
+   * 因 P462 每张 4 帧与默认回退相同才未暴露，换 1 帧机型（P520L/P750L）会算错打印进度。
+   *
+   * @returns 源码机型码字符串（如 "5013"）；未识别返回空串，由调用方降级兼容解析。
+   */
+  private parseProductId(resp: number[]): string {
+    if (resp.length < 12 || !this.isSuccess(resp)) {
+      return '';
+    }
+    return this.getWirelessType(resp[10], resp[11]);
+  }
+
   /** 读取机型 ID（对应 Get_Product_ID_Request，响应含机型字符串或编号） */
   async getProductId(): Promise<string> {
     const resp = await this.transact(REQ_PRODUCT_ID, 7, 2000);
@@ -1901,12 +1943,18 @@ export class PrinterDiscovery {
       DebugLog.log(TAG, `PRODUCT_ID fail len=${resp.length} raw=${this.toHex(resp)}`);
       return '';
     }
+    // 主路径：严格对齐源码 GetWirelessType(payload,3)（+7 头偏移 → 整帧[10]/[11]）
+    const productId: string = this.parseProductId(resp);
+    if (productId.length > 0) {
+      DebugLog.log(TAG, `PRODUCT_ID type=${productId} raw=${this.toHex(resp)}`);
+      return productId;
+    }
+    // 降级兼容：部分固件可能返回 ASCII 机型名或纯数值码（保留历史行为）
     const strings = this.extractAsciiStrings(resp);
     if (strings.length > 0) {
       DebugLog.log(TAG, `PRODUCT_ID ascii=${strings[0]} raw=${this.toHex(resp)}`);
       return strings[0];
     }
-    // 纯数值机型码：取响应前 4 字节后的第一个非零值
     if (resp.length >= 10) {
       const v: number = this.byteToInt(resp, 6, 2);
       if (v > 0) {

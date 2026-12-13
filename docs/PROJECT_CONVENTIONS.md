@@ -79,6 +79,16 @@
 - **为什么曾经漏掉 ACK**：旧测试是"源码文本 grep + 自造 mock"，`full_flow_test.js` 的 `mockPrintOnce()` 自己重写了报文函数，测的是测试文件里的副本；`isSuccess` 只 grep 日志字符串。因此"ACK 15s 是总时长上限还是单次 read 超时"这类**运行时语义** bug 测不出来，直到真机日志+灯闪现象才暴露。教训：**协议逻辑必须测真实源码的执行，不能只测字符串**。
 - 新增协议逻辑时，把纯计算部分写成独立方法（如 `ackWaitDone`），便于 `protocol_test.js` 提取执行；夹具优先用真机日志里的真实 hex 报文。
 - 测试断言要随源码演进而更新：源码合理重构后（如 v0.0.41 移除 startScan 的 resetDiscovery、AlbumPicker 改 Grid 1fr、SystemBarHelper 改透明沉浸），过期的精确字符串断言必须同步修正，否则门禁会假失败。
+- **教训二：解析类逻辑必须用真机报文做「值断言」，不能只测结构 + 字节序**（2026-12-13 机型码）。
+  - 机型码 `getProductId` 旧实现 `byteToInt(resp,6,2)` 读的是应答头偏移=513，源码是 `GetWirelessType(payload,3)` 读 payload[3]/[4]（整帧[10]/[11]）=0x50 0x13=P462。P462 恰好与默认回退同为 4 帧才一直没暴露，换 1 帧机型（P520L/P750L）会算错打印进度。
+  - 旧 full_flow 测试只断言"调用了 getProductId"（结构），没验证解析出的**值**，所以漏检。修复后 `parseProductId`/`getWirelessType` 抽成纯函数，`protocol_test.js` 用真机 raw 断言 `5013`/`0502` 等具体机型码。
+  - 通用原则：凡"从报文某偏移取字段"的逻辑，单测必须喂真机原始 hex 并断言解析结果值；只 grep 函数名/偏移常量不算覆盖。
+
+### 协议层对齐状态清单（202-12-13 全量 review）
+- **已对齐 + 真机验证**：认证、CREATE_JOB(jobId 读回)、START_JOB、SEND_DATA(ACK 空闲超时)、STATUS(偏移+7)、自动关机读回、NET_MODE_READ、断线/配网/SSID 判热点、机型码解析(本次修复)。
+- **按源码构造但无真机回证**（带 ⚠️）：内置相册 6 命令（P462 无内置存储，日志未触发）、STORED_CRED 密码分步解析（真机只走 noPassword 分支）、UnClean/Clean/PaperJam、GetPrinterInfo TLV 提取、GetJobStatus。不要在没有真机数据时臆造"对齐"。
+- **设计简化（能用，非字节错误）**：打印完成检测（源码 CheckPrintStage 四阶段状态机 vs 鸿蒙 delta/帧数≥total）、发数据前前置状态检查（源码 case8-10 有 BUSY+错误描述检查，鸿蒙靠 waitForPrintComplete 补位）、失败重试（源码 Reconnection <5/<10，鸿蒙不自动重试）、MaskHeader 第5-8字节（源码固定9，鸿蒙 len+9，真机直连打印成功故保留待抓包确认）。这几项改与不改需显式决策，不默认照搬。
+- 文档一致性：`REVERSE_ENGINEERING.md` 曾写相册"组 0x04"，源码 `PrinterCommandNew.java` 与实际代码均为 `0x08`（代码正确，报告旧句过时）。
 
 ## 四、构建相关提醒
 - 本地 hvigor 版本与 `hvigor/hvigor-config.json5` 的 `hvigorVersion` schema 不兼容：构建前需临时移除该字段、构建后还原（不要提交还原前的中间态）。
