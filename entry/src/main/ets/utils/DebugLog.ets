@@ -2,6 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
+import { AppVersion } from './AppVersion';
 
 /**
  * 调试日志：默认关闭；用户在「通用设置」打开「调试日志」后，
@@ -34,7 +35,17 @@ export class DebugLog {
     } catch (_e) {
       // 目录创建失败不影响业务
     }
-    DebugLog.log(TAG, '==== app started ====');
+    // 版本头：调试日志必须自证版本，便于真机日志与构建对号入座。
+    // App 版本取运行时 app.json5 真值（AppVersion.get），固件版本连接成功后写入
+    // AppStorage('firmwareVersion')，此处可能尚为空——连接日志段另有 PRINTER_INFO fw= 记录。
+    DebugLog.log(TAG, `==== app started appVersion=${AppVersion.get()} ====`);
+  }
+
+  /** 版本汇总头（导出专用）：App 版本 + 固件版本，落在导出文本最前，不受日志轮转截断影响 */
+  private static versionHeader(): string {
+    const appVer: string = AppVersion.get();
+    const fw: string = (AppStorage.get<string>('firmwareVersion') || '').trim();
+    return `==== fuji-print log | appVersion=${appVer} | firmware=${fw.length > 0 ? fw : 'unknown(not connected)'} ====\n`;
   }
 
   static isEnabled(): boolean {
@@ -156,13 +167,18 @@ export class DebugLog {
     }
   }
 
-  /** 读取全部日志文本（导出用） */
+  /** 读取全部日志文本（查看/导出用），开头插入版本汇总头 */
   static readAll(): string {
     const ctx: common.UIAbilityContext | null = DebugLog.context;
     if (!ctx) {
       return '';
     }
-    return DebugLog.readRaw(`${ctx.filesDir}/${LOG_DIR}/${LOG_FILE}`);
+    const body: string = DebugLog.readRaw(`${ctx.filesDir}/${LOG_DIR}/${LOG_FILE}`);
+    // 空日志仍返回空串，保持「无可导出内容」判空语义（GeneralSettingsPage G7）
+    if (body.length === 0) {
+      return '';
+    }
+    return DebugLog.versionHeader() + body;
   }
 
   /** 清空日志 */

@@ -691,6 +691,18 @@ check('G6 保留剪贴板入口 + 新增另存文件入口，两条路都在',
   && /保存日志为文件[\s\S]{0,1000}?this\.saveLogToFile\(\)/.test(generalSettings));
 check('G7 空日志无可写内容时阻止（沿用 readAll 判空）',
   /const text: string = DebugLog\.readAll\(\);[\s\S]{0,120}?text\.length === 0/.test(generalSettings));
+// G8-G10：日志自证版本（真机反馈导出日志缺 App/固件版本）
+const debugLogSrc = read('entry/src/main/ets/utils/DebugLog.ets');
+check('G8 日志启动头带 App 版本（运行时取自 AppVersion 真值）',
+  /import \{ AppVersion \} from '\.\/AppVersion'/.test(debugLogSrc)
+  && /app started appVersion=\$\{AppVersion\.get\(\)\}/.test(debugLogSrc));
+check('G9 导出日志开头插入版本汇总头（含 App 版本与固件版本）',
+  /versionHeader\(\)/.test(debugLogSrc)
+  && /appVersion=\$\{appVer\}/.test(debugLogSrc)
+  && /firmware=\$\{fw\.length > 0 \? fw : 'unknown\(not connected\)'\}/.test(debugLogSrc)
+  && /return DebugLog\.versionHeader\(\) \+ body/.test(debugLogSrc));
+check('G10 版本头不破坏空日志判空语义（readAll 空 body 仍返回空串）',
+  /if \(body\.length === 0\) \{[\s\S]{0,60}?return '';/.test(debugLogSrc));
 
 console.log('\n=== H. 实况窗诊断/日期刷新/WiFi双页面 回归 ===');
 const wifiPage = read('entry/src/main/ets/pages/WifiPage.ets');
