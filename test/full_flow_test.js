@@ -1085,6 +1085,11 @@ check('H33 ★StencilSelectPage 分支与文案逐字锚定 strings.xml',
       ['EDIT_SAVE_OK', 'edit_save'], ['NEXT_STEP', 'next_step']]
     .every(([k, n]) => printerTextSrc.includes(`${k}: string = '${xmlText(n)}'`)));
 
+// H34b：保存成功提示对齐源码 ToastUtil.showToast(edit_save)——光感 Toast 自动消失，非常驻 statusText
+check('H34b 保存成功用光感 Toast（自动消失+随强度），不再常驻无光感文字',
+  /import \{ ImmersiveHelper \} from '\.\.\/utils\/ImmersiveHelper'/.test(templateEdit)
+  && /ImmersiveHelper\.showToast\(PrinterText\.EDIT_SAVE_OK\)/.test(templateEdit)
+  && !/this\.statusText = PrinterText\.EDIT_SAVE_OK/.test(templateEdit));
 check('H34 ★TemplateEditPage 三 Fragment Tab 与文案按源码',
   /PrinterText\.PHOTO_EDIT/.test(templateEdit) && /PrinterText\.COMPLETE/.test(templateEdit)
   && ['COLORING', 'FILTER', 'ADD_TEXT'].every(k => templateEdit.includes(`PrinterText.${k}`))

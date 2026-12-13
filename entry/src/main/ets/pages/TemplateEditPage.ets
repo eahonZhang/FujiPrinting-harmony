@@ -5,6 +5,7 @@ import { common } from '@kit.AbilityKit';
 import { EditOptions, FilterPreset, FILTER_PRESETS, ImageEditor, RgbaImage } from '../utils/ImageEditor';
 import { AmbientLight } from '../components/AmbientLight';
 import { LightStyle } from '../utils/LightStyle';
+import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 
 /**
  * 模板打印链的图片编辑页 —— 严格对齐安卓 TemplateAlbumEditActivity（1036 行）。
@@ -106,7 +107,10 @@ export struct TemplateEditPage {
       return;
     }
     AppStorage.setOrCreate('editedUri', out);
-    this.statusText = PrinterText.EDIT_SAVE_OK;
+    // 对齐源码 LocalAlbumEditActivity :431/:445/:540 的 ToastUtil.showToast(edit_save)：
+    // 保存成功是一次性反馈，用光感 Toast（自动消失 + 随光感强度），不再常驻 statusText。
+    ImmersiveHelper.showToast(PrinterText.EDIT_SAVE_OK);
+    this.statusText = '';
     this.edited = false;
   }
 
