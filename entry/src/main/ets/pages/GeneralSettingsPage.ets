@@ -17,8 +17,8 @@ const TAG: string = 'GeneralSettingsPage';
 const DOMAIN: number = 0x0000;
 
 /**
- * 通用设置（与打印业务无关）：消息通知、光感强度、清理缓存、使用帮助、开源许可。
- * 打印业务相关设置已迁至「打印设置」页。
+ * 通用设置（与打印业务无关）：消息通知、光感强度、清理缓存、开源许可与协议文档。
+ * 打印业务相关设置已迁至「打印设置」页；使用帮助入口统一在打印设置页（源码 help_layout 落点）。
  */
 @Component
 export struct GeneralSettingsPage {
@@ -387,12 +387,8 @@ export struct GeneralSettingsPage {
           }
           // #debug-ui-end
 
-          // 使用帮助
-          Row() {
-            this.RowItem('使用帮助', '连接/打印/常见问题', true)
-          }
-          .width('100%')
-          .onClick(() => { this.openDoc('help'); })
+          // 使用帮助入口统一在「打印设置」页（源码 MainActivity:1077 help_layout 落点），
+          // 本页不再重复放置，避免两处设置都有"使用帮助"。
 
           // 开源许可与声明
           Row() {
@@ -424,9 +420,7 @@ export struct GeneralSettingsPage {
             Text(PrinterText.SERVICE)
               .fontSize(12).fontColor(ThemeHelper.linkColor(this.dark)).lineHeight(20)
               .onClick(() => { this.openDoc('service'); })
-            Text(PrinterText.HELP)
-              .fontSize(12).fontColor(ThemeHelper.linkColor(this.dark)).lineHeight(20)
-              .onClick(() => { this.openDoc('help'); })
+            // 使用帮助：统一在「打印设置」页入口，本页文档链接区只列法律/协议类文档
           }
           .alignItems(HorizontalAlign.Start)
           .margin({ top: 24, bottom: 40 })

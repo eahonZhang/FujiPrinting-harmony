@@ -35,6 +35,35 @@ export struct WebDocPage {
 
   private controller: webview.WebviewController = new webview.WebviewController();
 
+  /**
+   * 暗色主题注入脚本（纯函数，便于单测断言内容）。
+   * 反编译 HTML（info_cn.html / apphelp.html / license.html 等）的 CSS 写死浅色
+   * （body background:#eee/#fff、color:#333/#000），不随系统/应用主题变化。
+   * 这里在 onPageEnd 后注入带 !important 的覆盖样式：只改背景/文字/边框色，
+   * 不动 <img>（色带/相纸安装示意图必须保留原色以免难辨认）。
+   * 用 JS 注入而非改 HTML 源文件——保持 rawfile 反编译逐字副本不被污染。
+   */
+  private darkInjectScript(): string {
+    return 'var s=document.createElement("style");s.type="text/css";' +
+      's.innerHTML="html,body{background-color:#1c1c1e !important;color:#e5e5ea !important;}"+' +
+      '"*{color:#e5e5ea !important;border-color:#3a3a3c !important;}"+' +
+      '"a{color:#0a84ff !important;}"' +
+      '+"h1,h2,h3,h4,p,li,span,div,td,th{background-color:transparent !important;}";' +
+      'document.head.appendChild(s);';
+  }
+
+  /** 页面加载完成后注入暗色样式（仅暗色模式） */
+  private applyTheme(): void {
+    if (!this.dark) {
+      return;
+    }
+    try {
+      void this.controller.runJavaScript(this.darkInjectScript());
+    } catch (e) {
+      // 注入失败不影响文档可读性，忽略
+    }
+  }
+
   /** 标题逐字取自源码 putExtra("title", getString(...)) */
   private title(): string {
     switch (this.webDocKey) {
@@ -67,35 +96,45 @@ export struct WebDocPage {
       // $rawfile 需编译期字面量，故按源码入口逐条分支
       if (this.webDocKey === 'appendix1') {
         Web({ src: $rawfile('INFO_PRINGO/appendix1.html'), controller: this.controller })
-          .width('100%').layoutWeight(1).javaScriptAccess(false).domStorageAccess(false).fileAccess(false)
+          .width('100%').layoutWeight(1).javaScriptAccess(true).domStorageAccess(false).fileAccess(false)
+          .onPageEnd(() => { this.applyTheme(); })
       } else if (this.webDocKey === 'appendix3') {
         Web({ src: $rawfile('INFO_PRINGO/appendix3.html'), controller: this.controller })
-          .width('100%').layoutWeight(1).javaScriptAccess(false).domStorageAccess(false).fileAccess(false)
+          .width('100%').layoutWeight(1).javaScriptAccess(true).domStorageAccess(false).fileAccess(false)
+          .onPageEnd(() => { this.applyTheme(); })
       } else if (this.webDocKey === 'privacy') {
         Web({ src: $rawfile('INFO_PRINGO/privacy.html'), controller: this.controller })
-          .width('100%').layoutWeight(1).javaScriptAccess(false).domStorageAccess(false).fileAccess(false)
+          .width('100%').layoutWeight(1).javaScriptAccess(true).domStorageAccess(false).fileAccess(false)
+          .onPageEnd(() => { this.applyTheme(); })
       } else if (this.webDocKey === 'service') {
         Web({ src: $rawfile('INFO_PRINGO/service_cn.html'), controller: this.controller })
-          .width('100%').layoutWeight(1).javaScriptAccess(false).domStorageAccess(false).fileAccess(false)
+          .width('100%').layoutWeight(1).javaScriptAccess(true).domStorageAccess(false).fileAccess(false)
+          .onPageEnd(() => { this.applyTheme(); })
       } else if (this.webDocKey === 'servicePrivacyAbstract') {
         Web({ src: $rawfile('INFO_PRINGO/privacy_abstract.html'), controller: this.controller })
-          .width('100%').layoutWeight(1).javaScriptAccess(false).domStorageAccess(false).fileAccess(false)
+          .width('100%').layoutWeight(1).javaScriptAccess(true).domStorageAccess(false).fileAccess(false)
+          .onPageEnd(() => { this.applyTheme(); })
       } else if (this.webDocKey === 'appendix4') {
         Web({ src: $rawfile('INFO_PRINGO/appendix4.html'), controller: this.controller })
-          .width('100%').layoutWeight(1).javaScriptAccess(false).domStorageAccess(false).fileAccess(false)
+          .width('100%').layoutWeight(1).javaScriptAccess(true).domStorageAccess(false).fileAccess(false)
+          .onPageEnd(() => { this.applyTheme(); })
       } else if (this.webDocKey === 'help') {
         // 源码 help_layout → info_cn.html
         Web({ src: $rawfile('INFO_PRINGO/info_cn.html'), controller: this.controller })
-          .width('100%').layoutWeight(1).javaScriptAccess(false).domStorageAccess(false).fileAccess(false)
+          .width('100%').layoutWeight(1).javaScriptAccess(true).domStorageAccess(false).fileAccess(false)
+          .onPageEnd(() => { this.applyTheme(); })
       } else if (this.webDocKey === 'terms') {
         Web({ src: $rawfile('terms.html'), controller: this.controller })
-          .width('100%').layoutWeight(1).javaScriptAccess(false).domStorageAccess(false).fileAccess(false)
+          .width('100%').layoutWeight(1).javaScriptAccess(true).domStorageAccess(false).fileAccess(false)
+          .onPageEnd(() => { this.applyTheme(); })
       } else if (this.webDocKey === 'license') {
         Web({ src: $rawfile('license.html'), controller: this.controller })
-          .width('100%').layoutWeight(1).javaScriptAccess(false).domStorageAccess(false).fileAccess(false)
+          .width('100%').layoutWeight(1).javaScriptAccess(true).domStorageAccess(false).fileAccess(false)
+          .onPageEnd(() => { this.applyTheme(); })
       } else {
         Web({ src: $rawfile('apphelp.html'), controller: this.controller })
-          .width('100%').layoutWeight(1).javaScriptAccess(false).domStorageAccess(false).fileAccess(false)
+          .width('100%').layoutWeight(1).javaScriptAccess(true).domStorageAccess(false).fileAccess(false)
+          .onPageEnd(() => { this.applyTheme(); })
       }
     }
     .width('100%')

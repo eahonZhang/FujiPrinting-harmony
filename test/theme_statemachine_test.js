@@ -448,5 +448,39 @@ check('V8c 弹框标题/正文/按钮文字均随主题（无残留硬编码浅�
 check('V8d 弹框导入 ThemeHelper',
   /import \{ ThemeHelper \} from '\.\.\/utils\/ThemeHelper'/.test(dialogSrc));
 
+console.log('\n=== W. 帮助页主题适配 + 使用帮助入口去重 ===');
+const webDocSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/WebDocPage.ets'), 'utf8');
+const genSettingsSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/GeneralSettingsPage.ets'), 'utf8');
+const printSettingsSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/pages/SettingsPage.ets'), 'utf8');
+// profileSrc 已在文件头部定义（第48行），此处直接复用
+
+// 提取真实 darkInjectScript 执行（与 protocol_test 同样的"测真实源码"原则）
+const dm = webDocSrc.match(/return ('var s=document[\s\S]*?');\n  }/);
+let injectOk = false, injectScript = '';
+if (dm) {
+  try { injectScript = eval(dm[1]); new Function(injectScript);
+    injectOk = injectScript.includes('#1c1c1e') && injectScript.includes('#e5e5ea')
+      && injectScript.includes('!important') && !/img/i.test(injectScript);
+  } catch (_e) { injectOk = false; }
+}
+check('W1 darkInjectScript 可执行且只改背景/文字色、不动 img', injectOk);
+check('W2 所有 Web 分支开启 javaScriptAccess(true)（注入需要 JS）',
+  (webDocSrc.match(/javaScriptAccess\(true\)/g) || []).length >= 10
+  && !/javaScriptAccess\(false\)/.test(webDocSrc));
+check('W3 所有 Web 分支挂 onPageEnd 注入主题',
+  (webDocSrc.match(/onPageEnd\(/g) || []).length >= 10);
+check('W4 暗色切换用 themeTick 重建 Web，切回亮色不注入',
+  /\.key\(`webdoc_v\$\{this\.themeTick\}`\)/.test(webDocSrc)
+  && /private applyTheme\(\): void \{[\s\S]{0,80}?if \(!this\.dark\)/.test(webDocSrc));
+
+// 去重：只留打印设置的使用帮助，通用设置两处都删
+check('W5 打印设置页保留使用帮助(源码 help_layout 落点)',
+  /PrinterText\.HELP/.test(printSettingsSrc) && /webDocKey', 'help'/.test(printSettingsSrc));
+check('W6 通用设置页无使用帮助入口(RowItem 与底部链接均删)',
+  !/openDoc\('help'\)/.test(genSettingsSrc) && !/RowItem\('使用帮助'/.test(genSettingsSrc));
+check('W7 ProfilePage 通用设置说明不再提"使用帮助"',
+  /通用设置：消息通知、光感强度、清理缓存、开源许可与协议文档/.test(profileSrc)
+  && !/通用设置[^\n]*使用帮助/.test(profileSrc));
+
 console.log('\n=== 结果: ' + pass + ' PASS / ' + fail + ' FAIL ===');
 process.exit(fail === 0 ? 0 : 1);

@@ -161,7 +161,7 @@ export struct ProfilePage {
           Column({ space: 4 }) {
             Text('打印设置：机型选择、连接打印机、Wi-Fi 配网、自动关机、固件入口、内置相册、日期水印、富士自动修正。')
               .fontSize(11).fontColor(ThemeHelper.textHint(this.dark)).lineHeight(17)
-            Text('通用设置：消息通知、光感强度、清理缓存、使用帮助与开源许可。')
+            Text('通用设置：消息通知、光感强度、清理缓存、开源许可与协议文档。')
               .fontSize(11).fontColor(ThemeHelper.textHint(this.dark)).lineHeight(17)
           }
           .width('100%')

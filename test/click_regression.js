@@ -127,10 +127,15 @@ check('D2 机型选择绑定 onClick 经 pickModel() 底部下拉框',
 check('D3 机型选择项包在 Row() 内（非裸调用，静态/内联写法均可）',
   /Row\(\)\s*\{\s*\n\s*Column\(\{ space: 3 \}\)\s*\{\s*\n\s*Text\(PrinterText\.PRINTER_CHOOSE\)/.test(settings));
 console.log('\n=== D-G. 通用设置（非业务项）迁移回归 ===');
-for (const label of ['清理缓存', '使用帮助', '开源许可与声明']) {
+for (const label of ['清理缓存', '开源许可与声明']) {
   check(`D-G 通用设置页含「${label}」`,
     generalSettings.includes(`Text('${label}'`) || generalSettings.includes(`RowItem('${label}'`));
 }
+// 使用帮助入口统一在打印设置页（源码 help_layout 落点），通用设置不再重复
+check('D-G 使用帮助只在打印设置页、通用设置页无重复入口',
+  (settings.includes("PrinterText.HELP") || settings.includes("'使用帮助'"))
+  && !generalSettings.includes("openDoc('help')")
+  && !generalSettings.includes("RowItem('使用帮助'"));
 check('D-G2 通用设置页消息通知开关 + 授权请求',
   generalSettings.includes("'消息通知'") && /NotificationHelper\.requestEnable/.test(generalSettings));
 check('D-G3 光感强度仅在通用设置页出现一次（无重复标题行）',

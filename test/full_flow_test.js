@@ -1201,11 +1201,14 @@ check('H39 ★自动关机时长统一到源码 20/60 分钟，两处口径一�
   && printerTextSrc.includes(`AUTO_POWER_OFF: string = '${xmlText('auto_power_off')}'`));
 
 check('H40 ★六个文档入口 + 源码 HTML 资源 + 帮助浮层 + 首开协议对话框',
-  // MainActivity:1225-1266 六入口，逐条 openDoc(key) 与源码标题常量
+  // MainActivity:1225-1266 五个法律/协议入口在通用设置页，逐条 openDoc(key) 与源码标题常量
   [['privacy', 'PRIVACY'], ['servicePrivacyAbstract', 'SERVICE_PRIVACY_ABSTRACT'],
-   ['appendix1', 'APPENDIX1'], ['appendix3', 'APPENDIX3'], ['service', 'SERVICE'], ['help', 'HELP']]
+   ['appendix1', 'APPENDIX1'], ['appendix3', 'APPENDIX3'], ['service', 'SERVICE']]
     .every(([key, k]) => generalSrc3.includes(`this.openDoc('${key}')`)
       && generalSrc3.includes(`Text(PrinterText.${k})`))
+  // 使用帮助（help_layout :1077）入口统一在打印设置页 SettingsPage，通用设置不重复
+  && settings.includes('PrinterText.HELP') && settings.includes("webDocKey', 'help'")
+  && !generalSrc3.includes("openDoc('help')")
   // WebviewActivity 加载的 6 个源码 HTML 文件逐条在 WebDocPage 分支中
   && ["INFO_PRINGO/appendix1.html", "INFO_PRINGO/appendix3.html", "INFO_PRINGO/privacy.html",
       "INFO_PRINGO/service_cn.html", "INFO_PRINGO/privacy_abstract.html", "INFO_PRINGO/info_cn.html"]
