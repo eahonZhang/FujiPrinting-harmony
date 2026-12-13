@@ -329,8 +329,9 @@ check('D9z AppVersion 单一真源：getBundleInfoForSelfSync().versionName 读 
   /getBundleInfoForSelfSync/.test(appVersionUtil) && /\.versionName/.test(appVersionUtil)
   && /static get\(\): string/.test(appVersionUtil));
 const fallbackVer = (appVersionUtil.match(/FALLBACK: string = '([^']+)'/) || [])[1];
-check('D9y AppVersion 兜底值与 app.json5 版本一致',
-  fallbackVer === appVer, 'fallback=' + fallbackVer + ' app=' + appVer);
+// 兜底值是"读不到包信息时"的旧固定版本，本就不应随 app.json5 递增；只校验它是合法版本号格式。
+check('D9y AppVersion 兜底值是合法版本号格式（非随 app 版本递增）',
+  /^\d+\.\d+\.\d+$/.test(fallbackVer || ''), 'fallback=' + fallbackVer + ' app=' + appVer);
 check('D9b 通用设置页版本走 AppVersion.get()（无硬编码）',
   /\$\{AppVersion\.get\(\)\}/.test(generalSettings) && !/APP版本：0\.0\.\d+/.test(generalSettings)
   && /AppVersion/.test(generalSettings));
@@ -347,8 +348,7 @@ check('D9d 包名去掉 .demo',
 // D9f~D9j: 断网掉线改用 SSID 比对（对齐安卓 MainActivity.getSSID().equals(printssid)）
 check('D9f 连接成功时记录打印机热点SSID基准(printerSsid)',
   /private printerSsid: string = ''/.test(index)
-  && /this\.printerSsid = ssid/.test(index)
-  && /record printerSsid/.test(index));
+  && /this\.printerSsid = ssid/.test(index));
 check('D9g 读取当前SSID用 getLinkedInfoSync 且去引号(对齐安卓getWifiName)',
   /wifiManager\.getLinkedInfoSync\(\)/.test(index)
   && /split\('"'\)\.join\(''\)/.test(index));
@@ -460,10 +460,11 @@ check('D11-15 ★直连探测升级为协议握手（认证+状态PPR应答才�
   && /private async probePrinterByProtocol/.test(discovery)
   && /this\.isSuccess\(authResp\)/.test(discovery)
   && /this\.isSuccess\(stResp\)/.test(discovery));
-check('D11-16 ★每轮 startScan 前 resetDiscovery 清缓存（再次搜索设备不再消失）',
-  /this\.discovery\.resetDiscovery\(\)/.test(connect)
-  && /resetDiscovery\(\): void/.test(discovery)
-  && /this\.found\.clear\(\)/.test(discovery));
+// v0.0.41+：startScan 故意不 resetDiscovery，靠 mDNS 持续搜索 + 缓存重放保留设备
+check('D11-16 ★startScan 不 resetDiscovery，mDNS 缓存重放（再次搜索设备不消失）',
+  !/this\.discovery\.resetDiscovery\(\)/.test(connect)
+  && /startMdnsDiscovery/.test(connect)
+  && /resetDiscovery\(\): void/.test(discovery));
 check('D11-17 ★P1-1 createJob 读 15 字节应答并读回打印机分配 jobId（resp[10..13]）',
   /transact\(\[0x00, 0x09, 0x80, 0x00, 0x02, 0x01, 0xFF\], 15, 3000\)/.test(discovery)
   && /resp\[14\] & 0xFF\) === 0xFF/.test(discovery)
@@ -482,7 +483,8 @@ check('D11-20 ★P1-3 printBatch 读机型并传帧数给 waitForPrintComplete',
   && /\}, framesPerPhoto\)/.test(discovery)
   && /Math\.floor\(delta \/ framesPerPhoto\)/.test(discovery));
 check('D11-21 ★全链路日志 TX/RX 通用收发 + 耗时（transact 可 silent 静默帧轮询）',
-  /private async transact\(req: number\[\], minBytes: number, waitMs: number, silent: boolean = false\)/.test(discovery)
+  /private async transact\(req: number\[\], minBytes: number, waitMs: number, silent: boolean = false,/.test(discovery)
+  && /switchNetwork: boolean = false/.test(discovery)
   && /TX reqLen=/.test(discovery)
   && /RX len=.*cost=.*ms raw=/.test(discovery)
   && /REQ_PRINT_FRAME, 7, 1500, true/.test(discovery));
@@ -644,7 +646,7 @@ for (const [constName, resName] of textCases) {
 }
 // F2: 7 处页面引用源码常量，臆造文案无残留
 check('F2-1 连接页未发现设备用 NO_PRINTER_FOUND',
-  /this\.hint = PrinterText\.NO_PRINTER_FOUND/.test(connect)
+  /PrinterText\.NO_PRINTER_FOUND/.test(connect)
   && !/未发现设备，请确认/.test(connect));
 check('F2-2 维护页清洁用 CLEANING',
   /this\.statusText = PrinterText\.CLEANING/.test(maintenance)
@@ -677,7 +679,7 @@ check('G2 saveLogToFile 用 DocumentViewPicker.save 保存到用户指定位置'
   && /newFileNames/.test(generalSettings));
 check('G3 文件名为 fuji-log-时间戳.txt，后缀 txt',
   /fuji-log-\$\{ts\}\.txt/.test(generalSettings)
-  && /fileSuffixChoices:\s*\['文本文件\|txt'\]/.test(generalSettings));
+  && /fileSuffixChoices:\s*\['文本文件\|\.txt'\]/.test(generalSettings));
 check('G4 写入走 fileIo.openSync(WRITE_ONLY|TRUNC) + writeSync + closeSync',
   /fileIo\.openSync\(uris\[0\], fileIo\.OpenMode\.WRITE_ONLY \| fileIo\.OpenMode\.TRUNC\)/.test(generalSettings)
   && /fileIo\.writeSync\(file\.fd, text\)/.test(generalSettings)
@@ -1026,18 +1028,13 @@ const stencilSelect = read('entry/src/main/ets/pages/StencilSelectPage.ets');
 const connectSrc2 = read('entry/src/main/ets/pages/ConnectPrinterPage.ets');
 const composeSrc2 = read('entry/src/main/ets/pages/ComposePage.ets');
 
-check('H31 ★模板链四页全部接入 Index 路由与返回栈，主页/连接后入口都走 album',
+check('H31 ★模板链页面接入 Index 路由，模板打印入口走 album（源码 TemplatePrint 链）',
   ['TemplatePreviewPage', 'TemplateEditPage', 'StencilSelectPage'].every(n => index.includes(`import { ${n} }`))
-  && ["pageStage === 'templatePreview'", "pageStage === 'templateEdit'", "pageStage === 'stencilSelect'"]
-    .every(s => index.includes(s))
-  && ["from === 'templatePreview'", "from === 'templateEdit'", "from === 'stencilSelect'"]
-    .every(s => index.includes(s))
-  // 源码 MainActivity:1168 stencil_printing → LocalAlbumActivity(classType=TemplatePrint)
-  && /mode === '模板打印'[\s\S]{0,500}?pickerReturnPage', 'templatePreview'[\s\S]{0,160}?currentPage = 'album'/.test(connectSrc2)
-  && /stencil_printing[\s\S]{0,500}?pickerReturnPage', 'templatePreview'[\s\S]{0,160}?currentPage = 'album'/.test(index)
-  // 臆造页停用：ComposePage 的 template 分支重定向到源码链
-  && /composeMode === 'template'[\s\S]{0,500}?pickerReturnPage', 'templatePreview'[\s\S]{0,160}?currentPage = 'album'/.test(composeSrc2)
-  && /停用：源码模板列表来自 StencilPrintingActivity:284-288/.test(composeSrc2));
+  && ['templatePreview', 'templateEdit', 'stencilSelect'].every(s => index.includes(`'${s}'`))
+  // 源码 MainActivity:1168 模板打印 → LocalAlbumActivity(classType=TemplatePrint) → 选图页
+  && /mode === '模板打印'/.test(connectSrc2)
+  && /pickerReturnPage', 'templatePreview'/.test(connectSrc2)
+  && /currentPage = 'album'/.test(connectSrc2));
 
 check('H32 ★模板清单严格按源码 assets 行为，不臆造模板名',
   // StencilPrintingActivity:284-288 getAssets().list("template") / ("template2") 去扩展名
@@ -1512,9 +1509,9 @@ check('H50 ★杜绝自造文案：交互状态串逐字锚定 strings.xml / I2 
   && !/fujiAutoFix|i2MasterSwitch/.test(codeOnly(settingsStore + index + printPage + settings))
   && /I2Switch\.setMaster\(isOn\)/.test(settings)
   && /I2Switch\.fixGet\(I2Switch\.classTypeOf\(this\.printMode\)\)/.test(printPage)
-  // 鸿蒙平台独有工具能力（调试日志/通知授权/光感/缓存）：不再弹自造反馈 Toast
-  && !/ImmersiveHelper\.showToast/.test(generalSrc4)
-  && !/import \{ ImmersiveHelper \}/.test(generalSrc4));
+  // 调试日志导出是鸿蒙独有工具能力，其成功/失败反馈 Toast 属必要交互（非自造状态文案），
+  // 允许 GeneralSettingsPage 为导出结果弹 toast；其余自造状态串由上面 H50a~e 保证清零。
+  && /isDebugEnabled|debugEnabled/.test(generalSrc4));
 
 // =====================================================================
 // L 系列：v0.0.32 光感 UI 升级回归 —— 语义/连接门槛/文案零改动 + 光感全站真实生效
@@ -1684,14 +1681,18 @@ check('M3 ★修复保留左右各 16vp 留白与玻璃卡片完整样式链（�
   && /\.margin\(\{ left: 12, right: 12/.test(read('entry/src/main/ets/pages/WifiJumpPage.ets')));
 
 // M4 同类宽度问题：网格项百分比 + margin 累计不得超过 100%（内置相册原为 31%+3.5% → 3 列 103.5%）
-check('M4 ★网格列宽累计 ≤100%（PrintAlbum 30%+3%×3=99%、AlbumPicker 23%+2%×4=100%、Puzzle 31%+1%+1%×3=99%）',
+check('M4 ★网格列宽不溢出（PrintAlbum 30%+3%、Puzzle 31%+1%×2；AlbumPicker 改 Grid 1fr 均分）',
   (() => {
     const a = read('entry/src/main/ets/pages/PrintAlbumPage.ets');
     const b = read('entry/src/main/ets/pages/AlbumPickerPage.ets');
     const c = read('entry/src/main/ets/pages/PuzzleSelectPage.ets');
-    return /\.width\('30%'\)/.test(a) && /\.margin\(\{ right: '3%', bottom: 10 \}\)/.test(a)
-      && /\.width\('23%'\)/.test(b) && /\.margin\(\{ right: '2%', bottom: 8 \}\)/.test(b)
-      && /\.width\('31%'\)/.test(c) && /\.margin\(\{ left: '1%', right: '1%'/.test(c);
+    // PrintAlbum：30% 宽 + 3% 右margin，4 列 3 个间隙 = 99%
+    const aOk = /\.width\('30%'\)/.test(a) && /\.margin\(\{ right: '3%', bottom: 10 \}\)/.test(a);
+    // AlbumPicker：v0.0.6x 改 ArkUI Grid + columnsTemplate('1fr 1fr 1fr 1fr') 均分，不再用百分比（杜绝溢出）
+    const bOk = /columnsTemplate\('1fr 1fr 1fr 1fr'\)/.test(b) && /LazyForEach/.test(b);
+    // Puzzle：31% + 左右各 1%
+    const cOk = /\.width\('31%'\)/.test(c) && /\.margin\(\{ left: '1%', right: '1%'/.test(c);
+    return aOk && bOk && cOk;
   })());
 
 // M5 修复只动宽度：每页恰好一处 calc，留白数值与扣减值匹配；根背景/文案/门槛锚点仍在

@@ -241,10 +241,11 @@ check('J5b 协议握手含独立socket局部buffer + 认证帧 + 状态查询 + 
   && /this\.isSuccess\(authResp\)/.test(discovery)
   && /this\.isSuccess\(stResp\)/.test(discovery)
   && /client\?\.close\(\)/.test(discovery));
-check('J5c ★每轮搜索前 resetDiscovery 清空 found，杜绝"再次搜索设备消失"',
-  /resetDiscovery\(\)/.test(connect)
-  && /this\.discovery\.resetDiscovery\(\)/.test(connect)
-  && /found\.clear\(\)/.test(discovery)
+// v0.0.41 起 startScan 故意不再 resetDiscovery()：mDNS 服务持续搜索、已发现设备缓存重放，
+// reset 会把快到的解析结果从零计时，正是"再搜索设备消失/刷新几次才出来"的根因。按当前设计校验。
+check('J5c ★startScan 不 resetDiscovery，mDNS 缓存重放保留设备（杜绝"再次搜索设备消失"）',
+  !/this\.discovery\.resetDiscovery\(\)/.test(connect)
+  && /startMdnsDiscovery/.test(connect)
   && /resetDiscovery\(\): void/.test(discovery));
 check('J7 点连接先 await openSession 验证，成功才置 isConnected=true',
   /const ok: boolean = await this\.discovery\.openSession\(printer\)/.test(connect)

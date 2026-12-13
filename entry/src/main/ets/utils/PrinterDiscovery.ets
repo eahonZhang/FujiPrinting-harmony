@@ -272,6 +272,13 @@ export class PrinterDiscovery {
    *  用于 SEND_DATA ACK 的"空闲超时"判定：对齐源码 ReadResponse(15000) 的
    *  StartTimerOut/StopTimerOut（每读到字节重置计时），而非总时长硬上限。 */
   private lastRxTime: number = 0;
+
+  /** SEND_DATA ACK 等待是否该结束（超时）。对齐源码单次 read 超时语义：
+   *  距最后字节超过 idleMs 或总时长超过 totalMs 才判超时。纯函数，供单测提取验证。
+   *  @param now 当前时刻 / @param start 等待起点 / @param lastRx 最后一次收字节时刻 */
+  private ackWaitDone(now: number, start: number, lastRx: number, idleMs: number, totalMs: number): boolean {
+    return (now - lastRx >= idleMs) || (now - start >= totalMs);
+  }
   /** 切网类命令（Configure_Infra/AP）专用：打印机切网时会先回成功帧再主动断链，
    *  而 close 回调会清空 responseBuffer，导致 transact 读到空响应误判失败。
    *  这里在 handleLinkLost 清空 buffer 前把已收到的字节快照留一份，供当前切网事务收尾读取。
@@ -1135,8 +1142,7 @@ export class PrinterDiscovery {
       const start: number = Date.now();
       this.lastRxTime = start;
       while (this.responseBuffer.length < 4 &&
-             Date.now() - this.lastRxTime < SEND_ACK_IDLE_MS &&
-             Date.now() - start < SEND_ACK_TOTAL_MS) {
+             !this.ackWaitDone(Date.now(), start, this.lastRxTime, SEND_ACK_IDLE_MS, SEND_ACK_TOTAL_MS)) {
         await sleep(50);
       }
       const resp: number[] = this.responseBuffer.slice();

@@ -96,6 +96,16 @@ REL_VER_SHOWN="$(read_version release)"
 echo "==> 时间戳: ${STAMP}  构建模式: ${BUILD_MODE}  变体: ${BUILD_VARIANT}"
 echo "==> 本次版本: debug=${DBG_VER_SHOWN} / release=${REL_VER_SHOWN}（构建后各自 +1 写回版本文件）"
 
+# ---- 单测门禁：每次构建/修复前必须通过全部单测，失败即不出包 ----
+# 含协议层真实源码函数 + 真机日志报文单测（test/protocol_test.js），
+# 防止"文本 grep 测不出协议语义 bug"（如 SEND_DATA ACK 超时语义漏检）。
+echo "==> [单测门禁] 运行 node test/run_all.js"
+if ! node "$PROJECT_DIR/test/run_all.js"; then
+  echo "!! 单测未通过，中止构建（修复后请重跑单测）" >&2
+  exit 1
+fi
+echo "==> [单测门禁] 全部通过"
+
 # 工具链从环境变量读取，不再硬编码构建机私有路径。
 if [ -n "${DEVECO_SDK_HOME:-}" ]; then
   SDK_HOME="$DEVECO_SDK_HOME"

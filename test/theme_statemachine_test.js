@@ -148,10 +148,12 @@ check('A23 ★跟随系统优先用 config.colorMode，未定(NOT_SET)才用 res
   /config\.colorMode === ConfigurationConstant\.ColorMode\.COLOR_MODE_DARK/.test(themeStoreSrc)
   && /resourceManager\.getConfigurationSync\(\)\.colorMode === 0/.test(themeStoreSrc)
   && /setAppContext\(this\.context\)/.test(abilitySrc));
-check('A24 SystemBarHelper 同步状态栏/导航栏颜色跟随主题',
+// 沉浸方案（v0.0.41+）：全屏布局 + 透明系统栏透出页面背景/光晕，图标色跟随主题。
+// 旧断言 navigationBarColor: bg（不透明）已被"透明沉浸"取代，按当前源码事实校验。
+check('A24 SystemBarHelper 同步状态栏/导航栏（透明沉浸 + 图标色跟随主题）',
   /setWindowSystemBarProperties/.test(systemBarSrc)
   && /isStatusBarLightIcon: dark/.test(systemBarSrc)
-  && /navigationBarColor: bg/.test(systemBarSrc)
+  && /navigationBarColor: '#00000000'/.test(systemBarSrc)
   && /setWindowBackgroundColor/.test(systemBarSrc));
 check('A25 窗口就绪后持有主窗口同步系统栏 + ThemePage 切换后同步',
   /getMainWindow\(\)/.test(abilitySrc)
@@ -359,15 +361,16 @@ check('V3c preview.html 预览页已删除（不打包进源码）',
   !fs.existsSync(path.join(ROOT, 'preview.html'))
   && !/preview\.html/.test(readmeDoc));
 
-// V4 状态栏沉浸但不占用状态栏空间（不开 fullScreen + 不透明状态栏色 + contentColor 图标）
+// V4 沉浸方案 v0.0.41+ 演进为"全屏布局 + 透明系统栏 + 内容层加 padding 避开状态栏"，
+// 真机像素采样证明旧的不透明方案有割裂；按当前源码事实校验。
 check('V4a ★所有页面根节点不再 expandSafeArea TOP（内容不顶进状态栏）',
   !/expandSafeArea\(\[SafeAreaType\.SYSTEM\], \[SafeAreaEdge\.TOP/.test(settingsSrc2)
   && !/expandSafeArea\(\[SafeAreaType\.SYSTEM\], \[SafeAreaEdge\.TOP/.test(themeSrc2));
-check('V4b ★SystemBarHelper 关闭 fullScreen + 不透明状态栏色（与内容同色沉浸无割裂）',
-  /setWindowLayoutFullScreen\(false\)/.test(systemBarSrc)
-  && /statusBarColor: bg/.test(systemBarSrc)
-  && /navigationBarColor: bg/.test(systemBarSrc)
-  && !/statusBarColor: '#00000000'/.test(systemBarSrc));
+check('V4b ★SystemBarHelper 全屏布局 + 透明系统栏（透出页面背景/光晕，无需 expandSafeArea TOP）',
+  /setWindowLayoutFullScreen\(true\)/.test(systemBarSrc)
+  && /statusBarColor: '#00000000'/.test(systemBarSrc)
+  && /navigationBarColor: '#00000000'/.test(systemBarSrc)
+  && /syncStatusBarInset/.test(systemBarSrc));
 
 // V5 实况窗：LiveViewHelper 三阶段 + PrintPage 接入 + 失败降级
 check('V5a LiveViewHelper 用 liveViewManager 三阶段且预检开关',
@@ -398,16 +401,16 @@ check('V6c 我的三个菜单带按下光感（pressedMenu + HDS 流光）',
 
 
 console.log('\n=== V7. 状态栏/标题栏细节修复回归 ===');
-// V7-1 状态栏沉浸但不占用空间：关闭 fullScreen + 不透明状态栏 + 全页无 TOP 扩展
-check('V7-1a SystemBarHelper 明确关闭全屏（setWindowLayoutFullScreen(false)）',
-  /setWindowLayoutFullScreen\(false\)/.test(systemBarSrc));
-check('V7-1b 状态栏/导航栏用不透明 pageBg 而非透明',
-  /statusBarColor: bg/.test(systemBarSrc) && /navigationBarColor: bg/.test(systemBarSrc)
-  && !/statusBarColor: '#00000000'/.test(systemBarSrc));
-check('V7-1c ★显式 statusBarContentColor=textPrimary(dark)（消除浅色模式图标灰蒙蒙，对齐参考项目）',
+// V7-1 沉浸方案 v0.0.41+：全屏布局 + 透明系统栏 + contentColor 图标 + 全页无 TOP 扩展
+check('V7-1a SystemBarHelper 明确启用全屏沉浸（setWindowLayoutFullScreen(true)）',
+  /setWindowLayoutFullScreen\(true\)/.test(systemBarSrc));
+check('V7-1b 状态栏/导航栏透明透出页面背景（配合内容层 padding 避开）',
+  /statusBarColor: '#00000000'/.test(systemBarSrc) && /navigationBarColor: '#00000000'/.test(systemBarSrc)
+  && /syncStatusBarInset/.test(systemBarSrc));
+check('V7-1c ★显式 statusBarContentColor 由 textPrimary(dark) 转换（消除浅色模式图标灰蒙蒙）',
   /statusBarContentColor: iconColor/.test(systemBarSrc)
   && /navigationBarContentColor: iconColor/.test(systemBarSrc)
-  && /const iconColor: string = ThemeHelper\.textPrimary\(dark\)/.test(systemBarSrc));
+  && /ThemeHelper\.textPrimary\(dark\)/.test(systemBarSrc));
 const allPages = ['SettingsPage','GeneralSettingsPage','ThemePage','AboutPage','WifiPage','PrintPage','ComposePage','MaintenancePage',
   'WebDocPage','ConnectPrinterPage','AlbumPickerPage','ModelSelectPage','PrintAlbumPage'];
 check('V7-1d 全部页面根节点无 expandSafeArea TOP（内容不被顶进状态栏）',

@@ -70,7 +70,17 @@
 - 真机路由 WiFi 下 489KB 图片 ACK 迟到 ~18~22s；鸿蒙原用 `while(Date.now()-start<15000)` 总时长硬上限，误判"当前网络无法打印"并发 ERROR_RECOVERY 打断正常打印（日志 ACK 实际在超时后到达、status=0x80 busy 表示已在打印）。
 - 鸿蒙实现改为"空闲超时(25s，收到任意字节刷新 lastRxTime) + 总上限(60s)"，兼容路由慢速，仍未收齐才判失败。
 
-## 三、构建相关提醒
+## 三、测试纪律（2026-12-13 强化）
+- **每次修复/构建必须跑单测**：`node test/run_all.js` 是统一入口；`build.sh` 已把它设为门禁，任一测试失败即中止出包。
+- **测试分层**：
+  - `protocol_test.js`：协议层单测，**从 `PrinterDiscovery.ets` 提取真实函数体**（剥 TS 类型注解后 new Function 执行），用真机日志里的真实报文做夹具——测的是生产代码本身，不是自造副本。
+  - `theme_statemachine_test.js`：主题状态机可执行逻辑。
+  - `click_regression.js` / `full_flow_test.js`：UI 点击、页面栈、全流程（源码结构 + mock）。
+- **为什么曾经漏掉 ACK**：旧测试是"源码文本 grep + 自造 mock"，`full_flow_test.js` 的 `mockPrintOnce()` 自己重写了报文函数，测的是测试文件里的副本；`isSuccess` 只 grep 日志字符串。因此"ACK 15s 是总时长上限还是单次 read 超时"这类**运行时语义** bug 测不出来，直到真机日志+灯闪现象才暴露。教训：**协议逻辑必须测真实源码的执行，不能只测字符串**。
+- 新增协议逻辑时，把纯计算部分写成独立方法（如 `ackWaitDone`），便于 `protocol_test.js` 提取执行；夹具优先用真机日志里的真实 hex 报文。
+- 测试断言要随源码演进而更新：源码合理重构后（如 v0.0.41 移除 startScan 的 resetDiscovery、AlbumPicker 改 Grid 1fr、SystemBarHelper 改透明沉浸），过期的精确字符串断言必须同步修正，否则门禁会假失败。
+
+## 四、构建相关提醒
 - 本地 hvigor 版本与 `hvigor/hvigor-config.json5` 的 `hvigorVersion` schema 不兼容：构建前需临时移除该字段、构建后还原（不要提交还原前的中间态）。
 - 新增 `DebugLog.log(...)` **必须单行**：`tools/strip_debug.py` 只剥离单行日志调用，跨行调用会导致 release 构建失败（"跨行日志调用，无法安全剥离"）。
 - 每次构建产出 debug + release 两份，版本文件各自 +1；构建失败时 `strip_debug.py` 的临时裁剪可能未还原，提交前用 `git status` 确认工作树只含预期改动。

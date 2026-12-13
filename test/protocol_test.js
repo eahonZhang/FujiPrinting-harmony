@@ -1,0 +1,140 @@
+#!/usr/bin/env node
+/**
+ * 协议层可执行单测（真实源码 + 真机日志报文夹具）。
+ *
+ * 与旧测试的本质区别：
+ *  - full_flow_test.js / click_regression.js 是"源码文本 grep + 自造 mock"，
+ *    mockPrintOnce() 里的 sendDataHeader 是测试文件重写的副本，不是生产代码；
+ *    所以 ACK 超时语义（总时长硬上限 vs 源码单次 read 超时）这类 bug 测不出来。
+ *  - 本测试用正则从 PrinterDiscovery.ets **提取真实函数体**，剥掉 TS 类型注解后在 Node
+ *    用 new Function 执行——测的就是生产代码本身，改了源码测试立刻跟着变。
+ *  - 输入夹具全部来自真机日志 fuji-log-20261213021011.txt / fuji-log-20261212153832.txt
+ *    里 TX/RX 的原始 hex 报文，不是自造数据。
+ *
+ * 覆盖：isSuccess 判据、byteToInt 大端解析、toHex、状态码/错误码字节偏移、
+ *       SEND_DATA ACK 迟到场景的超时语义（本次 P0 bug 的回归测试）。
+ */
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+const discoverySrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/utils/PrinterDiscovery.ets'), 'utf8');
+
+let pass = 0, fail = 0;
+function check(name, cond, detail) {
+  if (cond) { pass++; console.log(`  PASS  ${name}`); }
+  else { fail++; console.log(`  FAIL  ${name}${detail ? '\n        ' + detail : ''}`); }
+}
+
+/** 从源码提取一个方法的函数体，剥掉 TS 类型注解，返回一个可执行 JS 函数 */
+function extractMethod(src, signature) {
+  const start = src.indexOf(signature);
+  if (start < 0) throw new Error(`找不到方法签名: ${signature}`);
+  const brace = src.indexOf('{', start);
+  let depth = 0, end = -1;
+  for (let i = brace; i < src.length; i++) {
+    if (src[i] === '{') depth++;
+    else if (src[i] === '}') { depth--; if (depth === 0) { end = i; break; } }
+  }
+  if (end < 0) throw new Error(`方法体未闭合: ${signature}`);
+  let body = src.slice(brace + 1, end);
+  // 剥掉函数体内常见的 TS 类型注解（局部变量 `const n: number =` 等）
+  body = body.replace(/\b(const|let|var)\s+(\w+)\s*:\s*[\w\[\]<>|\s]+?\s*=/g, '$1 $2 =');
+  // 参数列表去类型：resp: number[]  →  resp；maxBytes: number = 0 → maxBytes = 0
+  const paramPart = signature.slice(signature.indexOf('(') + 1, signature.lastIndexOf(')'));
+  const params = paramPart.split(',').map(p => {
+    const t = p.trim();
+    if (!t) return '';
+    const eq = t.indexOf('=');
+    const namePart = (eq >= 0 ? t.slice(0, eq) : t).trim();
+    const name = namePart.split(':')[0].trim();
+    return eq >= 0 ? `${name} = ${t.slice(eq + 1).trim()}` : name;
+  }).filter(Boolean).join(', ');
+  try {
+    return new Function(params, body);
+  } catch (e) {
+    throw new Error(`提取方法编译失败 ${signature}: ${e.message}\nBODY:\n${body}`);
+  }
+}
+
+console.log('=== 协议层单测：真实源码函数 + 真机日志报文 ===\n');
+
+// ---- 从生产源码提取真实函数 ----
+const isSuccess = extractMethod(discoverySrc, 'private isSuccess(resp: number[]): boolean');
+const byteToInt = extractMethod(discoverySrc, 'private byteToInt(data: number[], offset: number, len: number): number');
+const toHex = extractMethod(discoverySrc, 'private toHex(data: number[], maxBytes: number = 0): string');
+
+// 十六进制字符串 → 字节数组（测试辅助，与真实报文一一对应）
+function hx(s) { return s.trim().split(/\s+/).filter(Boolean).map(x => parseInt(x, 16)); }
+
+// ---- 真机日志真实报文夹具 ----
+// fuji-log-20261213021011.txt 10:05:44 AUTH 成功应答
+const AUTH_OK = hx('00 09 40 00 06 01 ff');
+// 同上 10:05:45 STATUS 成功应答（待机 code=1）
+const STATUS_IDLE = hx('00 09 40 00 03 02 08 03 03 03 00 00 00 01 03 04 01 01 01 03 05 01 00 ff');
+// 同上 10:09:08 CREATE_JOB 成功应答（含 jobId）
+const CREATE_JOB_OK = hx('00 09 40 00 02 01 03 02 01 04 00 00 00 01 ff');
+// 同上 10:09:08 START_JOB 成功应答
+const START_JOB_OK = hx('00 09 40 00 02 02 ff');
+// 同上 10:09:31 迟到的 SEND_DATA ACK（被旧逻辑误判为断网的那条）
+const SEND_ACK_LATE = hx('00 09 40 00 04 03 ff');
+// fuji-log-20261212153832.txt 10:34:48 色带耗尽 0300 状态帧
+const STATUS_RIBBON_OUT = hx('00 09 40 00 03 02 08 03 03 03 00 01 00 01 03 04 01 03 01 03 05 01 02 07 03 06 0f 30 33 30 30 3a 52 69 62 62 6f 6e 20 4f 75 74 ff');
+// 否定应答：源码 CheckCommandSuccess 判 resp[2]=0x40 && resp[3]=0x00，
+// 故 resp[3]=0x42 才是真 NACK（对齐源码 Step_Error 里判 resp[2]=42/resp[3]=06 的否定语义）
+const NACK = hx('00 09 40 42 06 01 ff');
+
+console.log('--- A. isSuccess：真机成功/失败帧判据 ---');
+check('A1 认证成功帧判为成功', isSuccess(AUTH_OK) === true);
+check('A2 待机状态帧判为成功', isSuccess(STATUS_IDLE) === true);
+check('A3 CREATE_JOB 应答判为成功', isSuccess(CREATE_JOB_OK) === true);
+check('A4 START_JOB 应答判为成功', isSuccess(START_JOB_OK) === true);
+check('A5 迟到的 SEND_DATA ACK 也是合法成功帧', isSuccess(SEND_ACK_LATE) === true,
+  '关键：旧逻辑超时后没接住它 → 误报无法打印');
+check('A6 色带耗尽状态帧协议层仍是成功应答（错误码在 payload 里）', isSuccess(STATUS_RIBBON_OUT) === true);
+check('A7 NACK 帧判为失败', isSuccess(NACK) === false);
+check('A8 空响应判为失败（RX len=0）', isSuccess([]) === false);
+check('A9 短帧(<4字节)判为失败', isSuccess([0x00, 0x09]) === false);
+
+console.log('\n--- B. byteToInt：真机报文里的 jobId / 长度字段 ---');
+// CREATE_JOB_OK[10..13] = 00 00 00 01 → jobId=1（日志 CREATE_JOB jobId=1）
+check('B1 CREATE_JOB 读回 jobId=1（偏移10，4字节大端）', byteToInt(CREATE_JOB_OK, 10, 4) === 1,
+  `实际=${byteToInt(CREATE_JOB_OK, 10, 4)}`);
+// SEND_DATA 头 len=488910=0x000775CE
+check('B2 SEND_DATA 长度字段大端解析 488910', byteToInt(hx('00 07 75 ce'), 0, 4) === 488910,
+  `实际=${byteToInt(hx('00 07 75 ce'), 0, 4)}`);
+
+console.log('\n--- C. toHex：日志格式一致性 ---');
+const hex = toHex(AUTH_OK);
+check('C1 toHex(AUTH_OK) 与日志 raw 一致', hex === '00 09 40 00 06 01 ff', `实际="${hex}"`);
+const hexCut = toHex(STATUS_IDLE, 7);
+check('C2 toHex 截断标注 (+NB)', hexCut.includes('...(+') && hexCut.endsWith('B)'), `实际="${hexCut}"`);
+
+console.log('\n--- D. SEND_DATA ACK 超时语义（本次 P0 bug 回归）---');
+// 直接提取生产源码的 ackWaitDone 方法执行，杜绝"测试里自造副本"的漏检
+const ackWaitDone = extractMethod(discoverySrc,
+  'private ackWaitDone(now: number, start: number, lastRx: number, idleMs: number, totalMs: number): boolean');
+const idleConst = (discoverySrc.match(/const SEND_ACK_IDLE_MS:\s*number\s*=\s*(\d+)/) || [])[1];
+const totalConst = (discoverySrc.match(/const SEND_ACK_TOTAL_MS:\s*number\s*=\s*(\d+)/) || [])[1];
+check('D1 定义了空闲超时常量', idleConst !== undefined, `idleConst=${idleConst}`);
+check('D2 定义了总上限常量', totalConst !== undefined, `totalConst=${totalConst}`);
+const IDLE = Number(idleConst), TOTAL = Number(totalConst);
+// 真机时序：10:09:09.91 发完数据(start)，ACK 实际 10:09:31 左右到达（迟到 ~18s）
+const start = 0;
+const lastRxAtStart = 0;         // 发完数据时刻即重置 lastRxTime 基线
+const lateAckArrival = 18000;
+check('D3 真机迟到 ACK(18s) 在新空闲超时(25s)内 → 不判超时（执行真实 ackWaitDone）',
+  ackWaitDone(lateAckArrival, start, lastRxAtStart, IDLE, TOTAL) === false,
+  `idle=${IDLE} total=${TOTAL} arrival=${lateAckArrival}ms`);
+check('D4 旧逻辑(总上限15s)会把同一 ACK 误判超时 → 这就是 bug',
+  (lateAckArrival - start >= 15000) === true);
+check('D5 空闲超时会在长时间静默后正确触发（无 ACK 场景）',
+  ackWaitDone(IDLE + 100, start, lastRxAtStart, IDLE, TOTAL) === true);
+check('D6 总上限兜底：即使持续有字节也封顶',
+  ackWaitDone(TOTAL + 100, start, TOTAL + 100 - 1000, IDLE, TOTAL) === true);
+check('D7 收到字节刷新基线后不误判（源码 Reset-on-Read 语义，真实方法）',
+  ackWaitDone(20000, start, 19000, IDLE, TOTAL) === false,
+  '距上次字节 1s，远未达空闲阈值');
+
+console.log(`\n=== 结果: ${pass} PASS / ${fail} FAIL ===`);
+process.exit(fail === 0 ? 0 : 1);
