@@ -5,6 +5,7 @@ import { I2Switch } from '../utils/I2Switch';
 import { EditOptions, ImageEditor, RgbaImage } from '../utils/ImageEditor';
 import { common } from '@kit.AbilityKit';
 import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 /**
  * 照片预览页 —— 严格对齐安卓 PhotoPreviewActivity（546 行）。
@@ -177,18 +178,21 @@ export struct PhotoPreviewPage {
           .backgroundColor(this.correctionOn ? ThemeHelper.accent(this.dark) : ThemeHelper.cardBg(this.dark))
           .height(32)
           .borderRadius(16)
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.toggleCorrection(); })
         Button(PrinterText.OPERATING_INSTRUCTIONS)
           .fontSize(11)
           .fontColor(ThemeHelper.textHint(this.dark))
           .backgroundColor(Color.Transparent)
           .height(32)
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.explain = !this.explain; })
         Blank()
         Button(PrinterText.EDIT)
           .fontSize(13).fontColor('#FFFFFF')
           .backgroundColor(ThemeHelper.accent(this.dark))
           .height(32).borderRadius(6)
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.goEdit(); })
       }
       .width('100%')
@@ -199,6 +203,7 @@ export struct PhotoPreviewPage {
           Text(PrinterText.MEIJI_COMPLAIN)
             .fontSize(13).fontColor(ThemeHelper.textPrimary(this.dark)).width('100%')
           Button(PrinterText.UNDERSTAND).fontSize(13).height(30)
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.explain = false; })
         }
         .width('100%').padding(12)
@@ -219,11 +224,13 @@ export struct PhotoPreviewPage {
           Button('−').fontSize(20).width(44).height(36)
             .backgroundColor(ThemeHelper.cardBg(this.dark))
             .fontColor(ThemeHelper.textSecondary(this.dark))
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.changeCopies(-1); })
           Text(`${this.copies}`).fontSize(22).fontColor(ThemeHelper.textPrimary(this.dark))
           Button('+').fontSize(20).width(44).height(36)
             .backgroundColor(ThemeHelper.cardBg(this.dark))
             .fontColor(ThemeHelper.textSecondary(this.dark))
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.changeCopies(1); })
         }.width('100%').justifyContent(FlexAlign.Center).padding({ bottom: 16 })
       }

@@ -188,6 +188,7 @@ export struct MaintenancePage {
         .padding({ left: 12, right: 12, top: 6, bottom: 6 })
         .border({ width: 1, color: this.busy ? ThemeHelper.divider(this.dark) : ThemeHelper.accent(this.dark) })
         .borderRadius(14)
+        .clickEffect(LightStyle.clickEffect())
         .onClick(() => {
           if (!this.busy) {
             action();
@@ -221,6 +222,7 @@ export struct MaintenancePage {
           Text(this.busy ? PrinterText.BUSY : PrinterText.GETTING_DATA_FROM_PRINTER)
             .fontSize(13)
             .fontColor(ThemeHelper.accent(this.dark))
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.readStatus(); })
         }
         .width('100%')
@@ -278,6 +280,7 @@ export struct MaintenancePage {
             .padding({ left: 14, right: 14, top: 6, bottom: 6 })
             .border({ width: 1, color: this.autoOffSec === 1200 ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark) })
             .borderRadius(14)
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { if (!this.busy) this.setAutoOff(1200); })
           Text(PrinterText.SIXTY_MINUTES)
             .fontSize(13)
@@ -285,6 +288,7 @@ export struct MaintenancePage {
             .padding({ left: 14, right: 14, top: 6, bottom: 6 })
             .border({ width: 1, color: this.autoOffSec === 3600 ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark) })
             .borderRadius(14)
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { if (!this.busy) this.setAutoOff(3600); })
           Text(PrinterText.AUTO_OFF_OFF)
             .fontSize(13)
@@ -292,6 +296,7 @@ export struct MaintenancePage {
             .padding({ left: 14, right: 14, top: 6, bottom: 6 })
             .border({ width: 1, color: this.autoOffSec === 0xFFFF ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark) })
             .borderRadius(14)
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { if (!this.busy) this.setAutoOff(0xFFFF); })
         }
         .width('100%')

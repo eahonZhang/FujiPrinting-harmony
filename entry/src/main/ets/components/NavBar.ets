@@ -68,6 +68,7 @@ export struct NavBar {
         .padding(0)
         .backgroundColor(Color.Transparent)
         .accessibilityText('返回')
+        .clickEffect(LightStyle.clickEffect())
         .onClick(() => this.onBack())
 
         Blank()
@@ -77,6 +78,7 @@ export struct NavBar {
             .fontSize(15)
             .fontWeight(FontWeight.Medium)
             .fontColor(this.rightHighlight ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark))
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => this.onRight())
         }
       }

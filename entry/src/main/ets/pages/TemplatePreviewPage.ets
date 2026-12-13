@@ -5,6 +5,7 @@ import { EditOptions, ImageEditor, RgbaImage } from '../utils/ImageEditor';
 import { common } from '@kit.AbilityKit';
 import { I2Switch } from '../utils/I2Switch';
 import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 /**
  * 模板打印链的照片预览页 —— 严格对齐安卓 PhotoPreviewActivity（TemplatePrint 分支，546 行）。
@@ -109,12 +110,14 @@ export struct TemplatePreviewPage {
           .backgroundColor(this.templateAutoFix ? ThemeHelper.accent(this.dark) : ThemeHelper.cardBg(this.dark))
           .height(32)
           .borderRadius(16)
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.toggleCorrection(); })
         Button(PrinterText.OPERATING_INSTRUCTIONS)
           .fontSize(11)
           .fontColor(ThemeHelper.textHint(this.dark))
           .backgroundColor(Color.Transparent)
           .height(32)
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.explain = !this.explain; })
         Blank()
         Button(PrinterText.EDIT)
@@ -123,6 +126,7 @@ export struct TemplatePreviewPage {
           .backgroundColor(ThemeHelper.accent(this.dark))
           .height(32)
           .borderRadius(6)
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.goEdit(); })
       }
       .width('100%')
@@ -138,6 +142,7 @@ export struct TemplatePreviewPage {
           Button(PrinterText.UNDERSTAND)
             .fontSize(13)
             .height(30)
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.explain = false; })
         }
         .width('100%')

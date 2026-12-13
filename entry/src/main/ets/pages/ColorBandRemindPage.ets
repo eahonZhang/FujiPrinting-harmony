@@ -115,6 +115,7 @@ export struct ColorBandRemindPage {
                 .fontSize(14)
                 .height(36)
                 .backgroundColor(ThemeHelper.accent(this.dark))
+                .clickEffect(LightStyle.clickEffect())
                 .onClick(() => { this.returnToZero(); })
             }
             .width('100%')

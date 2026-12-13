@@ -39,6 +39,7 @@ import { DebugLog } from '../utils/DebugLog';
 import { SettingsStore } from '../utils/SettingsStore';
 import { wifiManager } from '@kit.ConnectivityKit';
 import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 /** 应用主入口：底部光感悬浮 Tab（首页 / 我的）+ 全局状态初始化。
  *  子页面统一走全屏层，避免悬浮 Tab 遮挡页面底部按钮（如机型选择「确定」）。 */
@@ -860,6 +861,7 @@ struct Index {
             Text(PrinterText.PRIVACY)
               .fontSize(13)
               .fontColor(ThemeHelper.accent(this.dark))
+              .clickEffect(LightStyle.clickEffect())
               .onClick(() => {
                 AppStorage.setOrCreate('webDocKey', 'privacy');
                 AppStorage.setOrCreate('webReturn', 'home');
@@ -872,6 +874,7 @@ struct Index {
                 .height(44)
                 .backgroundColor(ThemeHelper.cardBg(this.dark))
                 .fontColor(ThemeHelper.textSecondary(this.dark))
+                .clickEffect(LightStyle.clickEffect())
                 .onClick(() => {
                   this.showFirstOpen = false;
                   this.uiContext.terminateSelf();
@@ -881,6 +884,7 @@ struct Index {
                 .layoutWeight(1)
                 .height(44)
                 .backgroundColor(ThemeHelper.accent(this.dark))
+                .clickEffect(LightStyle.clickEffect())
                 .onClick(() => {
                   this.userAgreed = true;   // 源码 setUserAgreed(true)
                   this.showFirstOpen = false;

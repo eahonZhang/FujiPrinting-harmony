@@ -2,6 +2,7 @@ import { NavBar } from '../components/NavBar';
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
 import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 /**
  * 拼图模式选择页 —— 严格对齐安卓 PuzzleSelectActivity（298 行）。
@@ -179,6 +180,7 @@ export struct PuzzleSelectPage {
                   .margin({ left: '1%', right: '1%', bottom: 8 })
                   .backgroundColor(ThemeHelper.cardBg(this.dark))
                   .borderRadius(8)
+                  .clickEffect(LightStyle.clickEffect())
                   .onClick(() => { this.selectTemplate(item); })
                 }, (item: PuzzleTemplateItem, ti: number) => `t${gi}_${ti}_${item.name}`)
               }

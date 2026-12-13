@@ -9,6 +9,7 @@ import { image } from '@kit.ImageKit';
 import { ImageUtil, TargetSize } from '../utils/ImageUtil';
 import { ImageEditor } from '../utils/ImageEditor';
 import { DebugLog } from '../utils/DebugLog';
+import { LightStyle } from '../utils/LightStyle';
 
 /**
  * 模板打印链：模板选择 / 贴图页 —— 严格对齐安卓 StencilPrintingActivity（653 行）。
@@ -314,6 +315,7 @@ export struct StencilSelectPage {
     .border({ width: this.templatePath.endsWith(t) ? 2 : 0.5,
       color: this.templatePath.endsWith(t) ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark) })
     .borderRadius(6)
+    .clickEffect(LightStyle.clickEffect())
     .onClick(() => { this.selectTemplate(t); })
   }
 
@@ -335,6 +337,7 @@ export struct StencilSelectPage {
           Blank()
           Button('‹').fontSize(20).height(32).backgroundColor(Color.Transparent)
             .fontColor(ThemeHelper.textSecondary(this.dark))
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.move(-1); })
           Blank()
           // 源码 edit_cancel_text「重置」：撤销未保存的编辑。
@@ -343,6 +346,7 @@ export struct StencilSelectPage {
             .fontSize(12).fontColor(ThemeHelper.textSecondary(this.dark))
             .width(46).height(32).textAlign(TextAlign.Center)
             .backgroundColor(ThemeHelper.cardBg(this.dark)).borderRadius(6)
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.reset(); })
         }.width(50).height('100%').justifyContent(FlexAlign.SpaceBetween).padding({ bottom: 8 })
 
@@ -373,11 +377,13 @@ export struct StencilSelectPage {
               .fontSize(12).fontColor(ThemeHelper.textSecondary(this.dark))
               .width(46).height(32).textAlign(TextAlign.Center)
               .backgroundColor(ThemeHelper.cardBg(this.dark)).borderRadius(6)
+              .clickEffect(LightStyle.clickEffect())
               .onClick(() => { this.rotateTemplate(); })
           }
           Blank()
           Button('›').fontSize(20).height(32).backgroundColor(Color.Transparent)
             .fontColor(ThemeHelper.textSecondary(this.dark))
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.move(1); })
           Blank()
           // 源码 edit_save_text「保存」：把模板叠加到照片
@@ -385,6 +391,7 @@ export struct StencilSelectPage {
             .fontSize(12).fontColor(ThemeHelper.textSecondary(this.dark))
             .width(46).height(32).textAlign(TextAlign.Center)
             .backgroundColor(ThemeHelper.cardBg(this.dark)).borderRadius(6)
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.save(); })
         }.width(50).height('100%').justifyContent(FlexAlign.SpaceBetween).padding({ bottom: 8 })
       }

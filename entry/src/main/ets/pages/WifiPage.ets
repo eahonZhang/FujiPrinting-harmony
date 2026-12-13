@@ -6,6 +6,7 @@ import { DebugLog } from '../utils/DebugLog';
 import { SettingsStore } from '../utils/SettingsStore';
 import { NavBar } from '../components/NavBar';
 import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 /**
  * Wi-Fi 设置页（严格对齐安卓源码两条独立链路，用 mode 区分）：
@@ -302,6 +303,7 @@ export struct WifiPage {
         .borderRadius(23)
         .enabled(!this.busy)
         .margin({ bottom: 26 })
+        .clickEffect(LightStyle.clickEffect())
         .onClick(() => { this.configure(); })
     }
     .width('100%')

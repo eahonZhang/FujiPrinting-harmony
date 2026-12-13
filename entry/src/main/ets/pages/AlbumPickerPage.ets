@@ -10,6 +10,7 @@ import { PrinterText } from '../utils/PrinterErrors';
 import { camera, cameraPicker } from '@kit.CameraKit';
 import { AmbientLight } from '../components/AmbientLight';
 import { DebugLog } from '../utils/DebugLog';
+import { LightStyle } from '../utils/LightStyle';
 
 const TAG: string = 'AlbumPickerPage';
 const DOMAIN: number = 0x0000;
@@ -153,6 +154,7 @@ struct PhotoGridCell {
     }
     .width('100%')
     .aspectRatio(1)
+    .clickEffect(LightStyle.clickEffect())
     .onClick(() => {
       this.onToggle(this.uri);
     })
@@ -503,6 +505,7 @@ export struct AlbumPickerPage {
           .layoutWeight(1)
           .textAlign(TextAlign.Center)
           .maxLines(1)
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.switchTab('file'); })
         Text(PrinterText.TIME_LIST)
           .fontSize(14)
@@ -511,6 +514,7 @@ export struct AlbumPickerPage {
           .layoutWeight(1)
           .textAlign(TextAlign.Center)
           .maxLines(1)
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.switchTab('time'); })
       }
       .width('100%')
@@ -524,6 +528,7 @@ export struct AlbumPickerPage {
           .backgroundColor(ThemeHelper.subtleBg(this.dark))
           .height(34)
           .layoutWeight(1)
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { void this.takePhoto(); })
         if (this.memoryCardVisible()) {
           Button(PrinterText.PRINTER_MEMORY_CARD)
@@ -532,6 +537,7 @@ export struct AlbumPickerPage {
             .backgroundColor(ThemeHelper.subtleBg(this.dark))
             .height(34)
             .layoutWeight(1)
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.openMemoryCard(); })
         }
       }
@@ -562,10 +568,12 @@ export struct AlbumPickerPage {
             .backgroundColor(ThemeHelper.accent(this.dark))
             .borderRadius(18)
             .height(36)
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.load(); })
           Text('或使用系统选择器（无需授权也可选单张）')
             .fontSize(12)
             .fontColor(ThemeHelper.linkColor(this.dark))
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.useSystemPicker(); })
         }
         .width('100%')
@@ -588,6 +596,7 @@ export struct AlbumPickerPage {
                 .width('100%')
                 .justifyContent(FlexAlign.Center)
                 .padding({ top: 16, bottom: 40 })
+                .clickEffect(LightStyle.clickEffect())
                 .onClick(() => { this.useSystemPicker(); })
               }
               .columnStart(0)

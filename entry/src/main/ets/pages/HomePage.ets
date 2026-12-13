@@ -67,6 +67,7 @@ export struct HomePage {
     .border({ width: 1, color: LightStyle.glassEdge(this.dark, this.lightLevel) })
     .borderRadius(18)
     .shadow({ radius: LightStyle.shadowRadius(this.lightLevel), color: LightStyle.shadowColor(this.dark, this.lightLevel), offsetX: 0, offsetY: 6 })
+    .clickEffect(LightStyle.clickEffect())
     .onClick(() => {
       this.onPrintMode(label);
     })
@@ -84,6 +85,7 @@ export struct HomePage {
           .width(36).height(36)
           .textAlign(TextAlign.Center)
           .position({ x: '86%', y: 20 })
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.showHelp = !this.showHelp; })
       }
       .height(70)
@@ -171,6 +173,7 @@ export struct HomePage {
             .padding({ left: 22, right: 22, top: 8, bottom: 8 })
             .borderRadius(18)
             .margin({ top: 12 })
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.onConnectClick(); })
         } else {
           // 已连接也允许切换/重新连接打印机
@@ -181,6 +184,7 @@ export struct HomePage {
             .borderRadius(16)
             .border({ width: 1, color: ThemeHelper.accent(this.dark) })
             .margin({ top: 10 })
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.onConnectClick(); })
         }
       }
@@ -226,6 +230,7 @@ export struct HomePage {
         .backgroundColor(ThemeHelper.pageBg(this.dark))
         .position({ x: 0, y: 0 })
         .zIndex(40)
+        .clickEffect(LightStyle.clickEffect())
         .onClick(() => { this.showHelp = false; })
       }
     }

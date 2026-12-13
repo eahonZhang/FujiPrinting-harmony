@@ -46,6 +46,7 @@ export struct ThemePage {
     })
     .borderRadius(10)
     .margin({ bottom: 10 })
+    .clickEffect(LightStyle.clickEffect())
     .onClick(() => {
       const ctx = getContext(this) as common.UIAbilityContext;
       const normalized: string = ThemeStore.normalizeMode(mode);

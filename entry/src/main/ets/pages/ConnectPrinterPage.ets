@@ -8,6 +8,7 @@ import { DebugLog } from '../utils/DebugLog';
 import { PrinterText } from '../utils/PrinterErrors';
 import { NavBar } from '../components/NavBar';
 import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 /**
  * 连接打印机页：演示完整的权限申请 -> 发现附近设备 -> 选择连接流程。
@@ -272,6 +273,7 @@ export struct ConnectPrinterPage {
                   .backgroundColor(this.connectingAddress === printer.address ? ThemeHelper.divider(this.dark) : ThemeHelper.accent(this.dark))
                   .padding({ left: 14, right: 14, top: 6, bottom: 6 })
                   .borderRadius(14)
+                  .clickEffect(LightStyle.clickEffect())
                   .onClick(async () => {
                     if (this.connectingAddress.length > 0) {
                       return;
@@ -336,6 +338,7 @@ export struct ConnectPrinterPage {
         .height(44)
         .borderRadius(22)
         .margin({ top: 10, bottom: 30 })
+        .clickEffect(LightStyle.clickEffect())
         .onClick(() => {
           this.startFlow();
         })

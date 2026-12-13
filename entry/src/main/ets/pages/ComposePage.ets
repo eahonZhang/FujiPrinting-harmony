@@ -7,6 +7,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { NavBar } from '../components/NavBar';
 import { PrinterText } from '../utils/PrinterErrors';
 import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 const TAG: string = 'ComposePage';
 const DOMAIN: number = 0x0000;
@@ -336,6 +337,7 @@ export struct ComposePage {
         .height(72)
         .objectFit(ImageFit.Cover)
         .borderRadius(6)
+        .clickEffect(LightStyle.clickEffect())
         .onClick(() => { this.openEditor(index); })
       if (item.edited) {
         Text('已编辑')
@@ -355,6 +357,7 @@ export struct ComposePage {
           .textAlign(TextAlign.Center)
           .backgroundColor('#99000000')
           .borderRadius(9)
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.removePhoto(index); })
       }
     }
@@ -397,6 +400,7 @@ export struct ComposePage {
       color: this.currentLayout().id === lu.id ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark)
     })
     .borderRadius(8)
+    .clickEffect(LightStyle.clickEffect())
     .onClick(() => {
       if (this.phase === 'printing' || this.phase === 'composing') {
         return;
@@ -444,6 +448,7 @@ export struct ComposePage {
         .justifyContent(FlexAlign.Center)
         .backgroundColor(ThemeHelper.subtleBg(this.dark))
         .borderRadius(10)
+        .clickEffect(LightStyle.clickEffect())
         .onClick(() => {
           if (this.phase !== 'printing' && this.phase !== 'composing') {
             this.openPicker(this.currentLayout().photos);
@@ -475,6 +480,7 @@ export struct ComposePage {
           .borderRadius(18)
           .layoutWeight(1)
           .enabled(this.phase !== 'printing' && this.phase !== 'composing')
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.openPicker(this.currentLayout().photos); })
         // 证件照换背景入口（源码 IdPhotoReplaceBackActivity / replace_background）
         if (this.composeMode === 'idphoto') {
@@ -487,6 +493,7 @@ export struct ComposePage {
             .borderRadius(18)
             .layoutWeight(1)
             .enabled(this.photos.length > 0 && this.phase !== 'printing' && this.phase !== 'composing')
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => {
               AppStorage.setOrCreate('composeReturnPage', 'compose');
               this.currentPage = 'idBackground';
@@ -501,6 +508,7 @@ export struct ComposePage {
             .borderRadius(18)
             .layoutWeight(1)
             .enabled(this.photos.length > 0 && this.phase !== 'printing' && this.phase !== 'composing')
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => {
               AppStorage.setOrCreate('composeReturnPage', 'compose');
               AppStorage.setOrCreate('idLayoutName', this.currentLayout().name);
@@ -515,9 +523,11 @@ export struct ComposePage {
       Row({ space: 10 }) {
         Text('份数').fontSize(12).fontColor(ThemeHelper.textSecondary(this.dark))
         Text('−').fontSize(18).fontColor(ThemeHelper.textSecondary(this.dark))
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { if (this.copies > 1 && this.phase !== 'printing') this.copies--; })
         Text(`${this.copies}`).fontSize(15).fontColor(ThemeHelper.textPrimary(this.dark))
         Text('+').fontSize(18).fontColor(ThemeHelper.textSecondary(this.dark))
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { if (this.copies < 20 && this.phase !== 'printing') this.copies++; })
         Blank()
         Text(this.dateStampMode === 'off' ? '无日期' : '日期水印')
@@ -570,6 +580,7 @@ export struct ComposePage {
         .borderRadius(22)
         .enabled(this.phase !== 'printing' && this.phase !== 'composing' && this.photos.length > 0)
         .margin({ bottom: 20 })
+        .clickEffect(LightStyle.clickEffect())
         .onClick(() => { this.doComposeAndPrint(); })
     }
     .width('100%')

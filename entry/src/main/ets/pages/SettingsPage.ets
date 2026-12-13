@@ -255,12 +255,14 @@ export struct SettingsPage {
             .width('100%')
             .padding({ top: 14, bottom: 14 })
             .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.pickModel(); })
             Row() {
               // 源码 MainActivity:1186 switch_printer_layout → PrinterWifiJumpActivity（跳系统 Wi-Fi 设置）
               this.RowItem(PrinterText.SWITCH_PRINTER, '', true)
             }
             .width('100%')
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.currentPage = 'wifiJump'; })
             // 移除臆造入口「添加打印机」：activity_printer_settings.xml 无对应菜单 id，
             // 源码 AddPrinterActivity 亦无任何 startActivity 调用点（不可达 Activity）。
@@ -269,6 +271,7 @@ export struct SettingsPage {
               this.RowItem(PrinterText.WIFI_MODE_SETTINGS, '', true)
             }
             .width('100%')
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => {
               // 源码 MainActivity:1207-1211 wifi_setting_layout 未连接 toast6 硬拦截
               if (!this.requireConnected()) { return; }
@@ -279,6 +282,7 @@ export struct SettingsPage {
               this.RowItem(PrinterText.ROUTER_MODE_SETTINGS, '', true)
             }
             .width('100%')
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => {
               // 源码 :1151-1163 仅一代机(printerType==1)要求 isConnecting；2Pro 走 BLE 配网不拦
               if (this.isGen1() && !this.requireConnected()) { return; }
@@ -302,6 +306,7 @@ export struct SettingsPage {
             .width('100%')
             .padding({ top: 14, bottom: 14 })
             .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.pickAutoOff(); })
             // 移除两个入口（杜绝空实现 / 臆造入口）：
             // - 「打印机固件更新」：源码 update_layout:1270 走 startUpdateDialog，依赖官方签名固件包，
@@ -315,6 +320,7 @@ export struct SettingsPage {
               this.RowItem(PrinterText.ADD_DATE_SETTING, '', true)
             }
             .width('100%')
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.currentPage = 'addDate'; })
             // 卡纸恢复 / 错误重置：源码无设置菜单入口，属打印/清洁出错时的被动恢复流程
             // （PrintActivity.jamPaperProcess 弹窗 + recovery()），故不在设置页常驻。
@@ -326,6 +332,7 @@ export struct SettingsPage {
               this.RowItem(PrinterText.CLEAN_MODE, '', true)
             }
             .width('100%')
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => {
               if (!this.requireConnected()) { return; }
               this.currentPage = 'cleanMode';
@@ -337,6 +344,7 @@ export struct SettingsPage {
               this.RowItem(PrinterText.HELP, '', true)
             }
             .width('100%')
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => {
               AppStorage.setOrCreate('webDocKey', 'help');
               AppStorage.setOrCreate('webReturn', 'settings');
@@ -347,6 +355,7 @@ export struct SettingsPage {
               this.RowItem(PrinterText.CLEAR_CACHE, '', true)
             }
             .width('100%')
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.showClearDialog = true; })
 
             // 源码 i2_layout / i2_switch = I2SharedPreference.masterSwitch 总开关。
@@ -392,10 +401,12 @@ export struct SettingsPage {
                 .fontSize(14).layoutWeight(1).height(40)
                 .backgroundColor(ThemeHelper.cardBg(this.dark))
                 .fontColor(ThemeHelper.textSecondary(this.dark))
+                .clickEffect(LightStyle.clickEffect())
                 .onClick(() => { this.showClearDialog = false; })
               Button(PrinterText.TOAST4_YES)
                 .fontSize(14).layoutWeight(1).height(40)
                 .backgroundColor(ThemeHelper.accent(this.dark))
+                .clickEffect(LightStyle.clickEffect())
                 .onClick(() => { this.clearCache(); })
             }.width('100%')
           }

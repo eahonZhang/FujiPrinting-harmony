@@ -4,6 +4,7 @@ import { PrinterText } from '../utils/PrinterErrors';
 import { PrinterDiscovery, FoundPrinter } from '../utils/PrinterDiscovery';
 import { common } from '@kit.AbilityKit';
 import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 /**
  * 添加打印机（Wi-Fi 列表切换）页 —— 严格对齐安卓 AddPrinterActivity（549 行）。
@@ -104,6 +105,7 @@ export struct AddPrinterPage {
             .layoutWeight(1)
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => {
               // 源码 :180-184 current_wifi_name → dialogCurrentConn(toast68)
               this.dialogCurrent = true;
@@ -129,6 +131,7 @@ export struct AddPrinterPage {
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
+              .clickEffect(LightStyle.clickEffect())
               .onClick(() => { this.dialogIdx = i; })
           }, (p: FoundPrinter) => (p.ssid ?? p.name))
         }.width('100%')
@@ -145,10 +148,12 @@ export struct AddPrinterPage {
               .fontSize(14).layoutWeight(1).height(38)
               .backgroundColor(ThemeHelper.cardBg(this.dark))
               .fontColor(ThemeHelper.textSecondary(this.dark))
+              .clickEffect(LightStyle.clickEffect())
               .onClick(() => { this.dialogIdx = -1; this.dialogCurrent = false; })
             Button(PrinterText.TOAST37_ADD)
               .fontSize(14).layoutWeight(1).height(38)
               .backgroundColor(ThemeHelper.accent(this.dark))
+              .clickEffect(LightStyle.clickEffect())
               .onClick(() => { void this.confirmAdd(); })
           }.width('100%')
         }

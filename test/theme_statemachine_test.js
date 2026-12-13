@@ -482,5 +482,24 @@ check('W7 ProfilePage 通用设置说明不再提"使用帮助"',
   /通用设置：消息通知、光感强度、清理缓存、开源许可与协议文档/.test(profileSrc)
   && !/通用设置[^\n]*使用帮助/.test(profileSrc));
 
+console.log('\n=== X. 全站交互按压光感（clickEffect 拉满）===');
+const lightSrc = fs.readFileSync(path.join(ROOT, 'entry/src/main/ets/utils/LightStyle.ets'), 'utf8');
+const allEts = [];
+function walk(dir) { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith('.ets')) allEts.push(p); } }
+walk(path.join(ROOT, 'entry/src/main/ets'));
+const ceTotal = allEts.reduce((n, p) => n + (fs.readFileSync(p, 'utf8').match(/\.clickEffect\(LightStyle\.clickEffect\(\)\)/g) || []).length, 0);
+const ceFiles = allEts.filter(p => fs.readFileSync(p, 'utf8').includes('.clickEffect(LightStyle.clickEffect())')).length;
+check('X1 LightStyle.clickEffect 工厂按四档强度映射（weak 关闭）',
+  /static clickEffect\(level: string = LightStyle\.levelNow\(\)\): ClickEffect \| null/.test(lightSrc)
+  && /LEVEL_WEAK[\s\S]{0,40}?return null/.test(lightSrc)
+  && /LEVEL_HIGH[\s\S]{0,60}?HEAVY/.test(lightSrc)
+  && /LEVEL_BALANCED[\s\S]{0,60}?MIDDLE/.test(lightSrc)
+  && /ClickEffectLevel\.LIGHT/.test(lightSrc));
+check('X2 全站交互按压光感覆盖（>=120 处、>=25 文件）',
+  ceTotal >= 120 && ceFiles >= 25, `处数=${ceTotal} 文件数=${ceFiles}`);
+check('X3 所有可点击 onClick 均先挂 clickEffect（按压反馈不遗漏）',
+  allEts.filter(p => fs.readFileSync(p, 'utf8').includes('.onClick('))
+    .every(p => fs.readFileSync(p, 'utf8').includes('.clickEffect(LightStyle.clickEffect())')));
+
 console.log('\n=== 结果: ' + pass + ' PASS / ' + fail + ' FAIL ===');
 process.exit(fail === 0 ? 0 : 1);

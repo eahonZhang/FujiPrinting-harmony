@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { PermissionHelper } from '../utils/PermissionHelper';
 import { ThemeHelper } from '../utils/ThemeHelper';
+import { LightStyle } from '../utils/LightStyle';
 
 /**
  * 模拟安卓版「发现附近设备」权限说明弹窗。
@@ -46,6 +47,7 @@ export struct NearbyPermissionDialog {
           .backgroundColor(ThemeHelper.chipBg(this.dark))
           .layoutWeight(1)
           .height(44)
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => {
             AppStorage.setOrCreate('permGranted', false);
             this.controller?.close();
@@ -58,6 +60,7 @@ export struct NearbyPermissionDialog {
           .backgroundColor(ThemeHelper.accent(this.dark))
           .layoutWeight(1)
           .height(44)
+          .clickEffect(LightStyle.clickEffect())
           .onClick(async () => {
             const ctx = this.context;
             let granted: boolean = false;

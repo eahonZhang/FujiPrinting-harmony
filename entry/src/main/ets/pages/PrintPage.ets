@@ -13,6 +13,7 @@ import { PrinterText, isPaperJamError } from '../utils/PrinterErrors';
 import { I2Switch } from '../utils/I2Switch';
 import { AmbientLight } from '../components/AmbientLight';
 import { ImmersiveHelper } from '../utils/ImmersiveHelper';
+import { LightStyle } from '../utils/LightStyle';
 
 const TAG: string = 'PrintPage';
 const DOMAIN: number = 0x0000;
@@ -561,6 +562,7 @@ export struct PrintPage {
         .height(112)
         .objectFit(ImageFit.Cover)
         .borderRadius(6)
+        .clickEffect(LightStyle.clickEffect())
         .onClick(() => { this.openEditor(index); })
       if (item.edited) {
         Text('已编辑')
@@ -580,6 +582,7 @@ export struct PrintPage {
           .textAlign(TextAlign.Center)
           .backgroundColor('#99000000')
           .borderRadius(9)
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.removePhoto(index); })
       }
     }
@@ -622,6 +625,7 @@ export struct PrintPage {
       .borderRadius(12)
       // 所在容器为 FlexWrap.Wrap（无 space 参数），由子项自带间距，避免换行后 chip 贴在一起
       .margin({ right: 6, bottom: 6 })
+      .clickEffect(LightStyle.clickEffect())
       .onClick(() => { $$.onTap(); })
   }
 
@@ -650,6 +654,7 @@ export struct PrintPage {
           Text(this.readingStatus ? '读取中…' : '刷新')
             .fontSize(12)
             .fontColor(ThemeHelper.accent(this.dark))
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.refreshStatus(); })
         }
         .width('100%')
@@ -724,6 +729,7 @@ export struct PrintPage {
         .justifyContent(FlexAlign.Center)
         .backgroundColor(ThemeHelper.subtleBg(this.dark))
         .borderRadius(10)
+        .clickEffect(LightStyle.clickEffect())
         .onClick(() => { this.openPicker(); })
       } else {
         Scroll() {
@@ -750,6 +756,7 @@ export struct PrintPage {
           .borderRadius(18)
           .layoutWeight(1)
           .enabled(this.phase !== 'printing' && this.phase !== 'converting')
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.openPicker(); })
         // 独立打印预览页入口（对齐源码 PrintPreViewActivity：编辑后进入多图浏览再打印）
         Button('预览')
@@ -761,6 +768,7 @@ export struct PrintPage {
           .borderRadius(18)
           .layoutWeight(1)
           .enabled(this.photos.length > 0 && this.phase !== 'printing' && this.phase !== 'converting')
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => {
             // 主链打印预览：返回仍回打印确认页（源码 PrintPreViewActivity finish 回来源页）
             AppStorage.setOrCreate('previewBackPage', 'print');
@@ -774,6 +782,7 @@ export struct PrintPage {
           .borderRadius(18)
           .layoutWeight(1)
           .enabled(this.photos.length > 0 && this.phase !== 'printing' && this.phase !== 'converting')
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => {
             this.photos = [];
             this.phase = 'idle';
@@ -788,9 +797,11 @@ export struct PrintPage {
         Text('份数').fontSize(13).fontColor(ThemeHelper.textSecondary(this.dark)).margin({ right: 10, bottom: 6 })
         Row({ space: 12 }) {
           Text('−').fontSize(20).fontColor(ThemeHelper.textSecondary(this.dark))
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { if (this.copies > 1 && this.phase !== 'printing') this.copies--; })
           Text(`${this.copies}`).fontSize(16).fontColor(ThemeHelper.textPrimary(this.dark))
           Text('+').fontSize(20).fontColor(ThemeHelper.textSecondary(this.dark))
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { if (this.copies < 20 && this.phase !== 'printing') this.copies++; })
         }
         .margin({ right: 18, bottom: 6 })
@@ -811,6 +822,7 @@ export struct PrintPage {
           .fontSize(12)
           .fontColor(this.dateStampMode === 'off' ? ThemeHelper.textHint(this.dark) : ThemeHelper.accent(this.dark))
           .margin({ left: 12, bottom: 6 })
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => {
             if (this.dateStampMode === 'off') {
               this.dateStampMode = 'date';
@@ -875,6 +887,7 @@ export struct PrintPage {
             .backgroundColor(ThemeHelper.cardBg(this.dark))
             .height(30)
             .borderRadius(15)
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.cancelPrint(); })
         }
       }
@@ -895,6 +908,7 @@ export struct PrintPage {
         .borderRadius(22)
         .enabled(this.phase !== 'printing' && this.phase !== 'converting' && this.photos.length > 0)
         .margin({ bottom: 20 })
+        .clickEffect(LightStyle.clickEffect())
         .onClick(() => { this.doPrint(); })
     }
     .width('100%')

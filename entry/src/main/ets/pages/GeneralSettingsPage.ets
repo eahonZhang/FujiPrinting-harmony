@@ -318,6 +318,7 @@ export struct GeneralSettingsPage {
           .width('100%')
           .padding({ top: 14, bottom: 14 })
           .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.pickLightLevel(); })
 
           // 清理缓存：动态值内联
@@ -342,6 +343,7 @@ export struct GeneralSettingsPage {
           .width('100%')
           .padding({ top: 14, bottom: 14 })
           .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.clearCache(); })
 
           // #debug-ui-begin （正式包构建脚本会剥离本标记到 #debug-ui-end 之间的全部内容）
@@ -371,18 +373,21 @@ export struct GeneralSettingsPage {
             .width('100%')
             .padding({ top: 14, bottom: 14 })
             .border({ width: { bottom: 0.5 }, color: ThemeHelper.divider(this.dark) })
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.exportLog(); })
 
             Row() {
               this.RowItem('保存日志为文件', '长日志另存为 txt，便于发送与留存', true)
             }
             .width('100%')
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.saveLogToFile(); })
 
             Row() {
               this.RowItem('清空调试日志', '删除已记录的日志内容', true)
             }
             .width('100%')
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.clearLog(); })
           }
           // #debug-ui-end
@@ -395,6 +400,7 @@ export struct GeneralSettingsPage {
             this.RowItem('开源许可与声明', '', true)
           }
           .width('100%')
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.openDoc('license'); })
 
           Column({ space: 6 }) {
@@ -407,18 +413,23 @@ export struct GeneralSettingsPage {
             // 源码 MainActivity:1225-1266 六个文档入口（逐字标题，逐条对应 assets HTML）
             Text(PrinterText.PRIVACY)
               .fontSize(12).fontColor(ThemeHelper.linkColor(this.dark)).lineHeight(20)
+              .clickEffect(LightStyle.clickEffect())
               .onClick(() => { this.openDoc('privacy'); })
             Text(PrinterText.SERVICE_PRIVACY_ABSTRACT)
               .fontSize(12).fontColor(ThemeHelper.linkColor(this.dark)).lineHeight(20)
+              .clickEffect(LightStyle.clickEffect())
               .onClick(() => { this.openDoc('servicePrivacyAbstract'); })
             Text(PrinterText.APPENDIX1)
               .fontSize(12).fontColor(ThemeHelper.linkColor(this.dark)).lineHeight(20)
+              .clickEffect(LightStyle.clickEffect())
               .onClick(() => { this.openDoc('appendix1'); })
             Text(PrinterText.APPENDIX3)
               .fontSize(12).fontColor(ThemeHelper.linkColor(this.dark)).lineHeight(20)
+              .clickEffect(LightStyle.clickEffect())
               .onClick(() => { this.openDoc('appendix3'); })
             Text(PrinterText.SERVICE)
               .fontSize(12).fontColor(ThemeHelper.linkColor(this.dark)).lineHeight(20)
+              .clickEffect(LightStyle.clickEffect())
               .onClick(() => { this.openDoc('service'); })
             // 使用帮助：统一在「打印设置」页入口，本页文档链接区只列法律/协议类文档
           }

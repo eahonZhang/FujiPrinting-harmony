@@ -5,6 +5,7 @@ import { CROP_PRESETS, CropPreset, EditOptions, FilterPreset, FILTER_PRESETS, Im
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { NavBar } from '../components/NavBar';
 import { PrinterText } from '../utils/PrinterErrors';
+import { LightStyle } from '../utils/LightStyle';
 
 const TAG: string = 'PhotoEditPage';
 const DOMAIN: number = 0x0000;
@@ -256,6 +257,7 @@ export struct PhotoEditPage {
       .padding({ left: 14, right: 14, top: 7, bottom: 7 })
       .backgroundColor(this.tab === id ? ThemeHelper.accentSoftBg(this.dark) : ThemeHelper.cardBg(this.dark))
       .borderRadius(15)
+      .clickEffect(LightStyle.clickEffect())
       .onClick(() => {
         this.tab = id;
       })
@@ -270,6 +272,7 @@ export struct PhotoEditPage {
       .backgroundColor(active ? ThemeHelper.accentSoftBg(this.dark) : ThemeHelper.cardBg(this.dark))
       .border({ width: 1, color: active ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark) })
       .borderRadius(14)
+      .clickEffect(LightStyle.clickEffect())
       .onClick(() => {
         onTap();
       })
@@ -370,6 +373,7 @@ export struct PhotoEditPage {
               .fontSize(11)
               .fontColor(this.opt.filter === f.id ? ThemeHelper.accent(this.dark) : ThemeHelper.textSecondary(this.dark))
           }
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => {
             this.apply((o: EditOptions) => {
               o.filter = f.id;
@@ -536,6 +540,7 @@ export struct PhotoEditPage {
               .margin({ right: 6, bottom: 4 })
               .backgroundColor(ThemeHelper.cardBg(this.dark))
               .borderRadius(10)
+              .clickEffect(LightStyle.clickEffect())
               .onClick(() => { this.onSideAction(label); })
           }, (label: string) => label)
         }

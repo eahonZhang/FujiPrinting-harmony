@@ -6,6 +6,7 @@ import { PrinterText } from '../utils/PrinterErrors';
 import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 import { ImageUtil, TargetSize } from '../utils/ImageUtil';
 import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 /**
  * 拼图编辑页 —— 严格对齐安卓 PuzzlueActivity(672 行) / PuzzlueHalfActivity(665 行)。
@@ -199,6 +200,7 @@ export struct PuzzleEditPage {
         Text(PrinterText.PREVIEW_ENLARGE)
           .layoutWeight(1).textAlign(TextAlign.Center).fontSize(14).fontColor(Color.White)
           .padding({ top: 12, bottom: 12 }).backgroundColor(ThemeHelper.divider(this.dark))
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => {
             if (this.selectedIndex < 0) {
               ImmersiveHelper.showToast(PrinterText.TOAST_SELECT_ZOOM_IN);
@@ -213,6 +215,7 @@ export struct PuzzleEditPage {
         Text(PrinterText.PREVIEW_NARROW)
           .layoutWeight(1).textAlign(TextAlign.Center).fontSize(14).fontColor(Color.White)
           .padding({ top: 12, bottom: 12 }).backgroundColor(ThemeHelper.divider(this.dark))
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => {
             if (this.selectedIndex < 0) {
               ImmersiveHelper.showToast(PrinterText.TOAST_SELECT_ZOOM_OUT);
@@ -227,10 +230,12 @@ export struct PuzzleEditPage {
         Text(PrinterText.PREVIEW_REPLACE)
           .layoutWeight(1).textAlign(TextAlign.Center).fontSize(14).fontColor(Color.White)
           .padding({ top: 12, bottom: 12 }).backgroundColor(ThemeHelper.divider(this.dark))
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.replaceSelected(); })
         Text(PrinterText.PREVIEW_ROTATE)
           .layoutWeight(1).textAlign(TextAlign.Center).fontSize(14).fontColor(Color.White)
           .padding({ top: 12, bottom: 12 }).backgroundColor(ThemeHelper.divider(this.dark))
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => {
             if (this.selectedIndex < 0) {
               ImmersiveHelper.showToast(PrinterText.TOAST_SELECT_PHOTO);
@@ -254,6 +259,7 @@ export struct PuzzleEditPage {
                   width: this.selectedIndex === idx ? 2 : 0.5,
                   color: this.selectedIndex === idx ? ThemeHelper.accent(this.dark) : ThemeHelper.divider(this.dark)
                 })
+                .clickEffect(LightStyle.clickEffect())
                 .onClick(() => { this.selectedIndex = idx; })
             }
           }, (uri: string, idx: number) => `${idx}_${uri}`)

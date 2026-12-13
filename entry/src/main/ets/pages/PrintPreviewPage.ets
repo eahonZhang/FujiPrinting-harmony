@@ -3,6 +3,7 @@ import { NavBar } from '../components/NavBar';
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
 import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 /**
  * 打印预览页 —— 对齐安卓 PrintPreViewActivity（148 行）。
@@ -100,6 +101,7 @@ export struct PrintPreviewPage {
               .width(56)
               .height(80)
               .textAlign(TextAlign.Center)
+              .clickEffect(LightStyle.clickEffect())
               .onClick(() => this.goPrev())
 
             Blank()
@@ -110,6 +112,7 @@ export struct PrintPreviewPage {
               .width(56)
               .height(80)
               .textAlign(TextAlign.Center)
+              .clickEffect(LightStyle.clickEffect())
               .onClick(() => this.goNext())
           }
           .width('92%')

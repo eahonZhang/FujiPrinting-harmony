@@ -6,6 +6,7 @@ import { HdsSceneController, HdsVisualComponent } from '@kit.UIDesignKit';
 import { NavBar } from '../components/NavBar';
 import { PrinterText } from '../utils/PrinterErrors';
 import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 /**
  * 机型选择页：还原安卓版第一屏。
@@ -101,6 +102,7 @@ export struct ModelSelectPage {
           .translate({ x: 92, y: -78 })
         }
       }
+      .clickEffect(LightStyle.clickEffect())
       .onClick(() => { this.selectedModel = name; })
 
       Text(name)
@@ -108,6 +110,7 @@ export struct ModelSelectPage {
         .fontWeight(this.isSelected(name) ? FontWeight.Bold : FontWeight.Medium)
         .fontColor(this.isSelected(name) ? ThemeHelper.accent(this.dark) : ThemeHelper.textPrimary(this.dark))
         .margin({ top: 8, bottom: 10 })
+        .clickEffect(LightStyle.clickEffect())
         .onClick(() => { this.selectedModel = name; })
 
       this.ColorDots(colors, activeColor)
@@ -125,6 +128,7 @@ export struct ModelSelectPage {
       ? { radius: 18, color: this.dark ? '#66FF5A67' : '#55E60012', offsetY: 4 }
       : { radius: 8, color: this.dark ? '#33000000' : '#14000000', offsetY: 2 })
     .animation({ duration: 300, curve: Curve.Friction })
+    .clickEffect(LightStyle.clickEffect())
     .onClick(() => {
       animateTo({ duration: 300, curve: Curve.Friction }, () => {
         this.selectedModel = name;
@@ -188,6 +192,7 @@ export struct ModelSelectPage {
           .height(44)
           .borderRadius(22)
           .shadow({ radius: 16, color: this.dark ? '#66FF5A67' : '#55E60012', offsetY: 4 })
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.confirm(); })
         // HDS 双边缘流光（不吞点击）
         if (this.flowController) {

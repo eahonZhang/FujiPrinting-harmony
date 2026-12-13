@@ -144,6 +144,7 @@ export struct CleanModePage {
             .layoutWeight(1)
             .height(45)
             .backgroundColor(ThemeHelper.accent(this.dark))
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.previous(); })
         }
         Button(this.errorMode ? PrinterText.DETERMINE : PrinterText.NEXT_STEP)
@@ -152,6 +153,7 @@ export struct CleanModePage {
           .height(45)
           .backgroundColor(ThemeHelper.accent(this.dark))
           .enabled(this.step !== 5 || this.errorMode)
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { void this.next(); })
       }
       .width('100%')

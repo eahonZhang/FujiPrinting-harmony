@@ -2,6 +2,7 @@ import { NavBar } from '../components/NavBar';
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
 import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 /**
  * 证件照换背景页 —— 对齐安卓 IdPhotoReplaceBackActivity。
@@ -89,6 +90,7 @@ export struct IdPhotoBackgroundPage {
               .fontSize(12)
               .fontColor(this.selectedBgColor === opt.color ? ThemeHelper.accent(this.dark) : ThemeHelper.textHint(this.dark))
           }
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.selectedBgColor = opt.color; })
         }, (opt: BgOption) => opt.label)
       }

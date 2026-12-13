@@ -118,6 +118,7 @@ export struct AddDatePage {
     }
     .width('100%')
     .padding({ left: 16, right: 14, top: 14, bottom: 10 })
+    .clickEffect(LightStyle.clickEffect())
     .onClick(() => { this.pick(which); })
   }
 
@@ -141,6 +142,7 @@ export struct AddDatePage {
       .shadow(this.dateFormat === value
         ? { radius: LightStyle.shadowRadius(this.lightLevel), color: LightStyle.selectedGlow(this.dark, this.lightLevel), offsetX: 0, offsetY: 3 }
         : { radius: 2, color: '#0A000000', offsetX: 0, offsetY: 1 })
+      .clickEffect(LightStyle.clickEffect())
       .onClick(() => { this.dateFormat = value; })
   }
 
@@ -186,6 +188,7 @@ export struct AddDatePage {
     .shadow(this.datePosition === id
       ? { radius: LightStyle.shadowRadius(this.lightLevel), color: LightStyle.selectedGlow(this.dark, this.lightLevel), offsetX: 0, offsetY: 4 }
       : { radius: 2, color: '#0A000000', offsetX: 0, offsetY: 1 })
+    .clickEffect(LightStyle.clickEffect())
     .onClick(() => { this.datePosition = id; })
   }
 
@@ -217,6 +220,7 @@ export struct AddDatePage {
     }
     .layoutWeight(1)
     .padding({ top: 8, bottom: 8 })
+    .clickEffect(LightStyle.clickEffect())
     .onClick(() => { this.dateColor = id; })
   }
 

@@ -8,6 +8,7 @@ import { ImageUtil, TargetSize } from '../utils/ImageUtil';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { NavBar } from '../components/NavBar';
 import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 const TAG: string = 'PrintAlbumPage';
 const DOMAIN: number = 0x0000;
@@ -273,6 +274,7 @@ export struct PrintAlbumPage {
       }
       .width('100%')
       .aspectRatio(1)
+      .clickEffect(LightStyle.clickEffect())
       .onClick(() => {
         this.previewItem = entry.item;
         this.openFull(entry.item);
@@ -324,6 +326,7 @@ export struct PrintAlbumPage {
           Text('重试')
             .fontSize(12)
             .fontColor(ThemeHelper.accent(this.dark))
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.load(); })
         }
         .width('88%')
@@ -371,6 +374,7 @@ export struct PrintAlbumPage {
             Text('关闭')
               .fontSize(14)
               .fontColor(Color.White)
+              .clickEffect(LightStyle.clickEffect())
               .onClick(() => { this.releasePreview(); })
           }
           .width('100%')
@@ -394,6 +398,7 @@ export struct PrintAlbumPage {
               .borderRadius(21)
               .layoutWeight(1)
               .enabled(!this.printing)
+              .clickEffect(LightStyle.clickEffect())
               .onClick(() => { this.printFull(); })
           }
           .width('88%')

@@ -4,6 +4,7 @@ import { PrinterText } from '../utils/PrinterErrors';
 import { common, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 /**
  * 连接打印机（跳手机系统 Wi-Fi 设置）页 —— 严格对齐安卓 PrinterWifiJumpActivity（79 行）。
@@ -67,6 +68,7 @@ export struct WifiJumpPage {
       .backgroundColor(ThemeHelper.cardBg(this.dark))
       .borderRadius(8)
       .margin({ left: 12, right: 12, top: 12 })
+      .clickEffect(LightStyle.clickEffect())
       .onClick(() => { void this.jump(); })
     }
     .width('100%')

@@ -4,6 +4,7 @@ import { PrinterText } from '../utils/PrinterErrors';
 import { common } from '@kit.AbilityKit';
 import { EditOptions, FilterPreset, FILTER_PRESETS, ImageEditor, RgbaImage } from '../utils/ImageEditor';
 import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 /**
  * 模板打印链的图片编辑页 —— 严格对齐安卓 TemplateAlbumEditActivity（1036 行）。
@@ -159,6 +160,7 @@ export struct TemplateEditPage {
               .margin({ right: 6, bottom: 6 })
               .backgroundColor(ThemeHelper.cardBg(this.dark))
               .borderRadius(14)
+              .clickEffect(LightStyle.clickEffect())
               .onClick(() => {
                 this.opt.filter = f.id; this.opt = this.opt.clone(); this.edited = true;
               })
@@ -184,6 +186,7 @@ export struct TemplateEditPage {
           Text(`${PrinterText.TEXT_FONT_LABEL} ${this.fontIdx + 1}`)
             .fontSize(12)
             .fontColor(ThemeHelper.accent(this.dark))
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.fontIdx = (this.fontIdx + 1) % 3; this.edited = true; })
           Blank()
           Text(PrinterText.TEXT_COLOR).fontSize(12).fontColor(ThemeHelper.textSecondary(this.dark))
@@ -192,6 +195,7 @@ export struct TemplateEditPage {
               .width(22).height(22).borderRadius(11)
               .backgroundColor(c)
               .border({ width: this.colorIdx === i ? 2 : 0, color: ThemeHelper.accent(this.dark) })
+              .clickEffect(LightStyle.clickEffect())
               .onClick(() => { this.colorIdx = i; this.edited = true; })
           }, (c: string) => c)
         }.width('100%')
@@ -217,6 +221,7 @@ export struct TemplateEditPage {
           Button(PrinterText.RESET)
             .fontSize(11).height(30).backgroundColor(ThemeHelper.cardBg(this.dark))
             .fontColor(ThemeHelper.textSecondary(this.dark))
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.reset(); })
         }.width(50).height('100%').justifyContent(FlexAlign.End).padding({ bottom: 10 })
 
@@ -240,14 +245,17 @@ export struct TemplateEditPage {
         Column({ space: 8 }) {
           Button('‹').fontSize(20).height(32).backgroundColor(Color.Transparent)
             .fontColor(ThemeHelper.textSecondary(this.dark))
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.move(-1); })
           Button('›').fontSize(20).height(32).backgroundColor(Color.Transparent)
             .fontColor(ThemeHelper.textSecondary(this.dark))
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.move(1); })
           Blank()
           Button(PrinterText.SAVE)
             .fontSize(11).height(30).backgroundColor(ThemeHelper.cardBg(this.dark))
             .fontColor(ThemeHelper.textSecondary(this.dark))
+            .clickEffect(LightStyle.clickEffect())
             .onClick(() => { void this.save(); })
         }.width(50).height('100%').justifyContent(FlexAlign.End).padding({ bottom: 10 })
       }
@@ -267,16 +275,19 @@ export struct TemplateEditPage {
           .fontSize(14)
           .fontColor(this.tab === 0 ? ThemeHelper.accent(this.dark) : ThemeHelper.textSecondary(this.dark))
           .layoutWeight(1).textAlign(TextAlign.Center)
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.tab = 0; })
         Text(PrinterText.FILTER)
           .fontSize(14)
           .fontColor(this.tab === 1 ? ThemeHelper.accent(this.dark) : ThemeHelper.textSecondary(this.dark))
           .layoutWeight(1).textAlign(TextAlign.Center)
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.tab = 1; })
         Text(PrinterText.ADD_TEXT)
           .fontSize(14)
           .fontColor(this.tab === 2 ? ThemeHelper.accent(this.dark) : ThemeHelper.textSecondary(this.dark))
           .layoutWeight(1).textAlign(TextAlign.Center)
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.tab = 2; })
       }.width('100%').height(48).backgroundColor(ThemeHelper.cardBg(this.dark))
 

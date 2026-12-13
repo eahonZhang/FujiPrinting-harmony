@@ -109,6 +109,25 @@ export class LightStyle {
       : LightStyle.tint('E60012', 0.08 + 0.08 * i);
   }
 
+  /**
+   * 统一的点击按压光感参数（对齐鸿蒙 ArkUI 通用 .clickEffect，API10+ 无权限）。
+   * 按四档强度映射 ClickEffectLevel：high→HEAVY、balanced→MIDDLE、adaptive→LIGHT、weak→null(关闭)。
+   * 所有可点击组件共用此工厂，保证"每次交互都有反馈"且随强度设置真实变化。
+   * @returns 点击效果对象；weak 档返回 null（ArkUI 用 null 关闭点击反馈）。
+   */
+  static clickEffect(level: string = LightStyle.levelNow()): ClickEffect | null {
+    if (level === LightStyle.LEVEL_WEAK) {
+      return null;
+    }
+    if (level === LightStyle.LEVEL_HIGH) {
+      return { level: ClickEffectLevel.HEAVY, scale: 0.95 };
+    }
+    if (level === LightStyle.LEVEL_BALANCED) {
+      return { level: ClickEffectLevel.MIDDLE, scale: 0.95 };
+    }
+    return { level: ClickEffectLevel.LIGHT, scale: 0.90 };
+  }
+
   /** 卡片阴影半径 / 毛玻璃半径 / 光层整体透明度 */
   static shadowRadius(level: string): number {
     return Math.round(6 + 14 * LightStyle.intensity(level));

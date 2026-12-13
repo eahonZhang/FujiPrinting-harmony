@@ -2,6 +2,7 @@ import { NavBar } from '../components/NavBar';
 import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
 import { AmbientLight } from '../components/AmbientLight';
+import { LightStyle } from '../utils/LightStyle';
 
 /**
  * 证件照排版预览页 —— 对齐安卓 LayoutPreviewActivity。
@@ -97,14 +98,17 @@ export struct IdLayoutPreviewPage {
         Text(PrinterText.PREVIEW_ENLARGE)
           .layoutWeight(1).textAlign(TextAlign.Center).fontSize(14).fontColor(Color.White)
           .padding({ top: 12, bottom: 12 }).backgroundColor(ThemeHelper.divider(this.dark))
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { if (this.zoomScale < 2.0) this.zoomScale += 0.1; })
         Text(PrinterText.PREVIEW_NARROW)
           .layoutWeight(1).textAlign(TextAlign.Center).fontSize(14).fontColor(Color.White)
           .padding({ top: 12, bottom: 12 }).backgroundColor(ThemeHelper.divider(this.dark))
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { if (this.zoomScale > 0.6) this.zoomScale -= 0.1; })
         Text(PrinterText.PREVIEW_REPLACE)
           .layoutWeight(1).textAlign(TextAlign.Center).fontSize(14).fontColor(Color.White)
           .padding({ top: 12, bottom: 12 }).backgroundColor(ThemeHelper.divider(this.dark))
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => {
             AppStorage.setOrCreate('composeReturnPage', 'idLayoutPreview');
             this.currentPage = 'idBackground';
@@ -112,6 +116,7 @@ export struct IdLayoutPreviewPage {
         Text(PrinterText.PREVIEW_ROTATE)
           .layoutWeight(1).textAlign(TextAlign.Center).fontSize(14).fontColor(Color.White)
           .padding({ top: 12, bottom: 12 }).backgroundColor(ThemeHelper.divider(this.dark))
+          .clickEffect(LightStyle.clickEffect())
           .onClick(() => { this.rotation = (this.rotation + 90) % 360; })
       }
       .width('100%')

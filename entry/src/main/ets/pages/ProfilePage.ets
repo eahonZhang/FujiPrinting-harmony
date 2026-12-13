@@ -89,6 +89,7 @@ export struct ProfilePage {
           this.pressedMenu = '';
         }
       })
+      .clickEffect(LightStyle.clickEffect())
       .onClick(onClick)
       // 选中/按下时的光感流光（API 20+ 有 HDS 才显示，不吞点击）
       if (this.pressedMenu === key && this.flowController) {
