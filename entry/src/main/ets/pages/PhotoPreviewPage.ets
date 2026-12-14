@@ -54,7 +54,6 @@ export struct PhotoPreviewPage {
   @State correctionOn: boolean = false;
   @State copies: number = 1;
   @State explain: boolean = false;
-  @State statusText: string = '';
   @State busy: boolean = false;
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
 
@@ -98,13 +97,13 @@ export struct PhotoPreviewPage {
       }
       this.copies = this.copies - 1;
     }
-    this.statusText = '';
   }
 
   /** 源码 :238-260 photo_edit 按 classType 分流 */
   private goEdit(): void {
     if (this.pickedUris.length === 0) {
-      this.statusText = PrinterText.TOAST_SELECT_PHOTO;
+      // 源码 PhotoPreviewActivity:252 toast8（未选图）走 ToastUtil 自动消失
+      ImmersiveHelper.showToast(PrinterText.TOAST_SELECT_PHOTO);
       return;
     }
     AppStorage.setOrCreate('editReturnPage', 'photoPreview');
@@ -120,7 +119,8 @@ export struct PhotoPreviewPage {
     if (this.busy) return;
     const uri = this.uri();
     if (uri.length === 0) {
-      this.statusText = PrinterText.TOAST_SELECT_PHOTO;
+      // 源码 PhotoPreviewActivity:318 toast8（未选图）走 ToastUtil 自动消失
+      ImmersiveHelper.showToast(PrinterText.TOAST_SELECT_PHOTO);
       return;
     }
     this.busy = true;
@@ -153,7 +153,8 @@ export struct PhotoPreviewPage {
         this.currentPage = 'preview';
       }
     } catch (e) {
-      this.statusText = PrinterText.IMAGE_PROCESSING_FAILURE;
+      // 源码 PhotoPreviewActivity:345 image_processing_failure 走 ToastUtil 自动消失
+      ImmersiveHelper.showToast(PrinterText.IMAGE_PROCESSING_FAILURE);
     } finally {
       this.busy = false;
     }
@@ -234,11 +235,6 @@ export struct PhotoPreviewPage {
             .clickEffect(LightStyle.clickEffect())
             .onClick(() => { this.changeCopies(1); })
         }.width('100%').justifyContent(FlexAlign.Center).padding({ bottom: 16 })
-      }
-
-      if (this.statusText.length > 0) {
-        Text(this.statusText).fontSize(13).fontColor(ThemeHelper.accent(this.dark))
-          .padding({ left: 12, right: 12, bottom: 12 }).maxLines(2)
       }
     }
     .width('100%')

@@ -10,6 +10,7 @@ import { ImageUtil, TargetSize } from '../utils/ImageUtil';
 import { ImageEditor } from '../utils/ImageEditor';
 import { DebugLog } from '../utils/DebugLog';
 import { LightStyle } from '../utils/LightStyle';
+import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 
 /**
  * 模板打印链：模板选择 / 贴图页 —— 严格对齐安卓 StencilPrintingActivity（653 行）。
@@ -93,7 +94,8 @@ export struct StencilSelectPage {
     // 模板图片未入库属有据边界：模板清单为空时仍可贴图/打印，绝不能误报照片资源出错。
     // 真机问题：选好照片进模板打印却因 rawfile/template 缺失恒弹此错，误导"重新选择图片"。
     if (this.pickedUris.length === 0) {
-      this.statusText = PrinterText.TOAST60_IMAGE_ERROR;
+      // 源码 StencilPrintingActivity:83 toast60 走 ToastUtil 自动消失
+      ImmersiveHelper.showToast(PrinterText.TOAST60_IMAGE_ERROR);
     }
     const flags: boolean[] = [];
     for (let i = 0; i < this.pickedUris.length; i++) {
@@ -171,7 +173,8 @@ export struct StencilSelectPage {
   /** 源码 :347-364 edit_cancel_text */
   private reset(): void {
     if (!this.edited) {
-      this.statusText = PrinterText.PHOTO_EDIT_PLEASE;
+      // 源码 StencilPrintingActivity:349 photo_edit_please 走 ToastUtil
+      ImmersiveHelper.showToast(PrinterText.PHOTO_EDIT_PLEASE);
       return;
     }
     this.edited = false;
@@ -183,7 +186,8 @@ export struct StencilSelectPage {
     const n = this.pickedUris.length;
     if (n === 0) return;
     if (this.edited || !this.savedFlags[this.pos]) {
-      this.statusText = PrinterText.PHOTO_SAVE_PLEASE;
+      // 源码 StencilPrintingActivity:370/374 photo_save_please 走 ToastUtil
+      ImmersiveHelper.showToast(PrinterText.PHOTO_SAVE_PLEASE);
       return;
     }
     this.pos = (this.pos + delta + n) % n;
@@ -199,12 +203,14 @@ export struct StencilSelectPage {
       return;
     }
     if (this.templatePath.length === 0) {
-      this.statusText = PrinterText.PHOTO_SELECT_TEMPLATE_PLEASE;
+      // 源码 StencilPrintingActivity:409 photo_select_template_please 走 ToastUtil
+      ImmersiveHelper.showToast(PrinterText.PHOTO_SELECT_TEMPLATE_PLEASE);
       return;
     }
     const uri = this.currentUri();
     if (uri.length === 0) {
-      this.statusText = PrinterText.TOAST60_IMAGE_ERROR;
+      // 源码 StencilPrintingActivity:83/112 toast60 走 ToastUtil
+      ImmersiveHelper.showToast(PrinterText.TOAST60_IMAGE_ERROR);
       return;
     }
     this.saving = true;
@@ -259,17 +265,20 @@ export struct StencilSelectPage {
   private next(): void {
     const n = this.pickedUris.length;
     if (n === 0 || !this.savedFlags[this.pos]) {
-      this.statusText = PrinterText.PHOTO_SAVE_PLEASE;
+      // 源码 StencilPrintingActivity:429/441 photo_save_please 走 ToastUtil
+      ImmersiveHelper.showToast(PrinterText.PHOTO_SAVE_PLEASE);
       return;
     }
     for (const f of this.savedFlags) {
       if (!f) {
-        this.statusText = n > 1 ? PrinterText.PHOTO_SAVE_ALL_PLEASE : PrinterText.PHOTO_SAVE_PLEASE;
+        // 源码 StencilPrintingActivity:433/437 photo_save_all_please / photo_save_please 走 ToastUtil
+        ImmersiveHelper.showToast(n > 1 ? PrinterText.PHOTO_SAVE_ALL_PLEASE : PrinterText.PHOTO_SAVE_PLEASE);
         return;
       }
     }
     if (this.edited) {
-      this.statusText = PrinterText.PHOTO_SAVE_PLEASE;
+      // 源码 StencilPrintingActivity:441 photo_save_please 走 ToastUtil
+      ImmersiveHelper.showToast(PrinterText.PHOTO_SAVE_PLEASE);
       return;
     }
     // StencilPreViewActivity 复用 activity_stencil_preview.xml 语义的 PrintPreviewPage

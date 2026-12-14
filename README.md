@@ -184,18 +184,17 @@ $env:DEVECO_SDK_HOME = "C:\Program Files\Huawei\DevEco Studio\sdk"
   --mode module -p module=entry@default -p product=default assembleHap --no-daemon
 ```
 
-- 构建默认 APP / release APP：
+- 构建 HAP（本项目只声明了 `default` product，`signingConfigs` 为空，产物一律为未签名 HAP）：
 
 ```powershell
-& "C:\Program Files\Huawei\DevEco Studio\tools\hvigor\bin\hvigorw.bat" assembleApp --no-daemon
 & "C:\Program Files\Huawei\DevEco Studio\tools\hvigor\bin\hvigorw.bat" `
-  --mode project -p product=release assembleApp --no-daemon
+  --mode module -p module=entry@default -p product=default assembleHap --no-daemon
 ```
 
-- 常用产物位置：调试 HAP 在 `entry/build/default/outputs/default/entry-default-signed.hap`，release APP 在 `build/outputs/release/legado-harmony-release-signed.app`。
-- release 构建依赖本机有效的签名证书、Profile 和 keystore，不要向仓库提交私钥/密码/个人绝对路径；`build`、`oh_modules` 等中间目录不应提交。
+- 常用产物位置：未签名 HAP 在 `entry/build/default/outputs/default/entry-default-unsigned.hap`；用 `./build.sh` 会在 `dist/` 生成带版本号+时间戳的副本。本项目不产出 signed HAP 或 `.app`，签名需按「三、手动签名未签名 HAP」自行完成。
+- 不要向仓库提交私钥/密码/个人绝对路径；`build`、`oh_modules` 等中间目录不应提交。
 
-> 若用 DevEco Studio：`File > Open` 打开工程，等 Sync 完成后 `Build > Build HAP(s)/APP(s) > Build HAP(s)`，产物路径相同。
+> 若用 DevEco Studio：`File > Open` 打开工程，等 Sync 完成后 `Build > Build HAP(s) > Build HAP(s)`，产物路径相同。
 
 ### 编译时修正的 API 兼容性问题（API 12 → 26）
 
@@ -287,7 +286,6 @@ $env:DEVECO_SDK_HOME = "C:\Program Files\Huawei\DevEco Studio\sdk"
 
 ## 六、可考虑的替代方案
 
-- **系统打印服务**：小俏印支持 AirPrint / 系统默认打印服务。鸿蒙若提供标准 IPP 打印框架，走系统打印可能是比参考安卓版实现私有协议更稳的路子。
 - **等待官方**：关注华为应用市场，看富士是否上架鸿蒙原生版。
 - **双机方案**：保留一台安卓设备跑官方 App。
 

@@ -8,6 +8,7 @@ import { NavBar } from '../components/NavBar';
 import { PrinterText } from '../utils/PrinterErrors';
 import { AmbientLight } from '../components/AmbientLight';
 import { LightStyle } from '../utils/LightStyle';
+import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 
 const TAG: string = 'ComposePage';
 const DOMAIN: number = 0x0000;
@@ -264,7 +265,8 @@ export struct ComposePage {
   async doComposeAndPrint(): Promise<void> {
     const lu = this.currentLayout();
     if (this.photos.length === 0) {
-      this.statusText = PrinterText.NO_SEL_PHOTO;
+      // 源码 PrintActivity:449 toast8（未选图）走 ToastUtil 自动消失
+      ImmersiveHelper.showToast(PrinterText.NO_SEL_PHOTO);
       return;
     }
     if (this.phase === 'printing' || this.phase === 'composing') {
@@ -288,7 +290,10 @@ export struct ComposePage {
     const jpeg = await ImageUtil.composeGridToJpeg(uris, lu.cols, lu.rows, target, 92, lu.fit, lu.gap, stamp, stampColor);
     if (!jpeg) {
       this.phase = 'error';
+      // 源码 PrintActivity:111 image_processing_failure 走 ToastUtil；鸿蒙 error 态 build 仍需
+      // 红色常驻错误文案（与 PrintPage 一致），否则 statusText 停在 PLEASE_WAIT 被染红误导用户。
       this.statusText = PrinterText.IMAGE_PROCESSING_FAILURE;
+      ImmersiveHelper.showToast(PrinterText.IMAGE_PROCESSING_FAILURE);
       return;
     }
 

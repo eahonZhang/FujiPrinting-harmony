@@ -289,6 +289,9 @@ export struct AlbumPickerPage {
         this.currentPage = this.pickerReturnPage;
       }
     } catch (err) {
+      // 源码 LocalAlbumActivity:225 permission_camera_tip 用 AppPermissionToast——占屏半高的
+      // 权限说明 Dialog，配套 onRequestPermissionsResult:270 hideToast() 关闭，不是短 Toast。
+      // 40 字长文案用短 Toast 会显示不全，故保留常驻 hint（对齐源码"权限说明需持续可见"语义）。
       this.hint = PrinterText.PERMISSION_CAMERA_TIP;
       hilog.error(DOMAIN, TAG, `takePhoto failed: ${JSON.stringify(err)}`);
     }
@@ -297,7 +300,8 @@ export struct AlbumPickerPage {
   /** 源码 LocalAlbumActivity:256-263 memory_card */
   private openMemoryCard(): void {
     if (!this.isConnected) {
-      this.hint = PrinterText.PRINTER_CONNECTION_STATE_OFF;
+      // 源码 LocalAlbumActivity:258 printer_connection_state_off 走 Toast.makeText(0) 自动消失
+      ImmersiveHelper.showToast(PrinterText.PRINTER_CONNECTION_STATE_OFF);
       return;
     }
     this.currentPage = 'printerAlbum';
@@ -335,7 +339,8 @@ export struct AlbumPickerPage {
 
   private done(): void {
     if (this.selected.length === 0) {
-      this.hint = PrinterText.NO_SEL_PHOTO;
+      // 源码 LocalAlbumDetailActivity:155 toast8（未选图）走 ToastUtil 自动消失
+      ImmersiveHelper.showToast(PrinterText.NO_SEL_PHOTO);
       return;
     }
     AppStorage.setOrCreate('pickedUris', this.selected.slice());

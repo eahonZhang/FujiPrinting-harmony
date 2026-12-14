@@ -431,7 +431,8 @@ export struct PrintPage {
 
   async doPrint(): Promise<void> {
     if (this.photos.length === 0) {
-      this.statusText = PrinterText.NO_SEL_PHOTO;
+      // 源码 PrintActivity:449 toast8（未选图）走 ToastUtil 自动消失
+      ImmersiveHelper.showToast(PrinterText.NO_SEL_PHOTO);
       return;
     }
     if (this.printStarting || this.phase === 'printing' || this.phase === 'converting') {

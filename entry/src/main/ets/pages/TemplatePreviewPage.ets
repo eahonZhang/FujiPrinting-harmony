@@ -6,6 +6,7 @@ import { common } from '@kit.AbilityKit';
 import { I2Switch } from '../utils/I2Switch';
 import { AmbientLight } from '../components/AmbientLight';
 import { LightStyle } from '../utils/LightStyle';
+import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 
 /**
  * 模板打印链的照片预览页 —— 严格对齐安卓 PhotoPreviewActivity（TemplatePrint 分支，546 行）。
@@ -37,7 +38,6 @@ export struct TemplatePreviewPage {
   @StorageLink('editedUri') editedUri: string = '';
   /** 源码 PhotoPreviewActivity:159-160 getTemplateModeSwitch（classType=TemplatePrint='4'） */
   @StorageLink('templateModeSwitch') templateAutoFix: boolean = false;
-  @State statusText: string = '';
   @State explain: boolean = false;
   @State busy: boolean = false;
   private context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
@@ -63,7 +63,8 @@ export struct TemplatePreviewPage {
     if (this.busy) return;
     const uri = this.currentUri();
     if (uri.length === 0) {
-      this.statusText = PrinterText.TOAST_SELECT_PHOTO;
+      // 源码 PhotoPreviewActivity:318 toast8（未选图）走 ToastUtil 自动消失，非常驻
+      ImmersiveHelper.showToast(PrinterText.TOAST_SELECT_PHOTO);
       return;
     }
     this.busy = true;
@@ -83,7 +84,8 @@ export struct TemplatePreviewPage {
       // 源码 gotoPrintActivity TemplatePrint → StencilPrintingActivity
       this.currentPage = 'stencilSelect';
     } catch (e) {
-      this.statusText = PrinterText.IMAGE_PROCESSING_FAILURE;
+      // 源码 PhotoPreviewActivity:345 image_processing_failure 走 ToastUtil 自动消失
+      ImmersiveHelper.showToast(PrinterText.IMAGE_PROCESSING_FAILURE);
     } finally {
       this.busy = false;
     }
@@ -167,14 +169,6 @@ export struct TemplatePreviewPage {
       .layoutWeight(1)
       .width('100%')
       .padding(8)
-
-      if (this.statusText.length > 0) {
-        Text(this.statusText)
-          .fontSize(13)
-          .fontColor(ThemeHelper.accent(this.dark))
-          .padding({ left: 12, right: 12, bottom: 12 })
-          .maxLines(2)
-      }
     }
     .width('100%')
     .height('100%')

@@ -339,5 +339,44 @@ check('AC6 模板编辑页 50dp 窄栏重置/保存改Text自绘（不再挤成.
   (rd('TemplateEditPage').match(/Text\(PrinterText\.(RESET|SAVE)\)\s*\n\s*\.fontSize\(11\)\.width\(46\)/g) || []).length === 2
   && !/Button\(PrinterText\.(RESET|SAVE)\)/.test(rd('TemplateEditPage')));
 
+console.log('\n--- AD. 二次全局排查：其余页面源码Toast提示改光感Toast（0.0.92/1.0.44）---');
+// 源码 ToastUtil.showToast/Toast.makeText 确认为一次性自动消失的提示，禁止常驻 statusText/hint/toast
+check('AD1 模板预览页 未选图/toast8 + 图像处理失败走Toast，且删除死statusText',
+  (rd('TemplatePreviewPage').match(/ImmersiveHelper\.showToast\(PrinterText\.(TOAST_SELECT_PHOTO|IMAGE_PROCESSING_FAILURE)\)/g) || []).length === 2
+  && !/statusText/.test(rd('TemplatePreviewPage')));
+check('AD2 照片预览页 goEdit/next 未选图 + 图像处理失败走Toast（3处），无死statusText',
+  (rd('PhotoPreviewPage').match(/ImmersiveHelper\.showToast\(PrinterText\.(TOAST_SELECT_PHOTO|IMAGE_PROCESSING_FAILURE)\)/g) || []).length === 3
+  && !/statusText/.test(rd('PhotoPreviewPage')));
+check('AD3 模板选择页 toast60/photo_edit/photo_save/photo_select_template/photo_save_all 全走Toast（源码ToastUtil）',
+  ['TOAST60_IMAGE_ERROR', 'PHOTO_EDIT_PLEASE', 'PHOTO_SAVE_PLEASE', 'PHOTO_SELECT_TEMPLATE_PLEASE']
+    .every(k => new RegExp('ImmersiveHelper\\.showToast\\(PrinterText\\.' + k + '\\)').test(rd('StencilSelectPage')))
+  && /ImmersiveHelper\.showToast\(n > 1 \? PrinterText\.PHOTO_SAVE_ALL_PLEASE/.test(rd('StencilSelectPage'))
+  && !/this\.statusText = PrinterText\.(TOAST60_IMAGE_ERROR|PHOTO_EDIT_PLEASE|PHOTO_SAVE_PLEASE|PHOTO_SELECT_TEMPLATE_PLEASE|PHOTO_SAVE_ALL_PLEASE)/.test(rd('StencilSelectPage')));
+check('AD4 剩余色带提醒页 重置成功走Toast，删除常驻toast状态',
+  /ImmersiveHelper\.showToast\(PrinterText\.RESETTING_SUCCESS\)/.test(rd('ColorBandRemindPage'))
+  && !/toast/.test(rd('ColorBandRemindPage').replace(/showToast/g, '')));
+check('AD5 合成页 未选图/toast8 + 图像处理失败走Toast，打印进度状态保留',
+  /ImmersiveHelper\.showToast\(PrinterText\.NO_SEL_PHOTO\)/.test(rd('ComposePage'))
+  && /ImmersiveHelper\.showToast\(PrinterText\.IMAGE_PROCESSING_FAILURE\)/.test(rd('ComposePage'))
+  && /this\.statusText = `\$\{PrinterText\.PRINT_BUSY\}/.test(rd('ComposePage')));
+check('AD5b 合成页 error态必须保留statusText错误文案（否则红色显示残留的请稍候，对齐PrintPage）',
+  /this\.statusText = PrinterText\.IMAGE_PROCESSING_FAILURE;/.test(rd('ComposePage'))
+  && /this\.phase === 'error' \? ThemeHelper\.danger/.test(rd('ComposePage')));
+check('AD6 相册页 未连接打印机/未选图走Toast；相机权限提示保留常驻hint（源码AppPermissionToast半屏Dialog）',
+  ['PRINTER_CONNECTION_STATE_OFF', 'NO_SEL_PHOTO']
+    .every(k => new RegExp('ImmersiveHelper\\.showToast\\(PrinterText\\.' + k + '\\)').test(rd('AlbumPickerPage')))
+  && /this\.hint = PrinterText\.PERMISSION_CAMERA_TIP/.test(rd('AlbumPickerPage'))
+  && !/ImmersiveHelper\.showToast\(PrinterText\.PERMISSION_CAMERA_TIP\)/.test(rd('AlbumPickerPage')));
+check('AD7 打印主链 未选图/toast8 走Toast，打印进度/完成等持续状态保留',
+  /ImmersiveHelper\.showToast\(PrinterText\.NO_SEL_PHOTO\)/.test(rd('PrintPage'))
+  && /this\.statusText = `\$\{PrinterText\.PRINT_DONE\}/.test(rd('PrintPage')));
+check('AD8 持续状态防误改：扫描中/打印中/相册加载中仍用statusText/hint',
+  /this\.hint = PrinterText\.SCANNING_PRINTER/.test(rd('ConnectPrinterPage'))
+  && /this\.hint = PrinterText\.GET_ALBUM_FAILED/.test(rd('AlbumPickerPage'))
+  && /this\.statusText = PrinterText\.PLEASE_WAIT/.test(rd('PrintPage')));
+check('AD9 窄栏省略号按钮全局无回归：重置/保存/旋转仍Text自绘，无新增Button省略号',
+  /Text\(PrinterText\.ROTATE\)/.test(rd('StencilSelectPage'))
+  && !/Button\(PrinterText\.(RESET|SAVE|ROTATE)\)/.test(rd('StencilSelectPage')));
+
 console.log(`\n=== 结果: ${pass} PASS / ${fail} FAIL ===`);
 process.exit(fail === 0 ? 0 : 1);

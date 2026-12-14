@@ -3,6 +3,7 @@ import { ThemeHelper } from '../utils/ThemeHelper';
 import { PrinterText } from '../utils/PrinterErrors';
 import { AmbientLight } from '../components/AmbientLight';
 import { LightStyle } from '../utils/LightStyle';
+import { ImmersiveHelper } from '../utils/ImmersiveHelper';
 
 /**
  * 剩余色带提醒设置页 —— 严格对齐安卓 ColorBandRemindActivity（102 行）。
@@ -44,7 +45,6 @@ export struct ColorBandRemindPage {
   @StorageLink('colorBandRemind') colorBandRemind: boolean = false;
   /** 源码 :46 显示 MainActivity.serialNumber（连接时缓存），本页不发协议 */
   @StorageLink('printerSerial') serial: string = '';
-  @State toast: string = '';
 
   /** 源码 :37-40 */
   private bandNumber(): number {
@@ -54,7 +54,8 @@ export struct ColorBandRemindPage {
   /** 源码 :77-89 returnToZero */
   private returnToZero(): void {
     this.printedPhotosNumber = 0;
-    this.toast = PrinterText.RESETTING_SUCCESS;
+    // 源码 ColorBandRemindActivity:93 resetting_success 走 ToastUtil 自动消失，非常驻
+    ImmersiveHelper.showToast(PrinterText.RESETTING_SUCCESS);
   }
 
   build() {
@@ -126,9 +127,6 @@ export struct ColorBandRemindPage {
             .shadow({ radius: LightStyle.shadowRadius(this.lightLevel), color: LightStyle.shadowColor(this.dark, this.lightLevel), offsetX: 0, offsetY: 4 })
           }
 
-          if (this.toast.length > 0) {
-            Text(this.toast).fontSize(13).fontColor(ThemeHelper.accent(this.dark)).width('100%')
-          }
         }
         .width('calc(100% - 32vp)')
         .padding(16)
